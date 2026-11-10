@@ -1,0 +1,63 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { checkAchievements } from './achievements'
+import { store, refreshMe, tryProvaLogin } from './api'
+
+const routes = [
+  { path: '/login', component: () => import('./views/Login.vue'), meta: { guest: true } },
+  { path: '/registrati', component: () => import('./views/Register.vue'), meta: { guest: true } },
+  { path: '/', component: () => import('./views/Home.vue') },
+  { path: '/partite/:id', component: () => import('./views/MatchDetail.vue'), props: true },
+  { path: '/scommesse', component: () => import('./views/MyBets.vue') },
+  { path: '/classifica', component: () => import('./views/Leaderboard.vue') },
+  { path: '/squadra', component: () => import('./views/Team.vue') },
+  { path: '/squadra/confronta', component: () => import('./views/PlayerCompare.vue') },
+  { path: '/squadra/:id', component: () => import('./views/PlayerDetail.vue'), props: true },
+  { path: '/profilo', component: () => import('./views/Profile.vue') },
+  { path: '/obiettivi', component: () => import('./views/Achievements.vue') },
+  { path: '/scout', component: () => import('./views/ScoutMatches.vue'), meta: { scorer: true } },
+  { path: '/scout/:id', component: () => import('./views/ScoutMatch.vue'), props: true, meta: { scorer: true } },
+  { path: '/admin', redirect: '/admin/partite' },
+  { path: '/admin/partite', component: () => import('./views/admin/AdminMatches.vue'), meta: { admin: true } },
+  { path: '/admin/partite/:id', component: () => import('./views/admin/AdminMatch.vue'), props: true, meta: { admin: true } },
+  { path: '/admin/giocatori', component: () => import('./views/admin/AdminPlayers.vue'), meta: { admin: true } },
+  { path: '/admin/avversari', component: () => import('./views/admin/AdminOpponents.vue'), meta: { admin: true } },
+  { path: '/admin/utenti', component: () => import('./views/admin/AdminUsers.vue'), meta: { admin: true } },
+  { path: '/admin/novita', component: () => import('./views/admin/AdminChangelog.vue'), meta: { admin: true } },
+  { path: '/:pathMatch(.*)*', redirect: '/' },
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior: () => ({ top: 0 }),
+})
+
+router.beforeEach(async (to) => {
+  if (!store.token) await tryProvaLogin()
+  if (to.meta.guest) return store.token ? '/' : true
+  if (!store.token) return '/login'
+  if (!store.user) {
+    try {
+      await refreshMe()
+    } catch {
+      return '/login'
+    }
+  }
+  if (to.meta.admin && !store.user?.is_admin) return '/'
+  if (to.meta.scorer && !store.user?.can_scout) return '/'
+  return true
+})
+
+// obiettivi sbloccati: controllo al cambio pagina (al massimo ogni 20 secondi)
+router.afterEach(() => {
+  checkAchievements()
+})
+
+// Dopo un aggiornamento dell'app i vecchi pezzi di pagina non esistono più: ricarico una volta.
+router.onError((err, to) => {
+  if (/dynamically imported module|Importing a module script failed/i.test(err?.message || '')) {
+    window.location.assign(to.fullPath)
+  }
+})
+
+export default router

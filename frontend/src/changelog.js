@@ -1,0 +1,204 @@
+// Novità da un rilascio all'altro, dalla più recente. Si aggiunge una voce in cima a ogni rilascio:
+// la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
+export const RELEASES = [
+  {
+    version: '2.4',
+    date: '2026-11-10',
+    title: 'Statistiche per fondamentale',
+    items: [
+      {
+        icon: '🧮',
+        title: 'Colonne raggruppate per fondamentale',
+        text: 'Scout, referto, riepilogo e PDF hanno le stesse colonne: Attacco (punto, in campo, errore, murato, totale, % punto, efficienza), Battuta (ace, in campo, errore, totale; senza efficienza, che in battuta non serve), Muro e Altri errori.',
+      },
+      {
+        icon: '➕',
+        title: 'Totali e punti calcolati da soli',
+        text: 'Si segnano solo le singole azioni: i totali di attacco e battuta e i punti (attacchi punto + ace + muri) si calcolano in automatico, anche nel referto a mano mentre scrivi.',
+      },
+      {
+        icon: '📑',
+        title: 'Riepilogo per fondamentale',
+        text: 'Nel riepilogo si sceglie se vedere tutto o un fondamentale alla volta (Attacco, Battuta, Muro e altro), comodo sul telefono.',
+      },
+    ],
+  },
+  {
+    version: '2.3',
+    date: '2026-11-09',
+    title: 'Efficienza, murate e giocate modificabili',
+    items: [
+      {
+        icon: '✏️',
+        title: 'Giocate modificabili fino al fischio d\'inizio',
+        text: 'In Le mie giocate ognuno può cambiare la puntata o cancellare una giocata (e le multiple) finché la partita non comincia: i punti tornano indietro subito. All\'orario d\'inizio tutto si blocca.',
+      },
+      {
+        icon: '🧱',
+        title: 'Murate prese e azioni in gioco',
+        text: 'Nello scout, tra i punti loro, c\'è «Murata presa» con chi ha attaccato. I nuovi pulsanti «Attacco in gioco» e «Battuta in gioco» contano i tentativi che non chiudono lo scambio, senza toccare il punteggio.',
+      },
+      {
+        icon: '📐',
+        title: 'Efficienza nel riepilogo e nel PDF',
+        text: 'Per ogni giocatore: attacchi giocati, % di punti in attacco, efficienza in attacco (punti meno errori e murate, diviso gli attacchi) e in battuta. In rosso l\'efficienza sotto il 28% e la % in attacco sotto la soglia del ruolo: 50% opposto, 46% schiacciatori, 60% centrali.',
+      },
+      {
+        icon: '📄',
+        title: 'PDF anche durante la partita e referto completo',
+        text: 'Il PDF si scarica appena la partita inizia, segnato come parziale finché non è finita. Nel referto a mano ci sono anche errori in attacco, murate prese, altri errori, attacchi e battute rimasti in gioco: si può calcolare l\'efficienza anche senza scout.',
+      },
+      {
+        icon: '📱',
+        title: 'Scout e statistiche comodi su iPhone',
+        text: 'Con i nomi lunghi i giocatori in campo non escono più dallo schermo. Tutte le tabelle scorrono di lato col dito tenendo fermo il nome del giocatore; il tabellino dello scout mostra anche errori in attacco, murate prese, attacchi e battute in gioco.',
+      },
+      {
+        icon: '🚀',
+        title: 'Super multiple',
+        text: 'Le multiple ora arrivano fino a 10 scommesse (prima 4): dalla quinta diventano «super multiple», con la quota totale che può arrivare a 500.',
+      },
+      {
+        icon: '🏁',
+        title: 'Conferma prima di chiudere la partita',
+        text: 'Quando un punto farebbe vincere (o perdere) il terzo set, lo scout chiede conferma mostrando il risultato finale. Il quinto set resta ai 15. Il PDF si scarica anche dalla schermata dello scout, in alto a destra.',
+      },
+      {
+        icon: '🧪',
+        title: 'Partita di prova per lo scout',
+        text: 'Da Partite e referti si crea una partita finta già iniziata per provare lo scout: niente scommesse, i compagni non la vedono e non entra nelle statistiche. Poi si elimina.',
+      },
+      {
+        icon: '🔄',
+        title: 'Più scout sulla stessa partita',
+        text: 'Lo scout si aggiorna ogni 5 secondi: uno può iniziare e un altro continuare dal suo telefono da dove era arrivato.',
+      },
+    ],
+  },
+  {
+    version: '2.2',
+    date: '2026-11-09',
+    title: 'Quote correggibili e regole per la cena',
+    items: [
+      {
+        icon: '✏️',
+        title: 'Correggere una quota anche a giornata aperta',
+        text: 'Se una quota esce sballata, l\'admin la cambia dalla pagina della partita con il pulsante Quota, anche dopo la pubblicazione. Chi l\'aveva già giocata, anche dentro una multipla, riceve indietro la puntata e può rigiocarla alla quota nuova.',
+      },
+      {
+        icon: '🍽️',
+        title: 'Per vincere la cena bisogna giocare',
+        text: 'Il primo premio va al primo in classifica tra chi ha fatto almeno 10 giocate e ha giocato in almeno metà delle giornate. Chi non ci arriva resta in classifica, ma sotto il nome vede cosa gli manca per entrare in corsa.',
+      },
+    ],
+  },
+  {
+    version: '2.1',
+    date: '2026-11-09',
+    title: 'Obiettivi, regole più giuste e questa pagina',
+    items: [
+      {
+        icon: '🏅',
+        title: '20 obiettivi da sbloccare',
+        text: 'Nel menu c\'è la nuova pagina Obiettivi: venti traguardi divisi in Facili, Medi, Difficili e Leggendari, ognuno con il suo colore e la barra di avanzamento. Quando qualcuno ne sblocca uno compare un popup con medaglia e coriandoli. In classifica, accanto ai nomi, i più rari che ognuno ha conquistato.',
+      },
+      {
+        icon: '⚖️',
+        title: 'Bonus di giornata solo a chi partecipa',
+        text: 'I 100 punti di fine giornata vanno solo a chi ha fatto almeno una giocata, una multipla o il pronostico (che è gratis). Prima li prendevano tutti, e chi non giocava mai rischiava di vincere la cena senza aver mai scommesso.',
+      },
+      {
+        icon: '🦄',
+        title: '«Miracolo» più difficile',
+        text: 'L\'obiettivo leggendario Miracolo ora chiede di vincere una giocata a quota 20 o più: la scommessa più improbabile in assoluto, o una multipla molto rischiosa.',
+      },
+      {
+        icon: '📝',
+        title: 'Sezione Novità per l\'admin',
+        text: 'Questa pagina: ogni rilascio spiegato in breve, con un pallino nel menu quando c\'è qualcosa di nuovo da leggere.',
+      },
+      {
+        icon: '🛠️',
+        title: 'Rifiniture',
+        text: 'In Utenti il conteggio delle giocate include le multiple; l\'intestazione del pronostico non va più a capo male; l\'app non resta più in attesa se il telefono non è pronto per le notifiche.',
+      },
+    ],
+  },
+  {
+    version: '2.0',
+    date: '2026-11-09',
+    title: 'Notifiche, multiple, pronostici e statistiche',
+    items: [
+      { icon: '🔔', title: 'Notifiche sul telefono', text: 'Avviso quando apre una giornata, promemoria tre ore prima della chiusura solo per chi non ha ancora giocato, e a giornata chiusa il risultato personale con la posizione in classifica. Si attivano dal Profilo; su iPhone serve l\'app aggiunta alla schermata Home.' },
+      { icon: '🧩', title: 'Multiple', text: 'Da 2 a 4 scommesse insieme, quote moltiplicate (fino a 100): si vince solo se escono tutte. Niente combinazioni scontate come «Vinciamo» con «Vinciamo 3-0».' },
+      { icon: '🔮', title: 'Pronostico del risultato esatto', text: 'Gratis, si cambia fino all\'inizio: chi indovina il risultato in set prende 150 punti.' },
+      { icon: '📊', title: 'La tua giornata', text: 'A partita chiusa ognuno vede quanto ha guadagnato, le giocate vinte, di quante posizioni è salito o sceso, il re della giornata e il colpo più fortunato.' },
+      { icon: '📈', title: 'Classifica nel tempo e record', text: 'Grafico dell\'andamento dopo ogni giornata e record della lega: quota più alta vinta, vincita più grossa, giornata migliore.' },
+      { icon: '👥', title: 'Classifiche della squadra e confronto', text: 'In Squadra: miglior marcatore, punti a set, ace, muri, meno errori; e il confronto fianco a fianco tra due giocatori.' },
+      { icon: '📣', title: 'Messaggi per il gruppo', text: 'Nella pagina admin della partita, il testo pronto da mandare su WhatsApp: all\'apertura o con risultato, re della giornata e podio.' },
+      { icon: '💾', title: 'Backup dall\'app', text: 'In Utenti il pulsante per scaricare una copia di tutto il database.' },
+    ],
+  },
+  {
+    version: '1.5',
+    date: '2026-11-08',
+    title: 'Riepiloghi, PDF e schede giocatore',
+    items: [
+      { icon: '📄', title: 'PDF della partita', text: 'A partita finita un PDF con tutte le statistiche dello scout, con link condivisibile anche a chi non ha l\'app.' },
+      { icon: '🧮', title: 'Riepilogo completo', text: 'Punti fatti e subiti, come sono arrivati, errori in battuta, in attacco e altri errori, set per set; colonne del tabellino a scelta.' },
+      { icon: '🧍', title: 'Scheda del giocatore', text: 'Toccando un giocatore in Squadra: partita per partita, medie, percentuali e grafico dei punti.' },
+      { icon: '🗑️', title: 'Eliminare una partita', text: 'L\'admin può eliminare una partita inserita male anche se pubblicata o in corso: le giocate vengono rimborsate.' },
+      { icon: '🏷️', title: 'FantaGazze', text: 'Nuovo nome e stemma della squadra come icona dell\'app.' },
+    ],
+  },
+  {
+    version: '1.4',
+    date: '2026-11-08',
+    title: 'Online per tutta la squadra',
+    items: [
+      { icon: '🌍', title: 'Online su PythonAnywhere', text: 'L\'app è raggiungibile da qualsiasi telefono con il link, gratis, sempre accesa, con HTTPS.' },
+      { icon: '🔑', title: 'Codice squadra', text: 'Per registrarsi serve il codice GAZZEBULLS27: entrano solo i compagni.' },
+      { icon: '🏆', title: 'Premi di fine girone', text: 'In classifica: cena al Ghigiu per il primo, paste all\'allenamento per l\'ultimo, con il conto alla rovescia al 31 gennaio.' },
+      { icon: '🎨', title: 'Colori e loghi', text: 'Bordeaux e oro della squadra in tutta l\'app, stemma e logo del Ghigiu.' },
+      { icon: '🎲', title: '30 scommesse per partita', text: 'Ogni giornata 30 scommesse, almeno una per ogni giocatore e per l\'allenatore; le quote si correggono da sole sugli esiti delle giornate precedenti.' },
+    ],
+  },
+  {
+    version: '1.3',
+    date: '2026-11-08',
+    title: 'Scout completo e allenatore',
+    items: [
+      { icon: '📋', title: 'Scout punto per punto', text: 'Ogni punto nostro o loro con chi e come, formazione a inizio set, cambi, timeout, cartellini (giallo, rosso, espulsione, squalifica). I set si chiudono da soli e i compagni vedono tutto in diretta.' },
+      { icon: '🧑‍🏫', title: 'Allenatore', text: 'Nella rosa c\'è anche l\'allenatore, con scommesse su cambi, timeout e cartellini.' },
+      { icon: '✍️', title: 'Rosa più semplice', text: 'Per ogni giocatore basta indicare ruolo e titolare presunto: il resto l\'app lo impara dalle partite. La rosa si può incollare tutta insieme.' },
+    ],
+  },
+  {
+    version: '1.0',
+    date: '2026-11-08',
+    title: 'Prima versione',
+    items: [
+      { icon: '🏐', title: 'Il fanta delle Gazze Bulls', text: 'Account con email e password, 1.000 punti gratuiti a testa, scommesse generate per ogni partita con le loro quote, classifica e pannello admin per partite, referto e chiusura della giornata.' },
+      { icon: '📱', title: 'App sul telefono', text: 'Si installa dalla schermata Home su iPhone e Android, senza passare dagli store.' },
+    ],
+  },
+]
+
+export const LATEST = RELEASES[0].version
+const KEY = 'fv_changelog_seen'
+
+export function hasUnread() {
+  try {
+    return localStorage.getItem(KEY) !== LATEST
+  } catch {
+    return false
+  }
+}
+
+export function markRead() {
+  try {
+    localStorage.setItem(KEY, LATEST)
+  } catch {
+    /* ignora */
+  }
+}

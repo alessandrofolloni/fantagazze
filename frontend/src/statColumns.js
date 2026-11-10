@@ -1,0 +1,36 @@
+// Tabellino per fondamentale, uguale in scout, referto a mano e riepilogo (e nel PDF, lato server).
+// Si segnano le singole azioni; i "Tot" e i punti si calcolano sempre da soli.
+export const STAT_GROUPS = [
+  {
+    label: 'Attacco',
+    cols: [
+      { key: 'attack', short: 'Punto', label: 'Attacchi punto' },
+      { key: 'attacks_in_play', short: 'In campo', label: 'Attacchi rimasti in campo' },
+      { key: 'attack_errors', short: 'Errore', label: 'Attacchi sbagliati', bad: true },
+      { key: 'blocked', short: 'Murato', label: 'Murate prese', bad: true },
+      { key: 'attacks', short: 'Tot', label: 'Attacchi totali', sum: ['attack', 'attacks_in_play', 'attack_errors', 'blocked'] },
+    ],
+  },
+  {
+    label: 'Battuta',
+    cols: [
+      { key: 'aces', short: 'Ace', label: 'Ace' },
+      { key: 'serves_in_play', short: 'In campo', label: 'Battute in campo' },
+      { key: 'serve_errors', short: 'Errore', label: 'Battute sbagliate', bad: true },
+      { key: 'serves', short: 'Tot', label: 'Battute totali', sum: ['aces', 'serves_in_play', 'serve_errors'] },
+    ],
+  },
+  { label: 'Muro', cols: [{ key: 'blocks', short: 'Punto', label: 'Muri punto' }] },
+  { label: 'Altro', cols: [{ key: 'other_errors', short: 'Errori', label: 'Altri errori (invasioni, doppie…)', bad: true }] },
+]
+
+const n = (v) => Number(v) || 0
+
+// attacchi punto: nello scout e nel referto salvato ci sono i punti totali, ace e muri
+export const attackOf = (s) => Math.max(0, n(s.points) - n(s.aces) - n(s.blocks))
+
+// valore di una colonna: le colonne "Tot" sono la somma delle altre del gruppo
+export const cellValue = (row, col) => (col.sum ? col.sum.reduce((acc, k) => acc + n(row[k]), 0) : n(row[col.key]))
+
+// punti totali = attacchi punto + ace + muri
+export const pointsOf = (row) => n(row.attack) + n(row.aces) + n(row.blocks)

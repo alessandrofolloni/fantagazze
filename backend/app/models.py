@@ -1,0 +1,404 @@
+import json
+from datetime import datetime, timezone
+
+from flask_sqlalchemy import SQLAlchemy
+from werkzeug.security import check_password_hash, generate_password_hash
+
+db = SQLAlchemy()
+
+ROLES = {
+    "P": "Palleggiatore",
+    "O": "Opposto",
+    "S": "Schiacciatore",
+    "C": "Centrale",
+    "L": "Libero",
+    "A": "Allenatore",
+}
+FIELD_ROLES = "POSC"  # chi può stare nei 6 in campo (il libero va a parte, l'allenatore non gioca)
+USAGES = {"titolare": "Titolare", "rotazione": "Rotazione", "panchina": "Panchina"}
+MATCH_STATUSES = ("draft", "open", "locked", "settled", "cancelled")
+OUTCOMES = ("pending", "won", "lost", "void")
+
+
+def utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def iso(dt):
+    return dt.replace(tzinfo=timezone.utc).isoformat() if dt else None
+
+
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(255), unique=True, nullable=False)
+    name = db.Column(db.String(80), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    is_admin = db.Column(db.Boolean, default=False, nullable=False)
+    is_scorer = db.Column(db.Boolean, default=False, nullable=False)  # può inserire lo scout
+    balance = db.Column(db.Integer, default=0, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        return check_password_hash(self.password_hash, password)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "email": self.email,
+            "name": self.name,
+            "is_admin": self.is_admin,
+            "is_scorer": self.is_scorer,
+            "can_scout": self.is_admin or self.is_scorer,
+            "balance": self.balance,
+        }
+
+
+class Player(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(80), nullable=False)
+    number = db.Column(db.Integer)
+    role = db.Column(db.String(1), nullable=False)
+    skill = db.Column(db.Integer, default=3, nullable=False)  # 1-5
+    usage = db.Column(db.String(12), default="rotazione", nullable=False)
+    active = db.Column(db.Boolean, default=True, nullable=False)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "number": self.number,
+            "role": self.role,
+            "role_label": ROLES.get(self.role, self.role),
+            "skill": self.skill,
+            "usage": self.usage,
+            "starter": self.usage == "titolare",
+            "active": self.active,
+        }
+
+
+class Opponent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), unique=True, nullable=False)
+    strength = db.Column(db.Integer, default=3, nullable=False)  # 1-5
+
+    def to_dict(self):
+        return {"id": self.id, "name": self.name, "strength": self.strength}
+
+
+class Match(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    opponent_id = db.Column(db.Integer, db.ForeignKey("opponent.id"), nullable=False)
+    starts_at = db.Column(db.DateTime, nullable=False)  # UTC
+    home = db.Column(db.Boolean, default=True, nullable=False)
+    status = db.Column(db.String(10), default="draft", nullable=False)
+    sets_won = db.Column(db.Integer)
+    sets_lost = db.Column(db.Integer)
+    # punti di ogni set, es. [[25, 20], [23, 25], [12, 9]]: l'ultimo può essere in corso
+    set_scores_json = db.Column(db.Text)
+    # nostri cambi e timeout in tutta la partita (dallo scout o dal referto); None = non registrati
+    subs = db.Column(db.Integer)
+    timeouts = db.Column(db.Integer)
+    settled_at = db.Column(db.DateTime)
+    reminded_at = db.Column(db.DateTime)  # promemoria "chiude tra poco" già mandato
+    # partita finta per provare lo scout: la vedono solo admin e scout, non si chiude e non entra nelle statistiche
+    is_test = db.Column(db.Boolean, default=False, nullable=False)
+
+    opponent = db.relationship("Opponent")
+    options = db.relationship(
+        "BetOption", back_populates="match", cascade="all, delete-orphan", order_by="BetOption.id"
+    )
+    stats = db.relationship("PlayerStat", back_populates="match", cascade="all, delete-orphan")
+
+    @property
+    def set_scores(self):
+        return json.loads(self.set_scores_json) if self.set_scores_json else []
+
+    @set_scores.setter
+    def set_scores(self, value):
+        self.set_scores_json = json.dumps(value) if value else None
+
+    @property
+    def accepting_bets(self):
+        return self.status == "open" and utcnow() < self.starts_at
+
+    @property
+    def public_status(self):
+        # Una partita "open" già iniziata è di fatto chiusa alle scommesse.
+        if self.status == "open" and not self.accepting_bets:
+            return "locked"
+        return self.status
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "opponent": self.opponent.to_dict(),
+            "starts_at": iso(self.starts_at),
+            "home": self.home,
+            "status": self.public_status,
+            "admin_status": self.status,
+            "sets_won": self.sets_won,
+            "sets_lost": self.sets_lost,
+            "set_scores": self.set_scores,
+            "subs": self.subs,
+            "timeouts": self.timeouts,
+            "is_test": self.is_test,
+        }
+
+
+class PlayerStat(db.Model):
+    __table_args__ = (db.UniqueConstraint("match_id", "player_id"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    match_id = db.Column(db.Integer, db.ForeignKey("match.id"), nullable=False)
+    player_id = db.Column(db.Integer, db.ForeignKey("player.id"), nullable=False)
+    played = db.Column(db.Boolean, default=False, nullable=False)
+    points = db.Column(db.Integer, default=0, nullable=False)
+    aces = db.Column(db.Integer, default=0, nullable=False)
+    blocks = db.Column(db.Integer, default=0, nullable=False)
+    serve_errors = db.Column(db.Integer, default=0, nullable=False)
+    yellow_card = db.Column(db.Boolean, default=False, nullable=False)
+    red_card = db.Column(db.Boolean, default=False, nullable=False)  # rosso, espulsione o squalifica
+    attack_errors = db.Column(db.Integer, default=0, nullable=False)  # solo dallo scout
+    other_errors = db.Column(db.Integer, default=0, nullable=False)
+    # solo dallo scout, per l'efficienza: murate prese, attacchi e battute rimasti in gioco
+    blocked = db.Column(db.Integer, default=0, nullable=False)
+    attacks_in_play = db.Column(db.Integer, default=0, nullable=False)
+    serves_in_play = db.Column(db.Integer, default=0, nullable=False)
+    # dallo scout con formazioni: set in cui è stato in campo e set in cui è partito titolare
+    sets_played = db.Column(db.Integer, default=0, nullable=False)
+    sets_started = db.Column(db.Integer, default=0, nullable=False)
+
+    match = db.relationship("Match", back_populates="stats")
+    player = db.relationship("Player")
+
+    def to_dict(self):
+        return {
+            "player_id": self.player_id,
+            "played": self.played,
+            "points": self.points,
+            "attack": max(0, self.points - self.aces - self.blocks),  # attacchi punto
+            "aces": self.aces,
+            "blocks": self.blocks,
+            "serve_errors": self.serve_errors,
+            "yellow_card": self.yellow_card,
+            "red_card": self.red_card,
+            "attack_errors": self.attack_errors or 0,
+            "other_errors": self.other_errors or 0,
+            "blocked": self.blocked or 0,
+            "attacks_in_play": self.attacks_in_play or 0,
+            "serves_in_play": self.serves_in_play or 0,
+            "sets_played": self.sets_played,
+            "sets_started": self.sets_started,
+        }
+
+
+class ScoutEvent(db.Model):
+    """Un'azione registrata dallo scout. Punteggio, set e statistiche si ricalcolano da qui."""
+    id = db.Column(db.Integer, primary_key=True)
+    match_id = db.Column(db.Integer, db.ForeignKey("match.id"), nullable=False, index=True)
+    set_no = db.Column(db.Integer, nullable=False)
+    # lineup | sub | timeout | point_us | point_them | card
+    kind = db.Column(db.String(12), nullable=False)
+    detail = db.Column(db.String(16))
+    player_id = db.Column(db.Integer, db.ForeignKey("player.id"))
+    player_out_id = db.Column(db.Integer, db.ForeignKey("player.id"))
+    players_json = db.Column(db.Text)  # formazione: {"court": [...], "libero": [...]}
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    user = db.relationship("User")
+
+    @property
+    def players(self):
+        return json.loads(self.players_json) if self.players_json else {}
+
+
+class BetOption(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    match_id = db.Column(db.Integer, db.ForeignKey("match.id"), nullable=False)
+    template = db.Column(db.String(40), nullable=False)
+    player_id = db.Column(db.Integer, db.ForeignKey("player.id"))
+    threshold = db.Column(db.Integer)
+    label = db.Column(db.String(200), nullable=False)
+    probability = db.Column(db.Float)
+    odds = db.Column(db.Float, nullable=False)
+    outcome = db.Column(db.String(8), default="pending", nullable=False)
+    proposed_by_id = db.Column(db.Integer, db.ForeignKey("user.id"))  # scommessa proposta da un utente
+    note = db.Column(db.String(200))  # perché l'AI ha dato questa probabilità (solo per l'admin)
+    raw_probability = db.Column(db.Float)  # stima del calcolo prima della correzione dagli esiti
+
+    match = db.relationship("Match", back_populates="options")
+    player = db.relationship("Player")
+    bets = db.relationship("Bet", back_populates="option")
+    proposed_by = db.relationship("User")
+
+    def to_dict(self, admin=False):
+        data = {
+            "id": self.id,
+            "match_id": self.match_id,
+            "template": self.template,
+            "player_id": self.player_id,
+            "label": self.label,
+            "odds": self.odds,
+            "outcome": self.outcome,
+            "proposed_by": self.proposed_by.name if self.proposed_by else None,
+        }
+        if admin:
+            data["probability"] = self.probability
+            data["threshold"] = self.threshold
+            data["note"] = self.note
+        return data
+
+
+class Bet(db.Model):
+    __table_args__ = (db.UniqueConstraint("user_id", "option_id"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    option_id = db.Column(db.Integer, db.ForeignKey("bet_option.id"), nullable=False)
+    stake = db.Column(db.Integer, nullable=False)
+    odds = db.Column(db.Float, nullable=False)  # quota al momento della giocata
+    status = db.Column(db.String(8), default="pending", nullable=False)
+    payout = db.Column(db.Integer, default=0, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    user = db.relationship("User")
+    option = db.relationship("BetOption", back_populates="bets")
+
+    @property
+    def potential_win(self):
+        return round(self.stake * self.odds)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "option": self.option.to_dict(),
+            "match": self.option.match.to_dict(),
+            "stake": self.stake,
+            "odds": self.odds,
+            "potential_win": self.potential_win,
+            "status": self.status,
+            "payout": self.payout,
+            "created_at": iso(self.created_at),
+            # si cambia o si cancella finché la partita non inizia
+            "editable": self.status == "pending" and self.option.match.accepting_bets,
+        }
+
+
+class Proposal(db.Model):
+    """Una giocata proposta da un utente e riscritta dall'AI. Diventa una BetOption solo se l'utente la pubblica."""
+    id = db.Column(db.Integer, primary_key=True)
+    match_id = db.Column(db.Integer, db.ForeignKey("match.id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    text = db.Column(db.String(300), nullable=False)  # quello che ha scritto l'utente
+    accepted = db.Column(db.Boolean, default=False, nullable=False)
+    reason = db.Column(db.String(300), default="", nullable=False)
+    label = db.Column(db.String(200))
+    template = db.Column(db.String(40))
+    player_id = db.Column(db.Integer, db.ForeignKey("player.id"))
+    threshold = db.Column(db.Integer)
+    probability = db.Column(db.Float)
+    odds = db.Column(db.Float)
+    option_id = db.Column(db.Integer, db.ForeignKey("bet_option.id"))  # valorizzato quando viene pubblicata
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "text": self.text,
+            "accepted": self.accepted,
+            "reason": self.reason,
+            "label": self.label,
+            "odds": self.odds,
+            "automatic": self.template != "custom",  # esito calcolato dal referto, non deciso dall'admin
+            "published": self.option_id is not None,
+        }
+
+
+class Multiple(db.Model):
+    """Giocata multipla: più scommesse insieme, quote moltiplicate. Vince solo se escono tutte."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    stake = db.Column(db.Integer, nullable=False)
+    odds = db.Column(db.Float, nullable=False)  # prodotto delle quote al momento della giocata
+    status = db.Column(db.String(8), default="pending", nullable=False)  # pending, won, lost, void
+    payout = db.Column(db.Integer, default=0, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    user = db.relationship("User")
+    legs = db.relationship("MultipleLeg", back_populates="multiple", cascade="all, delete-orphan",
+                           order_by="MultipleLeg.id")
+
+    @property
+    def potential_win(self):
+        return round(self.stake * self.odds)
+
+    def to_dict(self):
+        return {
+            "id": self.id, "stake": self.stake, "odds": self.odds, "status": self.status, "payout": self.payout,
+            "potential_win": self.potential_win, "created_at": iso(self.created_at),
+            "legs": [leg.to_dict() for leg in self.legs],
+            "editable": self.status == "pending" and all(leg.option.match.accepting_bets for leg in self.legs),
+        }
+
+
+class MultipleLeg(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    multiple_id = db.Column(db.Integer, db.ForeignKey("multiple.id"), nullable=False, index=True)
+    option_id = db.Column(db.Integer, db.ForeignKey("bet_option.id"), nullable=False, index=True)
+    odds = db.Column(db.Float, nullable=False)
+    status = db.Column(db.String(8), default="pending", nullable=False)
+
+    multiple = db.relationship("Multiple", back_populates="legs")
+    option = db.relationship("BetOption")
+
+    def to_dict(self):
+        m = self.option.match
+        return {"option_id": self.option_id, "label": self.option.label, "odds": self.odds, "status": self.status,
+                "match": {"id": m.id, "opponent": m.opponent.name, "home": m.home, "starts_at": iso(m.starts_at)}}
+
+
+class Prediction(db.Model):
+    """Pronostico del risultato esatto in set: chi indovina prende un premio fisso."""
+    __table_args__ = (db.UniqueConstraint("user_id", "match_id"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    match_id = db.Column(db.Integer, db.ForeignKey("match.id"), nullable=False, index=True)
+    sets_won = db.Column(db.Integer, nullable=False)
+    sets_lost = db.Column(db.Integer, nullable=False)
+    correct = db.Column(db.Boolean)  # deciso alla chiusura della giornata
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    user = db.relationship("User")
+
+
+class PushSubscription(db.Model):
+    """Un telefono o browser che ha accettato le notifiche."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    endpoint = db.Column(db.String(600), unique=True, nullable=False)
+    p256dh = db.Column(db.String(200), nullable=False)
+    auth = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class Transaction(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    amount = db.Column(db.Integer, nullable=False)
+    kind = db.Column(db.String(12), nullable=False)  # start, stake, payout, refund, bonus, adjust
+    note = db.Column(db.String(200), default="", nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "amount": self.amount,
+            "kind": self.kind,
+            "note": self.note,
+            "created_at": iso(self.created_at),
+        }

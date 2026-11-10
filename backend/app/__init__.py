@@ -1,0 +1,122 @@
+from pathlib import Path
+
+import click
+from flask import Flask, jsonify, request, send_from_directory
+from flask_cors import CORS
+
+from .config import DEV_SECRET, Config
+from .models import User, db
+
+
+def _add_missing_columns():
+    """create_all non aggiunge colonne a tabelle esistenti: qui le colonne nate dopo la prima versione."""
+    added = {
+        "user": {"is_scorer": "BOOLEAN NOT NULL DEFAULT false"},
+        "match": {"set_scores_json": "TEXT", "subs": "INTEGER", "timeouts": "INTEGER", "reminded_at": "TIMESTAMP",
+                  "is_test": "BOOLEAN NOT NULL DEFAULT false"},
+        "bet_option": {"proposed_by_id": "INTEGER REFERENCES \"user\"(id)", "note": "VARCHAR(200)",
+                       "raw_probability": "FLOAT"},
+        "player_stat": {"sets_played": "INTEGER NOT NULL DEFAULT 0", "sets_started": "INTEGER NOT NULL DEFAULT 0",
+                        "red_card": "BOOLEAN NOT NULL DEFAULT false", "attack_errors": "INTEGER NOT NULL DEFAULT 0",
+                        "other_errors": "INTEGER NOT NULL DEFAULT 0", "blocked": "INTEGER NOT NULL DEFAULT 0",
+                        "attacks_in_play": "INTEGER NOT NULL DEFAULT 0", "serves_in_play": "INTEGER NOT NULL DEFAULT 0"},
+    }
+    inspector = db.inspect(db.engine)
+    for table, columns in added.items():
+        existing = {c["name"] for c in inspector.get_columns(table)}
+        for name, ddl in columns.items():
+            if name not in existing:
+                db.session.execute(db.text(f'ALTER TABLE "{table}" ADD COLUMN {name} {ddl}'))
+    db.session.commit()
+
+
+def create_app(config=Config):
+    app = Flask(__name__)
+    app.config.from_object(config)
+    if app.config["SECRET_KEY"] == DEV_SECRET and not app.testing:
+        # senza chiave segreta chiunque potrebbe fingersi admin: meglio non partire
+        raise RuntimeError("SECRET_KEY mancante: controlla che esista backend/.env (lo crea ./avvia.sh)")
+    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+
+    db.init_app(app)
+    CORS(app, origins=app.config["CORS_ORIGINS"])
+
+    from .routes.admin import bp as admin_bp
+    from .routes.auth import bp as auth_bp
+    from .routes.game import bp as game_bp
+    from .routes.scout import bp as scout_bp
+
+    app.register_blueprint(auth_bp, url_prefix="/api/auth")
+    app.register_blueprint(game_bp, url_prefix="/api")
+    app.register_blueprint(admin_bp, url_prefix="/api/admin")
+    app.register_blueprint(scout_bp, url_prefix="/api/scout")
+
+    @app.errorhandler(ValueError)
+    def bad_value(err):
+        return jsonify(error=str(err)), 400
+
+    @app.before_request
+    def reminders():
+        # promemoria "chiude tra poco": controllati al passaggio delle richieste (al massimo ogni 5 minuti)
+        if request.path.startswith("/api/") and not app.testing:
+            from .push import maybe_remind
+
+            maybe_remind()
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True}
+
+    # In produzione Flask serve anche la PWA compilata (frontend/dist).
+    dist = Path(app.config["FRONTEND_DIST"])
+
+    @app.get("/", defaults={"path": ""})
+    @app.get("/<path:path>")
+    def spa(path):
+        if path.startswith("api/"):
+            return jsonify(error="Not found"), 404
+        if path and (dist / path).is_file():
+            return send_from_directory(dist, path)
+        if (dist / "index.html").is_file():
+            return send_from_directory(dist, "index.html")
+        return "Frontend non compilato: esegui `npm run build` in frontend/", 404
+
+    with app.app_context():
+        db.create_all()
+        _add_missing_columns()
+
+    @app.cli.command("make-admin")
+    @click.argument("email")
+    def make_admin(email):
+        """Rende admin un utente già registrato."""
+        user = User.query.filter_by(email=email.lower()).first()
+        if not user:
+            raise click.ClickException("Utente non trovato")
+        user.is_admin = True
+        db.session.commit()
+        click.echo(f"{user.name} ora è admin")
+
+    @app.cli.command("vapid-keys")
+    def vapid_keys():
+        """Stampa una coppia di chiavi per le notifiche push, da aggiungere a .env."""
+        from .push import new_keys
+
+        click.echo(new_keys())
+
+    @app.cli.command("promemoria")
+    def promemoria():
+        """Manda i promemoria per le partite che chiudono tra poco (per un'attività programmata)."""
+        from .push import remind_closing
+
+        click.echo(f"Partite con promemoria: {remind_closing()}")
+
+    @app.cli.command("prova-setup")
+    def prova_setup():
+        """Riempie il database di prova (solo con ./avvia.sh prova)."""
+        if "prova" not in app.config["SQLALCHEMY_DATABASE_URI"]:
+            raise click.ClickException("Solo sul database di prova: usa ./avvia.sh prova")
+        from .prova import setup
+
+        click.echo(setup())
+
+    return app

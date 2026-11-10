@@ -1,0 +1,177 @@
+:root {
+  /* Colori Gazze Bulls: bordeaux e oro dello stemma (i nomi restano quelli di prima per non toccare tutto) */
+  --navy: #7a1f2b;
+  --navy-2: #962a39;
+  --yellow: #d9a845;
+  --bg: #f6f2f0;
+  --card: #ffffff;
+  --text: #24161a;
+  --muted: #7a6569;
+  --line: #ebe1df;
+  --green: #128a4a;
+  --green-bg: #e3f6ea;
+  --red: #d2382f;
+  --red-bg: #fde8e7;
+  --amber-bg: #fbf0d6;
+  --radius: 14px;
+  --nav-h: 64px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --navy: #8c2433;
+    --navy-2: #b03a4b;
+    --bg: #140c0e;
+    --card: #221519;
+    --text: #f3e9e6;
+    --muted: #b8a2a6;
+    --line: #3a252a;
+    --green: #4cc483;
+    --green-bg: #133325;
+    --red: #ff7a72;
+    --red-bg: #3a1a1c;
+    --amber-bg: #3a2e14;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+}
+a { color: inherit; text-decoration: none; }
+h1 { font-size: 1.4rem; margin: 0 0 12px; }
+h2 { font-size: 1.1rem; margin: 20px 0 10px; }
+p { margin: 0 0 10px; }
+
+.page {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px 16px calc(var(--nav-h) + 24px + env(safe-area-inset-bottom));
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.card.link { display: block; }
+.card.link.row { display: flex; } /* scheda cliccabile disposta in riga (es. giocatori) */
+.card.link:active { transform: scale(0.99); }
+
+.row { display: flex; align-items: center; gap: 10px; }
+.row.between { justify-content: space-between; }
+.wrap { flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.big { font-size: 1.6rem; font-weight: 700; }
+.center { text-align: center; }
+.stack > * + * { margin-top: 10px; }
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--line);
+  color: var(--text);
+  white-space: nowrap;
+}
+.badge.open { background: var(--green-bg); color: var(--green); }
+.badge.locked, .badge.pending { background: var(--amber-bg); color: #9a6b00; }
+.badge.won { background: var(--green-bg); color: var(--green); }
+.badge.lost { background: var(--red-bg); color: var(--red); }
+@media (prefers-color-scheme: dark) { .badge.locked, .badge.pending { color: var(--yellow); } }
+
+.odds {
+  min-width: 64px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--navy);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.odds.taken { background: var(--yellow); color: var(--navy); }
+
+button, .btn {
+  font: inherit;
+  border: 0;
+  border-radius: 10px;
+  padding: 11px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--navy);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+.btn-light { background: var(--line); color: var(--text); }
+.btn-yellow { background: var(--yellow); color: var(--navy); }
+.btn-danger { background: var(--red); }
+.btn-small { padding: 6px 10px; font-size: 0.85rem; }
+.btn-block { width: 100%; }
+
+input, select, textarea {
+  font: inherit;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+}
+input:focus, select:focus { outline: 2px solid var(--navy-2); outline-offset: -1px; }
+label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+.field { margin-bottom: 12px; }
+.error { color: var(--red); background: var(--red-bg); padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; }
+.success { color: var(--green); background: var(--green-bg); padding: 10px 12px; border-radius: 10px; margin-bottom: 12px; }
+
+.tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 14px; padding-bottom: 2px; }
+.tabs a, .tabs button {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.tabs .router-link-active, .tabs .active { background: var(--navy); color: #fff; border-color: var(--navy); }
+
+/* tabelle larghe: scorrono di lato col dito, il nome (prima colonna) resta fermo */
+.table-wrap { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.table-wrap table { width: auto; min-width: 100%; }
+.table-wrap th, .table-wrap td { white-space: nowrap; }
+.table-wrap th:first-child, .table-wrap td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--card);
+  box-shadow: 6px 0 6px -6px rgb(0 0 0 / 0.25);
+}
+/* nomi lunghi: tagliati con i puntini, così su telefono si vedono più colonne */
+.table-wrap td:first-child { max-width: 9.5rem; overflow: hidden; text-overflow: ellipsis; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+
+body.no-scroll { overflow: hidden; }

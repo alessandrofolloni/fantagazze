@@ -1,0 +1,7 @@
+Metti qui i loghi (formato PNG, con questi nomi esatti):
+
+  logo.png    stemma Gazze Bulls (quello tondo). Dall'avvio successivo diventa
+              anche l'icona dell'app sul telefono e nel browser.
+  ghigiu.png  logo del Ghigiu Risto Pub: compare in classifica accanto al premio del primo posto.
+
+Poi lancia ./avvia.sh (per vederlo sul computer) o ./pubblica.sh (per metterlo online).

@@ -1,0 +1,134 @@
+<template>
+  <div class="page">
+    <AdminNav />
+    <div v-if="error" class="error">{{ error }}</div>
+    <div v-if="notice" class="success">{{ notice }}</div>
+    <div class="card row between backup">
+      <div class="grow">
+        <b>💾 Copia di sicurezza</b>
+        <div class="small muted">Scarica tutto il database (utenti, rosa, partite, giocate, scout).</div>
+      </div>
+      <button class="btn-light btn-small" :disabled="downloading" @click="backup">{{ downloading ? 'Preparo…' : 'Scarica' }}</button>
+    </div>
+    <div v-for="u in users" :key="u.id" class="card">
+      <div class="row between">
+        <div class="grow">
+          <b>{{ u.name }}</b> <span v-if="u.is_admin" class="badge">admin</span>
+          <span v-if="u.is_scorer" class="badge open">scout</span>
+          <div class="small muted">{{ u.email }} · {{ u.bets }} giocate</div>
+        </div>
+        <div class="big small-big">{{ formatPoints(u.balance) }}</div>
+      </div>
+      <div class="row wrap" style="margin-top: 10px">
+        <button class="btn-light btn-small" @click="resetPassword(u)">Reset password</button>
+        <button class="btn-light btn-small" @click="adjusting = adjusting === u.id ? null : u.id">Punti ±</button>
+        <button class="btn-light btn-small" @click="toggleScorer(u)">
+          {{ u.is_scorer ? 'Togli scout' : 'Abilita scout' }}
+        </button>
+        <button v-if="u.id !== store.user.id && !u.bets" class="btn-light btn-small"
+          :class="{ 'btn-danger': armed === u.id }" @click="remove(u)">
+          {{ armed === u.id ? 'Tocca ancora per eliminare' : 'Elimina' }}
+        </button>
+        <button v-if="u.id !== store.user.id" class="btn-light btn-small" @click="toggleAdmin(u)">
+          {{ u.is_admin ? 'Togli admin' : 'Rendi admin' }}
+        </button>
+      </div>
+      <form v-if="adjusting === u.id" class="row wrap" style="margin-top: 10px" @submit.prevent="adjust(u)">
+        <input v-model.number="amount" type="number" placeholder="es. 200 o -100" style="width: 140px" required />
+        <input v-model="note" placeholder="Motivo" class="grow" />
+        <button class="btn-small">Applica</button>
+      </form>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref } from 'vue'
+import { api, formatPoints, store } from '../../api'
+import AdminNav from '../../components/AdminNav.vue'
+
+const users = ref([])
+const error = ref('')
+const notice = ref('')
+const adjusting = ref(null)
+const amount = ref(null)
+const note = ref('')
+
+async function load() {
+  users.value = (await api('/admin/users')).users
+}
+
+async function run(fn) {
+  error.value = notice.value = ''
+  try {
+    await fn()
+    await load()
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
+const resetPassword = (u) =>
+  run(async () => {
+    const { temporary_password } = await api(`/admin/users/${u.id}/reset-password`, { method: 'POST' })
+    notice.value = `Nuova password temporanea per ${u.name}: ${temporary_password} (comunicagliela, poi la cambia dal profilo)`
+  })
+
+const adjust = (u) =>
+  run(async () => {
+    await api(`/admin/users/${u.id}/adjust`, { method: 'POST', body: { amount: amount.value, note: note.value } })
+    notice.value = `Saldo di ${u.name} aggiornato`
+    adjusting.value = null
+    amount.value = null
+    note.value = ''
+  })
+
+// eliminare chiede due tocchi (nella webapp non ci sono finestre di conferma)
+const armed = ref(null)
+function remove(u) {
+  if (armed.value !== u.id) {
+    armed.value = u.id
+    return
+  }
+  armed.value = null
+  run(async () => {
+    await api(`/admin/users/${u.id}`, { method: 'DELETE' })
+    notice.value = `Account di ${u.name} eliminato`
+  })
+}
+
+const toggleAdmin = (u) => run(() => api(`/admin/users/${u.id}/admin`, { method: 'POST', body: { is_admin: !u.is_admin } }))
+
+const toggleScorer = (u) =>
+  run(async () => {
+    await api(`/admin/users/${u.id}/scorer`, { method: 'POST', body: { is_scorer: !u.is_scorer } })
+    notice.value = u.is_scorer ? `${u.name} non può più fare lo scout` : `${u.name} ora può inserire lo scout dal menu`
+  })
+
+const downloading = ref(false)
+async function backup() {
+  error.value = ''
+  downloading.value = true
+  try {
+    const res = await fetch('/api/admin/backup', { headers: { Authorization: `Bearer ${store.token}` } })
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Backup non riuscito')
+    const name = (res.headers.get('Content-Disposition') || '').match(/filename="?([^";]+)/)?.[1] || 'fantagazze-backup.db'
+    const url = URL.createObjectURL(await res.blob())
+    const a = Object.assign(document.createElement('a'), { href: url, download: name })
+    a.click()
+    URL.revokeObjectURL(url)
+    notice.value = `Backup scaricato: ${name}. Tienilo da parte, magari anche su Drive.`
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    downloading.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.small-big { font-size: 1.1rem; }
+.backup { border-color: var(--navy-2); }
+</style>

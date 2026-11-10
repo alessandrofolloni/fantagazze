@@ -1,0 +1,238 @@
+"""Multiple e pronostici del risultato esatto."""
+from datetime import timedelta
+
+from conftest import register
+from test_flow import SETS_3_1, _setup_match
+
+from app.models import BetOption, Match, Multiple, db, utcnow
+
+
+def _open(client, admin):
+    """Partita pubblicata e aperta (riusa l'avversario se c'è già)."""
+    from conftest import future
+    from app.models import Opponent
+    opp = Opponent.query.first()
+    if opp is None:
+        match = _setup_match(client, admin)
+    else:
+        match = client.post("/api/admin/matches", headers=admin,
+                            json={"opponent_id": opp.id, "starts_at": future(), "home": True}).json["match"]
+    client.post(f"/api/admin/matches/{match['id']}/publish", headers=admin)
+    return match["id"]
+
+
+def _opts(mid, *templates):
+    out = []
+    for t in templates:
+        out.append(BetOption.query.filter_by(match_id=mid, template=t).first()
+                   or BetOption(match_id=mid, template=t, label=f"prova {t}", odds=2.0, threshold=1))
+    for o in out:
+        if not o.id:
+            db.session.add(o)
+    db.session.commit()
+    return out
+
+
+def _settle(client, admin, mid, won=3, lost=1, force=None):
+    db.session.get(Match, mid).starts_at = utcnow() - timedelta(minutes=5)
+    db.session.commit()
+    sets = SETS_3_1 if (won, lost) == (3, 1) else [[25, 20], [25, 20], [25, 20]]
+    client.put(f"/api/admin/matches/{mid}/result", headers=admin,
+               json={"sets_won": won, "sets_lost": lost, "stats": [], "set_scores": sets, "subs": 4, "timeouts": 2})
+    detail = client.get(f"/api/admin/matches/{mid}", headers=admin).json
+    overrides = {k: "lost" for k, v in detail["preview"].items() if v == "pending"}
+    overrides.update(force or {})
+    res = client.post(f"/api/admin/matches/{mid}/settle", headers=admin, json={"overrides": overrides})
+    assert res.status_code == 200, res.json
+
+
+def test_multiple_rules_and_odds(client, admin, seeded):
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    a, b, c = _opts(mid, "custom", "team_aces_min", "win")
+    win3 = _opts(mid, "win_3_0")[0]
+    post = lambda ids, stake=100: client.post("/api/multiples", headers=mario, json={"option_ids": ids, "stake": stake})
+    assert post([a.id]).status_code == 400  # almeno 2
+    assert post([a.id, a.id]).status_code == 400
+    assert post([c.id, win3.id]).status_code == 400  # due risultati insieme
+    assert post([a.id, b.id], stake=5).status_code == 400
+    res = post([a.id, b.id, c.id])
+    assert res.status_code == 201, res.json
+    expected = round(min(a.odds * b.odds * c.odds, 500), 2)
+    assert res.json["multiple"]["odds"] == expected and res.json["balance"] == 900
+    board = {r["name"]: r for r in client.get("/api/leaderboard", headers=mario).json["leaderboard"]}
+    assert board["Mario"]["in_play"] == 100 and board["Mario"]["total"] == 1000  # la multipla conta come in gioco
+    mine = client.get("/api/bets/mine", headers=mario).json["multiples"]
+    assert len(mine) == 1 and len(mine[0]["legs"]) == 3
+
+
+def test_multiple_wins_loses_or_is_refunded(client, admin, seeded):
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    a, b = _opts(mid, "custom", "team_aces_min")
+    c = BetOption(match_id=mid, template="custom", label="seconda libera", odds=3.0)
+    db.session.add(c)
+    db.session.commit()
+    client.post("/api/multiples", headers=mario, json={"option_ids": [a.id, c.id], "stake": 100})
+    client.post("/api/multiples", headers=luigi, json={"option_ids": [a.id, b.id], "stake": 100})
+    # a vinta, c nulla (conta 1), b persa
+    _settle(client, admin, mid, force={str(a.id): "won", str(c.id): "void", str(b.id): "lost"})
+    m_mario = Multiple.query.filter_by(user_id=2).one()
+    assert m_mario.status == "won" and m_mario.payout == round(100 * a.odds)
+    assert Multiple.query.filter_by(user_id=3).one().status == "lost"
+    bonus = 100
+    assert client.get("/api/me", headers=mario).json["user"]["balance"] == 900 + round(100 * a.odds) + bonus
+
+
+def test_regenerating_refunds_multiples(client, admin, seeded):
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    ids = [o["id"] for o in client.get(f"/api/matches/{mid}", headers=mario).json["options"][:2]]
+    client.post("/api/multiples", headers=mario, json={"option_ids": ids, "stake": 200})
+    res = client.post(f"/api/admin/matches/{mid}/generate", headers=admin, json={})
+    assert res.json["refunded"] >= 1 and Multiple.query.count() == 0
+    assert client.get("/api/me", headers=mario).json["user"]["balance"] == 1000
+
+
+def test_exact_prediction(client, admin, seeded, app):
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    put = lambda h, w, l: client.put(f"/api/matches/{mid}/prediction", headers=h, json={"sets_won": w, "sets_lost": l})
+    assert put(mario, 3, 3).status_code == 400 and put(mario, 2, 1).status_code == 400
+    assert put(mario, 3, 0).status_code == 200 and put(mario, 3, 1).status_code == 200  # si può cambiare
+    assert put(luigi, 1, 3).status_code == 200
+    detail = client.get(f"/api/matches/{mid}", headers=mario).json["prediction"]
+    assert detail["mine"] == "3-1" and detail["all"] is None  # gli altri si vedono a scommesse chiuse
+    _settle(client, admin, mid, 3, 1)
+    assert put(mario, 3, 2).status_code == 400  # chiuso
+    detail = client.get(f"/api/matches/{mid}", headers=mario).json["prediction"]
+    assert detail["correct"] is True and {p["name"]: p["correct"] for p in detail["all"]} == {"Mario": True, "Luigi": False}
+    prize = app.config["PREDICTION_PRIZE"]
+    assert client.get("/api/me", headers=mario).json["user"]["balance"] == 1000 + prize + 100
+    assert client.get("/api/me", headers=luigi).json["user"]["balance"] == 1000 + 100
+
+
+def test_bonus_only_for_who_took_part(client, admin, seeded):
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")  # gioca
+    luigi = register(client, "luigi@test.it", "Luigi")  # solo pronostico (gratis): partecipa
+    anna = register(client, "anna@test.it", "Anna")  # non fa niente
+    opt = client.get(f"/api/matches/{mid}", headers=mario).json["options"][0]["id"]
+    client.post("/api/bets", headers=mario, json={"option_id": opt, "stake": 100})
+    client.put(f"/api/matches/{mid}/prediction", headers=luigi, json={"sets_won": 0, "sets_lost": 3})
+    _settle(client, admin, mid, force={str(opt): "lost"})
+    me = lambda h: client.get("/api/me", headers=h).json["user"]["balance"]
+    assert me(mario) == 1000 - 100 + 100 and me(luigi) == 1000 + 100 and me(anna) == 1000
+
+
+def test_admin_fixes_odds_after_publish_and_refunds(client, admin, seeded):
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    win3, other, extra = _opts(mid, "win_3_0", "team_aces_min", "custom")
+    win3.odds = 19.0
+    db.session.commit()
+    assert client.post("/api/bets", headers=mario, json={"option_id": win3.id, "stake": 100}).status_code == 201
+    assert client.post("/api/multiples", headers=mario,
+                       json={"option_ids": [win3.id, other.id], "stake": 100}).status_code == 201
+    assert client.post("/api/bets", headers=mario, json={"option_id": extra.id, "stake": 50}).status_code == 201
+    assert client.get("/api/me", headers=mario).json["user"]["balance"] == 750
+
+    res = client.put(f"/api/admin/options/{win3.id}", headers=admin, json={"odds": 8, "label": "non cambia"})
+    assert res.status_code == 200, res.json
+    assert res.json["option"]["odds"] == 8 and res.json["refunded"] == 2
+    assert res.json["option"]["label"] != "non cambia"  # dopo la pubblicazione si cambia solo la quota
+    # rimborsate singola e multipla, la giocata sull'altra scommessa resta
+    assert client.get("/api/me", headers=mario).json["user"]["balance"] == 950
+    assert Multiple.query.count() == 0
+    # si può rigiocare alla quota nuova
+    bet = client.post("/api/bets", headers=mario, json={"option_id": win3.id, "stake": 100}).json
+    assert bet["bet"]["odds"] == 8
+    # stessa quota: nessun rimborso
+    assert client.put(f"/api/admin/options/{win3.id}", headers=admin, json={"odds": 8}).json["refunded"] == 0
+    assert client.put(f"/api/admin/options/{win3.id}", headers=admin, json={"odds": "x"}).status_code == 400
+
+    _settle(client, admin, mid)
+    assert client.put(f"/api/admin/options/{win3.id}", headers=admin, json={"odds": 5}).status_code == 400
+
+
+def test_dinner_needs_enough_bets_and_matches(client, admin, seeded, app):
+    app.config["PRIZE_MIN_BETS"] = 3
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    mids = []
+    for _ in range(2):
+        mid = _open(client, admin)
+        a, b, c = _opts(mid, "custom", "team_aces_min", "win")
+        # Mario gioca poco ma vince grosso; Luigi gioca entrambe le giornate
+        if not mids:
+            client.post("/api/bets", headers=mario, json={"option_id": c.id, "stake": 400})
+        for o in (a, b):
+            client.post("/api/bets", headers=luigi, json={"option_id": o.id, "stake": 10})
+        _settle(client, admin, mid, force={str(c.id): "won"})
+        mids.append(mid)
+    board = client.get("/api/leaderboard", headers=luigi).json
+    rows = {r["name"]: r for r in board["leaderboard"]}
+    assert board["prize"] == {"min_bets": 3, "min_matches": 1, "settled_matches": 2}
+    assert rows["Mario"]["rank"] == 1 and rows["Mario"]["eligible"] is False and rows["Mario"]["prize_bets"] == 1
+    assert rows["Luigi"]["eligible"] is True and rows["Luigi"]["prize_matches"] == 2
+    assert client.get("/api/rules").json["prize_min_bets"] == 3
+
+
+def test_change_and_cancel_bets_until_kickoff(client, admin, seeded):
+    from app.models import Bet
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    a, b, c = _opts(mid, "custom", "team_aces_min", "win")
+    bal = lambda: client.get("/api/me", headers=mario).json["user"]["balance"]
+    bet = client.post("/api/bets", headers=mario, json={"option_id": a.id, "stake": 100}).json["bet"]
+    assert bet["editable"] is True
+    # cambio puntata: in su, in giù, con la quota attuale
+    a.odds = 3.0
+    db.session.commit()
+    res = client.put(f"/api/bets/{bet['id']}", headers=mario, json={"stake": 250})
+    assert res.status_code == 200 and res.json["bet"]["stake"] == 250 and res.json["bet"]["odds"] == 3.0
+    assert bal() == 750
+    assert client.put(f"/api/bets/{bet['id']}", headers=mario, json={"stake": 50}).json["balance"] == 950
+    assert client.put(f"/api/bets/{bet['id']}", headers=mario, json={"stake": 5000}).status_code == 400
+    assert client.put(f"/api/bets/{bet['id']}", headers=mario, json={"stake": 1}).status_code == 400
+    assert bal() == 950
+    # solo le proprie
+    assert client.delete(f"/api/bets/{bet['id']}", headers=luigi).status_code == 400
+    assert client.delete(f"/api/bets/{bet['id']}", headers=mario).json["balance"] == 1000
+    assert Bet.query.count() == 0
+    # si può rigiocare la stessa scommessa dopo averla cancellata
+    bet = client.post("/api/bets", headers=mario, json={"option_id": a.id, "stake": 100}).json["bet"]
+    multi = client.post("/api/multiples", headers=mario, json={"option_ids": [b.id, c.id], "stake": 100}).json["multiple"]
+    assert multi["editable"] is True
+    assert client.delete(f"/api/multiples/{multi['id']}", headers=luigi).status_code == 400
+    assert client.delete(f"/api/multiples/{multi['id']}", headers=mario).json["balance"] == 900
+    multi = client.post("/api/multiples", headers=mario, json={"option_ids": [b.id, c.id], "stake": 100}).json["multiple"]
+    # a partita iniziata è tutto bloccato
+    db.session.get(Match, mid).starts_at = utcnow() - timedelta(minutes=1)
+    db.session.commit()
+    assert client.put(f"/api/bets/{bet['id']}", headers=mario, json={"stake": 200}).status_code == 400
+    assert client.delete(f"/api/bets/{bet['id']}", headers=mario).status_code == 400
+    assert client.delete(f"/api/multiples/{multi['id']}", headers=mario).status_code == 400
+    mine = client.get("/api/bets/mine", headers=mario).json
+    assert mine["bets"][0]["editable"] is False and mine["multiples"][0]["editable"] is False
+    assert bal() == 800
+
+
+def test_super_multiple_up_to_ten_legs(client, admin, seeded, app):
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    opts = [BetOption(match_id=mid, template="custom", label=f"libera {i}", odds=2.0) for i in range(11)]
+    db.session.add_all(opts)
+    db.session.commit()
+    ids = [o.id for o in opts]
+    post = lambda legs: client.post("/api/multiples", headers=mario, json={"option_ids": legs, "stake": 10})
+    assert post(ids).status_code == 400  # 11 sono troppe
+    res = post(ids[:10])
+    assert res.status_code == 201, res.json
+    assert res.json["multiple"]["odds"] == 500  # 2^10 = 1024, con il tetto a 500
+    assert post(ids[:5]).json["multiple"]["odds"] == 32
+    rules = client.get("/api/rules").json
+    assert (rules["multiple_max_legs"], rules["super_multiple_legs"], rules["multiple_max_odds"]) == (10, 5, 500)

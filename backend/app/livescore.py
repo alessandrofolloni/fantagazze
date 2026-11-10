@@ -1,0 +1,298 @@
+"""Scout live: regole del set e ricostruzione di punteggio, formazioni e statistiche dagli eventi.
+
+Gli eventi (ScoutEvent) sono l'unica fonte: annullare vuol dire cancellare l'ultimo evento e
+ricalcolare. Così punteggio, set e tabellino restano sempre coerenti tra loro.
+"""
+import json
+from collections import Counter
+
+from .models import FIELD_ROLES, Player, PlayerStat, ScoutEvent, db
+
+POINT_US = {"attack", "ace", "block", "opp_error", "unknown"}  # come abbiamo fatto punto
+# come l'hanno fatto loro; "blocked" = murata presa: il nostro attacco fermato dal loro muro
+POINT_THEM = {"serve_error", "attack_error", "blocked", "other_error", "opp_point", "unknown"}
+PLAYER_NEEDED = {"attack", "ace", "block", "serve_error", "blocked"}
+# azioni senza punto, per contare i tentativi (efficienza): attacco o battuta rimasti in gioco
+RALLY = {"attack": "attacks_in_play", "serve": "serves_in_play"}  # qui il giocatore è obbligatorio
+STAT_OF = {"attack": None, "ace": "aces", "block": "blocks"}
+MAX_SUBS, MAX_TIMEOUTS = 6, 2  # per set, regolamento FIPAV
+# Cartellini: giallo = avvertimento; rosso = penalità (punto agli avversari);
+# espulsione = giallo e rosso insieme; squalifica = giallo e rosso separati.
+CARDS = {"yellow": "giallo", "red": "rosso", "expulsion": "espulsione", "disqualification": "squalifica"}
+TIMEOUT_CALLERS = {"coach": "allenatore", "player": "capitano", "them": "avversari"}
+
+
+def set_target(set_no):
+    return 15 if set_no == 5 else 25
+
+
+def set_over(set_no, us, them):
+    target = set_target(set_no)
+    return max(us, them) >= target and abs(us - them) >= 2
+
+
+def validate_set_scores(scores):
+    """Controlla una lista di set [[noi, loro], ...] tutti conclusi; restituisce (vinti, persi)."""
+    won = lost = 0
+    for i, pair in enumerate(scores, 1):
+        try:
+            us, them = (int(x) for x in pair)
+        except (TypeError, ValueError):
+            raise ValueError(f"Set {i}: punteggio non valido")
+        if us < 0 or them < 0 or not set_over(i, us, them):
+            raise ValueError(f"Set {i}: {us}-{them} non è un set concluso")
+        if max(us, them) > set_target(i) and abs(us - them) != 2:
+            raise ValueError(f"Set {i}: ai vantaggi si vince di 2 punti esatti")
+        if won == 3 or lost == 3:
+            raise ValueError("Ci sono set dopo la fine della partita")
+        if us > them:
+            won += 1
+        else:
+            lost += 1
+    return won, lost
+
+
+def replay(events):
+    """Ripercorre gli eventi in ordine. Restituisce lo stato della partita (senza toccare il database)."""
+    sets = [[0, 0]]
+    lineups = {}  # set -> {"court": [...], "libero": [...]}
+    court, libero = [], []
+    stats = {}
+    finished = False
+    subs, timeouts, opp_timeouts = Counter(), Counter(), Counter()  # per set
+    coach_timeouts = 0
+
+    def st(pid):
+        return stats.setdefault(pid, {"points": 0, "aces": 0, "blocks": 0, "serve_errors": 0, "attack_errors": 0,
+                                      "other_errors": 0, "blocked": 0, "attacks_in_play": 0,
+                                      "serves_in_play": 0, "yellow_card": False, "red_card": False,
+                                      "sets": set(), "started": set()})
+
+    # come sono arrivati i punti, per squadra e per set: noi (attacco, ace, muro, errori loro…) e loro
+    breakdown = [{"us": Counter(), "them": Counter()}]
+
+    def score(side):
+        """Un punto (side 0 = noi, 1 = loro); chiude il set e la partita quando serve."""
+        nonlocal court, libero, finished
+        set_no = len(sets)
+        sets[-1][side] += 1
+        us, them = sets[-1]
+        if set_over(set_no, us, them):
+            won = sum(1 for a, b in sets if a > b)
+            if won == 3 or len(sets) - won == 3:
+                finished = True
+            else:
+                sets.append([0, 0])
+                breakdown.append({"us": Counter(), "them": Counter()})
+                court, libero = [], []  # nuovo set: serve la formazione
+
+    for e in events:
+        set_no = len(sets)
+        if e.kind == "lineup":
+            lineup = e.players
+            court, libero = list(lineup.get("court", [])), list(lineup.get("libero", []))
+            lineups[set_no] = {"court": court[:], "libero": libero[:]}
+            for pid in court:
+                st(pid)["started"].add(set_no)
+            for pid in court + libero:
+                st(pid)["sets"].add(set_no)
+        elif e.kind == "sub":
+            court = [e.player_id if pid == e.player_out_id else pid for pid in court]
+            st(e.player_id)["sets"].add(set_no)
+            subs[set_no] += 1
+        elif e.kind == "timeout":
+            if e.detail == "them":
+                opp_timeouts[set_no] += 1
+            else:
+                timeouts[set_no] += 1
+                coach_timeouts += (e.detail or "coach") == "coach"
+        elif e.kind == "card":
+            card = e.detail or "yellow"
+            s = st(e.player_id)
+            s["sets"].add(set_no)
+            if card != "red":
+                s["yellow_card"] = True
+            if card != "yellow":
+                s["red_card"] = True
+            if card == "red":
+                breakdown[-1]["them"]["penalty"] += 1
+                score(1)  # penalità: punto agli avversari
+        elif e.kind == "rally":
+            s = st(e.player_id)
+            s["sets"].add(set_no)
+            s[RALLY[e.detail]] += 1
+        elif e.kind in ("point_us", "point_them"):
+            if e.player_id:
+                s = st(e.player_id)
+                s["sets"].add(set_no)
+                if e.kind == "point_us" and e.detail in STAT_OF:
+                    s["points"] += 1
+                    if STAT_OF[e.detail]:
+                        s[STAT_OF[e.detail]] += 1
+                elif e.detail == "serve_error":
+                    s["serve_errors"] += 1
+                elif e.detail == "attack_error":
+                    s["attack_errors"] += 1
+                elif e.detail == "other_error":
+                    s["other_errors"] += 1
+                elif e.detail == "blocked":
+                    s["blocked"] += 1
+            breakdown[-1]["us" if e.kind == "point_us" else "them"][e.detail or "unknown"] += 1
+            score(0 if e.kind == "point_us" else 1)
+
+    current = len(sets)
+    done_sets = sets if finished else sets[:-1]
+    return {
+        "sets": sets,
+        "completed": done_sets,
+        "current_set": current,
+        "sets_won": sum(1 for a, b in done_sets if a > b),
+        "sets_lost": sum(1 for a, b in done_sets if a < b),
+        "finished": finished,
+        "court": court,
+        "libero": libero,
+        "has_lineup": current in lineups,
+        "stats": stats,
+        "subs": sum(subs.values()),
+        "timeouts": coach_timeouts,  # quelli chiamati dal nostro allenatore (per le scommesse)
+        "set_subs": subs[current],
+        "set_timeouts": timeouts[current],
+        "set_opp_timeouts": opp_timeouts[current],
+        "breakdown": breakdown,
+        "opp_timeouts": sum(opp_timeouts.values()),
+        "team_timeouts": sum(timeouts.values()),
+    }
+
+
+def events_of(match):
+    return ScoutEvent.query.filter_by(match_id=match.id).order_by(ScoutEvent.id).all()
+
+
+def rebuild(match, events=None):
+    """Riporta su partita e tabellino quello che dicono gli eventi."""
+    events = events_of(match) if events is None else events
+    state = replay(events)
+    if events:
+        match.set_scores = state["sets"] if state["sets"] != [[0, 0]] else []
+        match.sets_won, match.sets_lost = state["sets_won"], state["sets_lost"]
+        match.subs, match.timeouts = state["subs"], state["timeouts"]
+    else:  # annullato anche l'ultimo evento: si torna a zero
+        match.set_scores, match.sets_won, match.sets_lost = [], None, None
+        match.subs = match.timeouts = None
+
+    existing = {s.player_id: s for s in match.stats}
+    for pid, s in state["stats"].items():
+        stat = existing.get(pid)
+        if not stat:
+            stat = PlayerStat(match_id=match.id, player_id=pid)
+            db.session.add(stat)
+            existing[pid] = stat
+        stat.played = True
+        stat.points, stat.aces, stat.blocks = s["points"], s["aces"], s["blocks"]
+        stat.serve_errors, stat.yellow_card, stat.red_card = s["serve_errors"], s["yellow_card"], s["red_card"]
+        stat.attack_errors, stat.other_errors = s["attack_errors"], s["other_errors"]
+        stat.blocked, stat.attacks_in_play, stat.serves_in_play = s["blocked"], s["attacks_in_play"], s["serves_in_play"]
+        stat.sets_played, stat.sets_started = len(s["sets"]), len(s["started"])
+    for pid, stat in existing.items():
+        if pid not in state["stats"]:  # c'era solo per un evento poi annullato
+            stat.played, stat.yellow_card, stat.red_card = False, False, False
+            stat.points = stat.aces = stat.blocks = stat.serve_errors = 0
+            stat.attack_errors = stat.other_errors = 0
+            stat.blocked = stat.attacks_in_play = stat.serves_in_play = 0
+            stat.sets_played = stat.sets_started = 0
+    return state
+
+
+def add_event(match, user, data):
+    """Valida e registra un evento. Restituisce lo stato ricostruito."""
+    state = replay(events_of(match))
+    if state["finished"]:
+        raise ValueError("La partita è finita: per correggere usa Annulla")
+    kind = data.get("kind")
+    event = ScoutEvent(match_id=match.id, set_no=state["current_set"], kind=kind, user_id=user.id)
+
+    def player(key="player_id", required=True):
+        pid = data.get(key)
+        if pid in (None, ""):
+            if required:
+                raise ValueError("Scegli il giocatore")
+            return None
+        p = db.session.get(Player, int(pid))
+        if not p:
+            raise ValueError("Giocatore inesistente")
+        return p.id
+
+    if kind == "lineup":
+        if state["has_lineup"] and sum(state["sets"][-1]) > 0:
+            raise ValueError("Set già iniziato: per cambiare qualcuno usa Cambio")
+        court = [int(x) for x in (data.get("court") or [])]
+        libero = [int(x) for x in (data.get("libero") or [])]
+        if not 1 <= len(court) <= 6 or len(set(court)) != len(court):
+            raise ValueError("Scegli fino a 6 giocatori in campo")
+        if len(libero) > 2 or set(libero) & set(court):
+            raise ValueError("Libero non valido")
+        found = {p.id: p.role for p in Player.query.filter(Player.id.in_(court + libero))}
+        if len(found) != len(court) + len(libero):
+            raise ValueError("Giocatore inesistente")
+        if any(found[pid] not in FIELD_ROLES + "L" for pid in court + libero):
+            raise ValueError("L'allenatore non va in campo")
+        event.players_json = json.dumps({"court": court, "libero": libero})
+    else:
+        if not state["has_lineup"] and not (kind == "card" and data.get("detail", "yellow") != "red"):
+            raise ValueError(f"Prima indica chi parte in campo nel set {state['current_set']}")
+        if kind == "timeout":
+            caller = data.get("detail") or "coach"
+            if caller not in TIMEOUT_CALLERS:
+                raise ValueError("Chi ha chiamato il timeout?")
+            event.detail = caller
+            used = state["set_opp_timeouts"] if caller == "them" else state["set_timeouts"]
+            if used >= MAX_TIMEOUTS:
+                who = "Gli avversari hanno" if caller == "them" else "Abbiamo"
+                raise ValueError(f"{who} già chiamato {MAX_TIMEOUTS} timeout in questo set")
+            if caller == "player":
+                event.player_id = player()
+        elif kind == "sub":
+            if state["set_subs"] >= MAX_SUBS:
+                raise ValueError(f"Già fatti {MAX_SUBS} cambi in questo set")
+            event.player_id, event.player_out_id = player(), player("player_out_id")
+            if db.session.get(Player, event.player_id).role == "A":
+                raise ValueError("L'allenatore non va in campo")
+            if event.player_out_id not in state["court"]:
+                raise ValueError("Chi esce deve essere in campo")
+            if event.player_id in state["court"] or event.player_id in state["libero"]:
+                raise ValueError("Chi entra è già in campo")
+        elif kind == "rally":
+            event.detail = data.get("detail")
+            if event.detail not in RALLY:
+                raise ValueError("Azione non valida")
+            event.player_id = player()
+        elif kind == "card":
+            event.detail = data.get("detail") or "yellow"
+            if event.detail not in CARDS:
+                raise ValueError("Tipo di cartellino non valido")
+            event.player_id = player()
+        elif kind in ("point_us", "point_them"):
+            detail = data.get("detail") or "unknown"
+            if detail not in (POINT_US if kind == "point_us" else POINT_THEM):
+                raise ValueError("Tipo di punto non valido")
+            event.detail = detail
+            event.player_id = player(required=detail in PLAYER_NEEDED)
+            if kind == "point_us" and detail == "opp_error":
+                event.player_id = None
+            if kind == "point_them" and detail == "opp_point":
+                event.player_id = None
+        else:
+            raise ValueError("Azione sconosciuta")
+
+    db.session.add(event)
+    db.session.flush()
+    return rebuild(match)
+
+
+def undo_last(match):
+    last = ScoutEvent.query.filter_by(match_id=match.id).order_by(ScoutEvent.id.desc()).first()
+    if not last:
+        raise ValueError("Niente da annullare")
+    db.session.delete(last)
+    db.session.flush()
+    return rebuild(match)
