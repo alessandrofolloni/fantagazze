@@ -313,6 +313,6 @@ def pdf(match, team_name, league_name, logo_path=None):
     if not data["scouted"]:
         doc.ln(2)
         doc.set_font("Helvetica", "I", 9)
-        doc.multi_cell(0, 5, _t("Partita refertata a mano: niente dettaglio set per set ed errori in attacco."), new_x="LMARGIN", new_y="NEXT")
+        doc.multi_cell(0, 5, _t("Partita refertata a mano: il tabellino c'è tutto; mancano solo il dettaglio set per set e come sono arrivati i punti, che si hanno con lo scout punto per punto."), new_x="LMARGIN", new_y="NEXT")
 
     return bytes(doc.output())

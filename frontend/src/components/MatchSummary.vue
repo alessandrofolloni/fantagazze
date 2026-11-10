@@ -90,7 +90,7 @@
         <div class="small"><span class="muted">Loro:</span> {{ describe(set.them) }}</div>
       </div>
     </template>
-    <p v-if="!s.scouted" class="small muted">Partita refertata a mano: niente dettaglio set per set ed errori in attacco.</p>
+    <p v-if="!s.scouted" class="small muted">Partita refertata a mano: il tabellino c'è tutto; mancano solo il dettaglio set per set e come sono arrivati i punti, che si hanno con lo scout punto per punto.</p>
   </section>
 </template>
 
