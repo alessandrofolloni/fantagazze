@@ -81,6 +81,60 @@
       </template>
     </p>
 
+    <!-- rotazioni: solo se lo scout ha segnato le posizioni -->
+    <template v-if="s.rotations?.length">
+      <h2>Rotazioni</h2>
+      <div class="card">
+        <table>
+          <thead>
+            <tr><th>Palleggiatore in</th><th class="num">Fatti</th><th class="num">Subiti</th><th class="num" title="Punti fatti quando battevano loro">Cambio palla</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in s.rotations" :key="r.pos">
+              <td><b>{{ r.pos }}</b></td><td class="num">{{ r.won }}</td><td class="num">{{ r.lost }}</td>
+              <td class="num">{{ r.sideout }}/{{ r.receive }}<span v-if="r.sideout_pct != null" class="muted"> · {{ r.sideout_pct }}%</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+
+    <!-- direzioni d'attacco (campetto) -->
+    <template v-if="s.arrows?.length">
+      <h2>Direzioni d'attacco</h2>
+      <div class="card">
+        <select v-model="arrowPlayer" class="who">
+          <option value="">Tutti ({{ s.arrows.length }})</option>
+          <option v-for="p in arrowPlayers" :key="p.id" :value="p.id">{{ p.name }} ({{ p.count }})</option>
+        </select>
+        <CourtMap :arrows="shownArrows" top-label="Loro" bottom-label="Noi" />
+        <div class="legend-row small">
+          <span v-for="(c, k) in COLORS" :key="k"><i :style="{ background: c }" />{{ OUTCOME[k] }}</span>
+        </div>
+      </div>
+    </template>
+
+    <!-- avversari: a parte, anche nel PDF -->
+    <template v-if="s.opponents">
+      <div class="row between">
+        <h2>Avversari</h2>
+        <a v-if="s.opp_report_url" :href="s.opp_report_url" target="_blank" rel="noopener" class="btn btn-light btn-small">📄 PDF avversari</a>
+      </div>
+      <div class="card">
+        <div v-if="s.opponents.by_number.length" class="small">
+          <span class="muted">Punti per numero:</span>
+          {{ s.opponents.by_number.map((r) => `n. ${r.number} ${r.points}`).join(' · ') }}
+        </div>
+        <template v-if="s.opponents.arrows.length">
+          <select v-model="oppNumber" class="who">
+            <option value="">Tutti ({{ s.opponents.arrows.length }})</option>
+            <option v-for="n in oppNumbers" :key="n" :value="n">n. {{ n }}</option>
+          </select>
+          <CourtMap :arrows="oppArrows" top-label="Noi" bottom-label="Loro" />
+        </template>
+      </div>
+    </template>
+
     <!-- set per set -->
     <template v-if="s.per_set.length">
       <h2>Set per set</h2>
@@ -96,6 +150,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import CourtMap from './CourtMap.vue'
 
 const props = defineProps({ summary: Object, reportUrl: String, live: Boolean })
 const s = computed(() => props.summary)
@@ -149,6 +204,25 @@ const extra = computed(() => {
   for (const c of s.value.staff_cards) parts.push(`allenatore ${c.name}: ${c.red_card ? '🟥' : '🟨'}`)
   return parts.join(' · ')
 })
+// colori come nel PDF
+const COLORS = { point: '#289646', in_play: '#787878', error: '#c81e1e', blocked: '#e68200' }
+const OUTCOME = { point: 'Punto', in_play: 'In campo', error: 'Errore', blocked: 'Murato' }
+const arrowPlayer = ref('')
+const arrowPlayers = computed(() => {
+  const by = {}
+  for (const a of s.value.arrows || []) (by[a.player_id] ||= { id: a.player_id, name: a.name, count: 0 }).count++
+  return Object.values(by).sort((a, b) => b.count - a.count)
+})
+const shownArrows = computed(() =>
+  (s.value.arrows || []).filter((a) => !arrowPlayer.value || a.player_id === arrowPlayer.value)
+    .map((a) => ({ ...a, color: COLORS[a.outcome] })),
+)
+const oppNumber = ref('')
+const oppNumbers = computed(() => [...new Set(s.value.opponents.arrows.map((a) => a.number).filter((n) => n != null))].sort((a, b) => a - b))
+const oppArrows = computed(() =>
+  s.value.opponents.arrows.filter((a) => oppNumber.value === '' || a.number === oppNumber.value)
+    .map((a) => ({ ...a, color: '#7a1f2b' })),
+)
 const describe = (obj) =>
   Object.entries(obj)
     .map(([k, v]) => `${k} ${v}`)
@@ -173,4 +247,7 @@ tr.groups th.grp { border-left: 2px solid var(--line); }
 .tot td { font-weight: 800; border-top: 2px solid var(--line); }
 .legend { margin-top: -4px; }
 .set .small { margin-top: 4px; }
+.who { margin-bottom: 10px; }
+.legend-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 8px; }
+.legend-row i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 </style>

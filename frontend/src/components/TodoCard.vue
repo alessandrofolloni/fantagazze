@@ -14,7 +14,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { api, formatDate, store } from '../api'
+import { api, feature, formatDate, store } from '../api'
 
 // Scorciatoie per admin e scout: quello che serve adesso, senza cercarlo nel menu.
 const scout = ref([])
@@ -25,17 +25,17 @@ const finished = (m) => m.sets_won === 3 || m.sets_lost === 3
 
 const items = computed(() => {
   const list = []
-  for (const m of scout.value.filter((m) => m.can_scout && !finished(m))) {
+  for (const m of scout.value.filter((m) => m.can_scout && !finished(m) && feature('scout'))) {
     list.push({ key: `s${m.id}`, to: `/scout/${m.id}`, icon: '📋', tone: 'live', title: `Scout ${vs(m)}`,
       detail: m.set_scores.length ? `In corso: ${m.set_scores.map((x) => x.join('-')).join(', ')}` : 'La partita è iniziata: apri lo scout' })
   }
   for (const m of admin.value) {
     if (m.admin_status === 'draft') {
       list.push({ key: `d${m.id}`, to: `/admin/partite/${m.id}`, icon: '📝', title: `Pubblica ${vs(m)}`,
-        detail: `Bozza con ${m.options} scommesse · ${formatDate(m.starts_at)}` })
+        detail: feature('bets') ? `Bozza con ${m.options} scommesse · ${formatDate(m.starts_at)}` : formatDate(m.starts_at) })
     } else if (['open', 'locked'].includes(m.admin_status) && finished(m)) {
       list.push({ key: `c${m.id}`, to: `/admin/partite/${m.id}`, icon: '💰', tone: 'go', title: `Chiudi la giornata ${vs(m)}`,
-        detail: `Finita ${m.sets_won}-${m.sets_lost}: controlla gli esiti e paga le vincite` })
+        detail: feature('bets') ? `Finita ${m.sets_won}-${m.sets_lost}: controlla gli esiti e paga le vincite` : `Finita ${m.sets_won}-${m.sets_lost}: controlla e chiudi` })
     } else if (m.status === 'locked' && !m.set_scores.length && new Date(m.starts_at) < Date.now() - 3 * 3600e3) {
       list.push({ key: `r${m.id}`, to: `/admin/partite/${m.id}`, icon: '✍️', title: `Referto ${vs(m)}`,
         detail: 'Nessuno scout: inserisci il risultato a mano' })
@@ -46,7 +46,7 @@ const items = computed(() => {
 
 onMounted(async () => {
   try {
-    if (store.user?.can_scout) scout.value = (await api('/scout/matches')).matches
+    if (store.user?.can_scout && feature('scout')) scout.value = (await api('/scout/matches')).matches
     if (store.user?.is_admin) admin.value = (await api('/admin/matches')).matches
   } catch {
     /* è solo una scorciatoia: se non carica, resta il menu */

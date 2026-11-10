@@ -36,6 +36,7 @@
             </div>
             <div v-if="!s.finished && s.has_lineup" class="counters small muted">
               <span>Timeout noi {{ s.set_timeouts }}/2 · loro {{ s.set_opp_timeouts }}/2</span><span>Cambi {{ s.set_subs }}/6</span>
+              <span v-if="s.positions" class="serve-now">🏐 {{ s.serving === 'us' ? `batte ${nameOf(s.server)}` : 'battono loro' }}</span>
             </div>
             <div class="chips">
               <span v-for="(set, i) in s.sets" :key="i" class="chip"
@@ -71,8 +72,41 @@
                 </button>
               </div>
             </template>
-            <button class="btn-block big-btn" :disabled="!lineupReady" @click="startSet">
-              {{ lineupReady ? `Inizia il set ${s.current_set}` : `Scegli ancora ${needed - lineup.court.length}` }}
+            <!-- posizioni: con il palleggiatore e chi gli sta vicino l'app mette tutti al loro posto e segue il giro -->
+            <div v-if="lineupReady && lineup.court.length === 6" class="positions">
+              <label class="row check"><input v-model="lineup.positions" type="checkbox" />
+                <span>Segna le posizioni: l'app segue rotazioni e battuta</span></label>
+              <template v-if="lineup.positions">
+                <template v-if="quick">
+                  <div class="small muted label">{{ nameOf(quick.setter) }} (palleggiatore) parte in</div>
+                  <div class="seg">
+                    <button v-for="n in 6" :key="n" type="button" :class="{ on: lineup.setterPos === n }" @click="lineup.setterPos = n; syncOrder(true)">P{{ n }}</button>
+                  </div>
+                  <div class="small muted label">Banda vicino al palleggiatore</div>
+                  <div class="seg">
+                    <button v-for="id in quick.oh" :key="id" type="button" :class="{ on: lineup.nearOH === id }" @click="lineup.nearOH = id; syncOrder(true)">{{ nameOf(id) }}</button>
+                  </div>
+                  <div class="small muted label">Centrale vicino al palleggiatore</div>
+                  <div class="seg">
+                    <button v-for="id in quick.mb" :key="id" type="button" :class="{ on: lineup.nearMB === id }" @click="lineup.nearMB = id; syncOrder(true)">{{ nameOf(id) }}</button>
+                  </div>
+                </template>
+                <div class="small muted label">In campo, rete in alto. Se qualcuno non è al suo posto, tocca due giocatori per scambiarli.</div>
+                <div class="rot-grid">
+                  <button v-for="c in rotCells" :key="c.i" type="button" class="rot-cell" :class="{ sel: swapSel === c.i }" @click="swapTap(c.i)">
+                    <span class="pos">P{{ c.i + 1 }}</span><span class="n">{{ byId[lineup.order[c.i]]?.number ?? '–' }}</span>
+                    <span class="nm">{{ nameOf(lineup.order[c.i]) }}</span>
+                  </button>
+                </div>
+                <div class="small muted label">Chi batte per primo nel set?</div>
+                <div class="seg">
+                  <button type="button" :class="{ on: lineup.serve === 'us' }" @click="lineup.serve = 'us'">🏐 Noi</button>
+                  <button type="button" :class="{ on: lineup.serve === 'them' }" @click="lineup.serve = 'them'">Loro</button>
+                </div>
+              </template>
+            </div>
+            <button class="btn-block big-btn" :disabled="!lineupReady || (positionsOn && !lineup.serve)" @click="startSet">
+              {{ !lineupReady ? `Scegli ancora ${needed - lineup.court.length}` : positionsOn && !lineup.serve ? 'Chi batte per primo?' : `Inizia il set ${s.current_set}` }}
             </button>
           </section>
 
@@ -96,13 +130,21 @@
               </div>
               <b>In campo</b>
               <div class="court">
-                <div v-for="p in onCourt" :key="p.id" class="court-p">
-                  <span class="n">{{ p.number ?? '–' }}</span>
-                  <span class="nm">{{ p.name }}</span>
-                  <span class="pts">{{ p.stat.points }} pt</span>
+                <div v-for="c in courtCells" :key="c.p.id" class="court-p" :class="{ serving: c.p.id === s.server }">
+                  <span v-if="c.pos" class="pos">P{{ c.pos }}{{ c.p.id === s.server ? ' 🏐' : '' }}</span>
+                  <span class="n">{{ c.p.number ?? '–' }}</span>
+                  <span class="nm">{{ c.p.name }}</span>
+                  <span class="pts">{{ c.p.stat.points }} pt</span>
                 </div>
               </div>
               <div v-if="liberoOnCourt.length" class="small muted">Libero: {{ liberoOnCourt.map((p) => p.name).join(', ') }}</div>
+            </section>
+            <section v-if="s.court_enabled" class="card row between">
+              <div class="grow">
+                <b>Formazione loro</b>
+                <div class="small muted">{{ s.opp_court.length ? `In campo: ${s.opp_court.join(' · ')}` : 'Facoltativa: i numeri in campo, per segnare chi attacca' }}</div>
+              </div>
+              <button class="btn-light btn-small" @click="openOppLineup">{{ s.opp_court.length ? 'Cambia' : 'Inserisci' }}</button>
             </section>
           </template>
 
@@ -165,8 +207,8 @@
           </div>
           <p class="small muted">Tocca chi ha fatto {{ US_ACTIONS[action].toLowerCase() }}:</p>
           <div class="tiles">
-            <button v-for="p in onCourtNoLibero" :key="p.id" class="tile" @click="point('point_us', action, p.id)">
-              <span class="n">{{ p.number ?? '–' }}</span><span class="nm">{{ p.name }}</span>
+            <button v-for="p in serverFirst(onCourtNoLibero, action === 'ace')" :key="p.id" class="tile" :class="{ serving: p.id === s.server }" @click="point('point_us', action, p.id)">
+              <span class="n">{{ p.id === s.server ? '🏐 ' : '' }}{{ p.number ?? '–' }}</span><span class="nm">{{ p.name }}</span>
             </button>
           </div>
           <div class="row wrap end">
@@ -177,15 +219,15 @@
 
         <template v-else-if="sheet === 'them'">
           <h2 class="tight">Punto loro: come?</h2>
-          <button class="btn-block big-btn them-bg" @click="point('point_them', 'opp_point')">Punto loro (attacco, ace…)</button>
+          <button class="btn-block big-btn them-bg" @click="s.court_enabled ? (sheet = 'opp') : point('point_them', 'opp_point')">Punto loro (attacco, ace…)</button>
           <p class="small muted">Se ci hanno murato scegli <b>Murata presa</b> e chi ha attaccato.</p>
           <div class="seg">
             <button v-for="(l, k) in THEM_ERRORS" :key="k" :class="{ on: action === k }" @click="action = k">{{ l }}</button>
           </div>
           <p class="small muted">Nostro errore: chi l'ha fatto?</p>
           <div class="tiles">
-            <button v-for="p in onCourt" :key="p.id" class="tile" @click="point('point_them', action, p.id)">
-              <span class="n">{{ p.number ?? '–' }}</span><span class="nm">{{ p.name }}</span>
+            <button v-for="p in serverFirst(onCourt, action === 'serve_error')" :key="p.id" class="tile" :class="{ serving: p.id === s.server }" @click="point('point_them', action, p.id)">
+              <span class="n">{{ p.id === s.server ? '🏐 ' : '' }}{{ p.number ?? '–' }}</span><span class="nm">{{ p.name }}</span>
             </button>
           </div>
           <div class="row wrap end">
@@ -204,6 +246,41 @@
           <button class="btn-block big-btn" :class="endPreview.won ? '' : 'them-bg'" @click="confirmEnd">Sì, chiudi la partita</button>
         </template>
 
+        <template v-else-if="sheet === 'opp'">
+          <h2 class="tight">Punto loro: chi l'ha fatto?</h2>
+          <p class="small muted">Il numero di maglia di chi ha attaccato. Poi, se vuoi, la direzione sul campetto.</p>
+          <div class="tiles">
+            <button v-for="n in s.opp_court" :key="n" class="tile" @click="point('point_them', 'opp_point', null, { opp_number: n })">
+              <span class="n">{{ n }}</span>
+            </button>
+          </div>
+          <form class="row" @submit.prevent="oppOther !== '' && point('point_them', 'opp_point', null, { opp_number: Number(oppOther) })">
+            <input v-model="oppOther" type="number" min="0" max="99" placeholder="Altro numero" class="grow" />
+            <button class="btn-light" :disabled="oppOther === ''">OK</button>
+          </form>
+          <div class="row wrap end">
+            <button class="btn-light" @click="point('point_them', 'opp_point', null, { opp_number: null })">Non so il numero</button>
+            <button class="btn-light" @click="finalize({ kind: 'point_them', detail: 'opp_point', player_id: null })">Non era un attacco</button>
+          </div>
+        </template>
+
+        <template v-else-if="sheet === 'court'">
+          <h2 class="tight">Da dove a dove?</h2>
+          <p class="small muted">Tocca la zona da cui parte l'attacco (sotto), poi quella dove arriva (sopra). Se non l'hai visto, salta.</p>
+          <CourtMap picking :top-label="courtBody?.detail === 'opp_point' ? teamShort : 'Loro'"
+            :bottom-label="courtBody?.detail === 'opp_point' ? 'Loro' : teamShort" @pick="courtPick" />
+          <button class="btn-light btn-block" style="margin-top: 10px" @click="finalize({ ...courtBody, with_court: true })">Salta la freccia</button>
+        </template>
+
+        <template v-else-if="sheet === 'opp-lineup'">
+          <h2 class="tight">Formazione loro</h2>
+          <p class="small muted">Solo i numeri di maglia dei 6 in campo, in qualsiasi ordine. Lascia vuoto chi non sai.</p>
+          <div class="opp-inputs">
+            <input v-for="(_, i) in oppNumbers" :key="i" v-model="oppNumbers[i]" type="number" min="0" max="99" inputmode="numeric" />
+          </div>
+          <button class="btn-block big-btn" @click="saveOppLineup">Salva</button>
+        </template>
+
         <template v-else-if="sheet === 'rally'">
           <h2 class="tight">{{ action === 'attack' ? 'Attacco rimasto in campo' : 'Battuta rimasta in campo' }}: di chi?</h2>
           <p class="small muted">
@@ -211,8 +288,8 @@
             Punti, errori {{ action === 'attack' ? 'e murate prese' : '' }} si segnano già con +1.
           </p>
           <div class="tiles">
-            <button v-for="p in onCourtNoLibero" :key="p.id" class="tile" @click="rally(p.id)">
-              <span class="n">{{ p.number ?? '–' }}</span><span class="nm">{{ p.name }}</span>
+            <button v-for="p in serverFirst(onCourtNoLibero, action === 'serve')" :key="p.id" class="tile" :class="{ serving: p.id === s.server }" @click="rally(p.id)">
+              <span class="n">{{ p.id === s.server ? '🏐 ' : '' }}{{ p.number ?? '–' }}</span><span class="nm">{{ p.name }}</span>
             </button>
           </div>
         </template>
@@ -272,7 +349,7 @@
           </div>
         </template>
 
-        <button class="btn-light btn-block" style="margin-top: 12px" @click="sheet = null">{{ sheet === 'confirm-end' ? 'No, torna indietro' : 'Chiudi' }}</button>
+        <button class="btn-light btn-block" style="margin-top: 12px" @click="sheet = null">{{ sheet === 'confirm-end' ? 'No, torna indietro' : sheet === 'court' ? 'Annulla, non segnare il punto' : 'Chiudi' }}</button>
       </div>
     </div>
   </div>
@@ -282,6 +359,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { api, ROLES, store } from '../api'
 import { attackOf, cellValue, STAT_GROUPS } from '../statColumns'
+import CourtMap from '../components/CourtMap.vue'
 
 const props = defineProps({ id: String })
 const s = ref(null)
@@ -290,7 +368,12 @@ const pending = ref(0)
 const sheet = ref(null)
 const action = ref('attack')
 const subOut = ref(null)
-const lineup = reactive({ court: [], libero: [] })
+// posizioni: order = giocatori da P1 a P6; setterPos/nearOH/nearMB servono a metterli in ordine in un tocco
+const lineup = reactive({ court: [], libero: [], positions: false, order: [], serve: null, setterPos: 1, nearOH: null, nearMB: null })
+const swapSel = ref(null)
+const courtBody = ref(null)
+const oppOther = ref('')
+const oppNumbers = reactive(['', '', '', '', '', ''])
 
 const CARD_TYPES = {
   yellow: { icon: '🟨', label: 'Giallo', hint: 'Avvertimento, nessuna penalità.' },
@@ -319,6 +402,57 @@ const needed = computed(() => Math.min(6, fieldPlayers.value.length))
 const lineupReady = computed(() => lineup.court.length === needed.value)
 const onCourt = computed(() => (s.value?.court || []).map((id) => byId.value[id]).filter(Boolean))
 const onCourtNoLibero = computed(() => onCourt.value)
+// in campo come sul campo: rete in alto, prima linea P4 P3 P2, seconda P5 P6 P1
+const LAYOUT = [3, 2, 1, 4, 5, 0]
+const courtCells = computed(() =>
+  s.value.positions && onCourt.value.length === 6
+    ? LAYOUT.map((i) => ({ p: onCourt.value[i], pos: i + 1 }))
+    : onCourt.value.map((p) => ({ p })),
+)
+const rotCells = computed(() => LAYOUT.map((i) => ({ i })))
+const positionsOn = computed(() => lineup.positions && lineup.court.length === 6)
+// chi batte per primo nella lista quando conta (ace, battuta sbagliata o in campo)
+const serverFirst = (list, when) =>
+  when && s.value?.server ? [...list].sort((a, b) => (b.id === s.value.server) - (a.id === s.value.server)) : list
+
+// sistema 5-1 (1 palleggiatore, 1 opposto, 2 bande, 2 centrali): basta dire dove parte il palleggiatore
+// e quale banda e quale centrale gli stanno vicino; nel giro: P, banda vicina, centrale lontano, opposto,
+// banda lontana, centrale vicino
+const quick = computed(() => {
+  const ps = lineup.court.map((id) => byId.value[id]).filter(Boolean)
+  const of = (r) => ps.filter((p) => p.role === r).map((p) => p.id)
+  const [setter, opp, oh, mb] = [of('P'), of('O'), of('S'), of('C')]
+  if (setter.length !== 1 || opp.length !== 1 || oh.length !== 2 || mb.length !== 2) return null
+  return { setter: setter[0], opp: opp[0], oh, mb }
+})
+function syncOrder(force = false) {
+  const q = quick.value
+  if (q) {
+    if (!q.oh.includes(lineup.nearOH)) lineup.nearOH = q.oh[0]
+    if (!q.mb.includes(lineup.nearMB)) lineup.nearMB = q.mb[0]
+    const same = lineup.order.length === 6 && lineup.order.every((id) => lineup.court.includes(id))
+    if (same && !force) return
+    const farOH = q.oh.find((id) => id !== lineup.nearOH)
+    const farMB = q.mb.find((id) => id !== lineup.nearMB)
+    const ring = [q.setter, lineup.nearOH, farMB, q.opp, farOH, lineup.nearMB]
+    const order = Array(6)
+    ring.forEach((id, k) => (order[(lineup.setterPos - 1 + k) % 6] = id))
+    lineup.order = order
+  } else {
+    // altri sistemi: tengo l'ordine che c'era e aggiungo i nuovi; poi si sistema scambiando
+    const kept = lineup.order.filter((id) => lineup.court.includes(id))
+    lineup.order = [...kept, ...lineup.court.filter((id) => !kept.includes(id))]
+  }
+}
+function swapTap(i) {
+  if (swapSel.value === null) swapSel.value = i
+  else {
+    const o = [...lineup.order]
+    ;[o[swapSel.value], o[i]] = [o[i], o[swapSel.value]]
+    lineup.order = o
+    swapSel.value = null
+  }
+}
 const liberoOnCourt = computed(() => (s.value?.libero || []).map((id) => byId.value[id]).filter(Boolean))
 const bench = computed(() =>
   s.value.players.filter((p) => !['L', 'A'].includes(p.role) && !s.value.court.includes(p.id) && !s.value.libero.includes(p.id)),
@@ -330,11 +464,30 @@ const statRows = computed(() =>
     .map((p) => ({ ...p, row: { ...p.stat, attack: attackOf(p.stat) } })),
 )
 
+let lastSuggested = null
 function apply(data) {
   s.value = data
   if (!data.has_lineup) {
-    lineup.court = [...(data.suggested_lineup.court || [])].filter((id) => byId.value[id]?.role !== 'L').slice(0, 6)
-    lineup.libero = [...(data.suggested_lineup.libero || [])]
+    const sug = data.suggested_lineup
+    const key = `${data.current_set}:${JSON.stringify(sug)}`
+    if (key === lastSuggested) return // ricarica automatica: non tocco quello che lo scout sta scegliendo
+    lastSuggested = key
+    lineup.court = [...(sug.court || [])].filter((id) => byId.value[id]?.role !== 'L').slice(0, 6)
+    lineup.libero = [...(sug.libero || [])]
+    lineup.positions = !!sug.positions
+    lineup.serve = sug.serve || null
+    lineup.order = sug.positions ? [...lineup.court] : []
+    const q = quick.value
+    if (q && sug.positions) {
+      // ritrovo palleggiatore e vicini dalla formazione del set prima
+      const si = lineup.order.indexOf(q.setter)
+      lineup.setterPos = si + 1
+      lineup.nearOH = lineup.order[(si + 1) % 6]
+      lineup.nearMB = lineup.order[(si + 5) % 6]
+    }
+    syncOrder()
+  } else {
+    lastSuggested = null
   }
 }
 
@@ -371,8 +524,14 @@ function openRally(kind) {
   action.value = kind
 }
 function rally(playerId) {
+  const body = { kind: 'rally', detail: action.value, player_id: playerId }
+  if (s.value.court_enabled && action.value === 'attack') {
+    courtBody.value = body
+    sheet.value = 'court'
+    return
+  }
   sheet.value = null
-  event({ kind: 'rally', detail: action.value, player_id: playerId })
+  event(body)
 }
 // regole del set come sul server: 25 punti (15 al quinto set) con 2 di scarto
 function setOver(setNo, us, them) {
@@ -404,11 +563,41 @@ function confirmEnd() {
   if (pendingEnd) event(pendingEnd)
   pendingEnd = null
 }
-function point(kind, detail, playerId) {
-  const body = { kind, detail, player_id: playerId ?? null }
-  if (askEnd(kind === 'point_us' ? 0 : 1, body)) return
+// attacchi su cui, con il campetto acceso, si chiede la freccia: nostri (punto, errore, murata) e loro
+function wantsCourt(b) {
+  if (!s.value.court_enabled) return false
+  if (b.kind === 'point_us') return b.detail === 'attack'
+  if (b.kind === 'point_them') return b.detail === 'opp_point' || (['attack_error', 'blocked'].includes(b.detail) && b.player_id)
+  return false
+}
+function point(kind, detail, playerId, extra = {}) {
+  const body = { kind, detail, player_id: playerId ?? null, ...extra }
+  if (wantsCourt(body)) {
+    if ('opp_number' in extra) body.with_court = true
+    courtBody.value = body
+    oppOther.value = ''
+    sheet.value = 'court'
+    return
+  }
+  finalize(body)
+}
+// ultimo passo di un'azione: se il punto chiude la partita si chiede conferma
+function finalize(body) {
+  const side = body.kind === 'point_us' ? 0 : body.kind === 'point_them' ? 1 : null
+  if (side !== null && askEnd(side, body)) return
   sheet.value = null
+  courtBody.value = null
   event(body)
+}
+const courtPick = ({ from, to }) => finalize({ ...courtBody.value, with_court: true, from_zone: from, to_zone: to })
+function openOppLineup() {
+  oppNumbers.splice(0, 6, ...[...s.value.opp_court.map(String), '', '', '', '', '', ''].slice(0, 6))
+  sheet.value = 'opp-lineup'
+}
+function saveOppLineup() {
+  const numbers = oppNumbers.filter((n) => n !== '' && n !== null).map(Number)
+  sheet.value = null
+  event({ kind: 'opp_lineup', numbers })
 }
 function doSub(inId) {
   const out = subOut.value
@@ -425,6 +614,7 @@ function toggleCourt(id) {
   const i = lineup.court.indexOf(id)
   if (i >= 0) lineup.court.splice(i, 1)
   else if (lineup.court.length < 6) lineup.court.push(id)
+  syncOrder(true)
 }
 function toggleLibero(id) {
   const i = lineup.libero.indexOf(id)
@@ -435,7 +625,10 @@ function callTimeout(caller, playerId) {
   sheet.value = null
   event({ kind: 'timeout', detail: caller, player_id: playerId ?? null })
 }
-const startSet = () => event({ kind: 'lineup', court: lineup.court, libero: lineup.libero })
+const startSet = () =>
+  event(positionsOn.value
+    ? { kind: 'lineup', court: lineup.order, libero: lineup.libero, positions: true, serve: lineup.serve }
+    : { kind: 'lineup', court: lineup.court, libero: lineup.libero })
 const undo = () => send('/events/last', { method: 'DELETE' })
 
 async function load() {
@@ -502,6 +695,19 @@ onUnmounted(() => {
 .court-p .n, .tile .n { font-weight: 800; font-size: 1.15rem; }
 .court-p .nm, .tile .nm { font-size: 0.85rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .court-p .pts { font-size: 0.75rem; color: var(--muted); }
+.court-p .pos, .rot-cell .pos { font-size: 0.7rem; font-weight: 700; color: var(--muted); }
+.court-p.serving, .tile.serving { box-shadow: 0 0 0 2px var(--yellow) inset; }
+.serve-now { color: var(--text); }
+.positions { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.check { gap: 8px; font-weight: 600; }
+.check input { width: auto; }
+.rot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; border-top: 3px solid var(--text); padding-top: 8px; }
+.rot-cell { flex-direction: column; gap: 1px; min-width: 0; padding: 6px 4px; background: var(--bg); color: var(--text); border: 2px solid var(--line); }
+.rot-cell.sel { border-color: var(--yellow); }
+.rot-cell .n { font-weight: 800; }
+.rot-cell .nm { font-size: 0.8rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opp-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.opp-inputs input { text-align: center; font-size: 1.2rem; font-weight: 700; }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0; }
 .tile {

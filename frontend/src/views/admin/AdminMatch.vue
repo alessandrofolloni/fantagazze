@@ -26,25 +26,25 @@
       <div v-if="notice" class="success">{{ notice }}</div>
       <div v-if="warning" class="warn small">{{ warning }}</div>
 
-      <ShareCard v-if="['open', 'settled'].includes(status)" :key="`${match.id}-${status}`" :match="match" />
+      <ShareCard v-if="feature('bets') && ['open', 'settled'].includes(status)" :key="`${match.id}-${status}`" :match="match" />
 
       <!-- Passi della giornata -->
       <div class="card steps small">
-        <span :class="{ done: status !== 'draft' }">1. Controlla le scommesse</span>
+        <span :class="{ done: status !== 'draft' }">1. {{ feature('bets') ? 'Controlla le scommesse' : 'Controlla data e ora' }}</span>
         <span :class="{ done: ['open', 'locked', 'settled'].includes(status) }">2. Pubblica</span>
-        <span :class="{ done: final }">3. Scout o referto</span>
-        <span :class="{ done: status === 'settled' }">4. Chiudi e paga</span>
+        <span :class="{ done: final }">3. {{ feature('scout') ? 'Scout o referto' : 'Referto' }}</span>
+        <span :class="{ done: status === 'settled' }">4. {{ feature('bets') ? 'Chiudi e paga' : 'Chiudi' }}</span>
       </div>
 
       <!-- BOZZA -->
       <template v-if="status === 'draft'">
         <div class="row wrap actions">
           <button class="btn-yellow" @click="act('publish', 'Partita pubblicata: ora la vedono tutti')">Pubblica</button>
-          <button class="btn-light" :disabled="generating" @click="regenerate">{{ generating ? 'Preparo…' : '🔄 Nuove scommesse' }}</button>
-          <input v-model.number="count" type="number" min="4" max="40" style="width: 70px" title="Quante scommesse" />
+          <button v-if="feature('bets')" class="btn-light" :disabled="generating" @click="regenerate">{{ generating ? 'Preparo…' : '🔄 Nuove scommesse' }}</button>
+          <input v-if="feature('bets')" v-model.number="count" type="number" min="4" max="40" style="width: 70px" title="Quante scommesse" />
           <button class="btn-light btn-danger-text" @click="remove">Elimina</button>
         </div>
-        <p class="small muted">Tra parentesi la probabilità stimata. Puoi correggere quote e testi, eliminare o aggiungere scommesse a mano.</p>
+        <p v-if="feature('bets')" class="small muted">Tra parentesi la probabilità stimata. Puoi correggere quote e testi, eliminare o aggiungere scommesse a mano.</p>
       </template>
 
       <!-- Orario: si può spostare finché le scommesse sono aperte (partita rinviata) -->
@@ -59,18 +59,18 @@
         <b>Partita in corso.</b> Lo scout aggiorna punteggio e tabellino da solo: gli esiti delle scommesse compaiono
         quando una squadra arriva a 3 set.
         <span v-if="match.set_scores?.length"> Ora: {{ match.set_scores.map((x) => x.join('-')).join(', ') }}.</span>
-        <router-link :to="`/scout/${match.id}`" class="btn btn-small" style="margin-top: 8px">Apri lo scout</router-link>
+        <router-link v-if="feature('scout')" :to="`/scout/${match.id}`" class="btn btn-small" style="margin-top: 8px">Apri lo scout</router-link>
       </div>
 
       <!-- APERTA / IN CORSO -->
       <div v-if="['open', 'locked'].includes(match.status)" class="row wrap actions">
-        <button v-if="match.status === 'open'" class="btn-light" :disabled="generating" @click="regenerate">{{ generating ? 'Preparo…' : '🔄 Nuove scommesse' }}</button>
-        <button v-if="match.status === 'open'" class="btn-light" @click="act('lock', 'Scommesse chiuse')">Chiudi scommesse ora</button>
+        <button v-if="match.status === 'open' && feature('bets')" class="btn-light" :disabled="generating" @click="regenerate">{{ generating ? 'Preparo…' : '🔄 Nuove scommesse' }}</button>
+        <button v-if="match.status === 'open' && feature('bets')" class="btn-light" @click="act('lock', 'Scommesse chiuse')">Chiudi scommesse ora</button>
         <button class="btn-light btn-danger-text" @click="cancelMatch">Annulla partita (rimborsa tutti)</button>
         <button class="btn-light btn-danger-text" @click="remove">🗑 Elimina partita</button>
       </div>
 
-      <h2>Scommesse ({{ match.options.length }})</h2>
+      <h2 v-if="feature('bets') || match.options.length">Scommesse ({{ match.options.length }})</h2>
       <div v-for="o in match.options" :key="o.id" class="card opt">
         <template v-if="status === 'draft'">
           <input v-model="o.label" class="lbl" @change="saveOption(o)" />
@@ -121,7 +121,7 @@
         </template>
       </div>
 
-      <form v-if="status === 'draft'" class="card row wrap" @submit.prevent="addCustom">
+      <form v-if="status === 'draft' && feature('bets')" class="card row wrap" @submit.prevent="addCustom">
         <input v-model="custom.label" placeholder="Scommessa a mano, es. 'Il coach chiama 2 time-out nel 1° set'" class="grow" required />
         <input v-model.number="custom.odds" type="number" step="0.01" min="1.01" placeholder="Quota" style="width: 90px" required />
         <button>Aggiungi</button>
@@ -216,7 +216,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, formatDate, formatOdds, formatPoints, OUTCOME_LABEL, refreshMe, STATUS_LABEL, store } from '../../api'
+import { api, feature, formatDate, formatOdds, formatPoints, OUTCOME_LABEL, refreshMe, STATUS_LABEL, store } from '../../api'
 import ShareCard from '../../components/ShareCard.vue'
 import { attackOf, cellValue, pointsOf, STAT_GROUPS } from '../../statColumns'
 

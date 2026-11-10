@@ -3,7 +3,7 @@
     <div class="row between">
       <router-link to="/" class="muted small">← Partite</router-link>
       <div v-if="data" class="row shortcuts">
-        <router-link v-if="store.user?.can_scout && m.status === 'locked'" :to="`/scout/${m.id}`" class="btn btn-small">📋 Scout</router-link>
+        <router-link v-if="store.user?.can_scout && feature('scout') && m.status === 'locked'" :to="`/scout/${m.id}`" class="btn btn-small">📋 Scout</router-link>
         <router-link v-if="store.user?.is_admin" :to="`/admin/partite/${m.id}`" class="btn btn-light btn-small">Gestisci</router-link>
       </div>
     </div>
@@ -30,7 +30,8 @@
         </div>
       </div>
 
-      <p v-if="data.accepting_bets" class="small muted">
+      <p v-if="!feature('bets')" class="small muted">Qui trovi risultato e statistiche della partita.</p>
+      <p v-else-if="data.accepting_bets" class="small muted">
         Tocca una scommessa per giocarla. Le puntate si chiudono all'inizio della partita.
       </p>
       <p v-else-if="m.status === 'locked'" class="small muted">
@@ -47,6 +48,7 @@
         <button class="btn-light btn-small" @click="toSummary">Vedi ↓</button>
       </div>
 
+      <template v-if="feature('bets')">
       <RecapCard v-if="m.status === 'settled'" :match-id="m.id" />
       <div v-if="notice" class="success">{{ notice }}</div>
       <PredictionCard v-if="data.prediction && (data.accepting_bets || data.prediction.mine || data.prediction.all?.length)"
@@ -100,6 +102,7 @@
         ✏️ Vuoi cambiare puntata o ripensarci? Modifica o cancella le giocate fino all'inizio della partita
       </router-link>
       </div>
+      </template>
 
       <MatchSummary v-if="data.summary" id="riepilogo" :summary="data.summary" :report-url="data.report_url" :live="isLive" />
     </template>
@@ -110,7 +113,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { api, formatDate, formatOdds, formatPoints, OUTCOME_LABEL, STATUS_LABEL, store } from '../api'
+import { api, feature, formatDate, formatOdds, formatPoints, OUTCOME_LABEL, STATUS_LABEL, store } from '../api'
 import BetSheet from '../components/BetSheet.vue'
 import MatchSummary from '../components/MatchSummary.vue'
 import PredictionCard from '../components/PredictionCard.vue'

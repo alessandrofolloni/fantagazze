@@ -22,6 +22,21 @@ def prova_login():
     return jsonify(token=make_token(user), user=user.to_dict())
 
 
+def _invite_ok(code):
+    invite = current_app.config["INVITE_CODE"]
+    # maiuscole e spazi non contano: "gazze bulls 27" vale come "GAZZEBULLS27"
+    return not invite or "".join((code or "").split()).upper() == "".join(invite.split()).upper()
+
+
+@bp.post("/check-invite")
+def check_invite():
+    """Prima di registrarsi: il codice è giusto? Se sì la pagina chiede conferma, perché la squadra non si cambia."""
+    code = (request.get_json(silent=True) or {}).get("invite_code")
+    if not _invite_ok(code):
+        return jsonify(error="Codice squadra non valido"), 400
+    return jsonify(ok=True, team_name=current_app.config["TEAM_NAME"])
+
+
 @bp.post("/register")
 def register():
     data = request.get_json(silent=True) or {}
@@ -29,10 +44,7 @@ def register():
     name = (data.get("name") or "").strip()
     password = data.get("password") or ""
 
-    invite = current_app.config["INVITE_CODE"]
-    # maiuscole e spazi non contano: "gazze bulls 27" vale come "GAZZEBULLS27"
-    typed = "".join((data.get("invite_code") or "").split()).upper()
-    if invite and typed != "".join(invite.split()).upper():
+    if not _invite_ok(data.get("invite_code")):
         return jsonify(error="Codice squadra non valido"), 400
     if not EMAIL_RE.match(email):
         return jsonify(error="Email non valida"), 400

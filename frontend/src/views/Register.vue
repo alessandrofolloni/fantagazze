@@ -23,6 +23,16 @@
       </div>
       <button class="btn-block" :disabled="loading">{{ loading ? 'Creazione…' : 'Registrati' }}</button>
     </form>
+    <!-- codice giusto: prima di creare l'account si conferma la squadra, perché poi non si cambia -->
+    <div v-if="confirmTeam" class="overlay" @click.self="confirmTeam = ''">
+      <div class="sheet">
+        <h2>Entri nella squadra {{ confirmTeam }}</h2>
+        <p>Il codice è giusto. L'account resta legato a questa squadra: <b>non si potrà cambiare</b>.</p>
+        <p class="small muted">Se giochi anche in un'altra squadra, lì ti serve un altro account con un'altra email.</p>
+        <button class="btn-block" :disabled="loading" @click="register">{{ loading ? 'Creazione…' : 'Sì, crea l\'account' }}</button>
+        <button class="btn-light btn-block" style="margin-top: 8px" @click="confirmTeam = ''">No, torna indietro</button>
+      </div>
+    </div>
     <p class="center">Hai già un account? <router-link to="/login" class="link">Accedi</router-link></p>
   </div>
 </template>
@@ -50,8 +60,23 @@ const password = ref('')
 const invite = ref('')
 const error = ref('')
 const loading = ref(false)
+const confirmTeam = ref('')
 
+// Con un codice scritto: prima lo controllo e chiedo conferma della squadra; senza codice si registra subito.
 async function submit() {
+  error.value = ''
+  if (!invite.value.trim()) return register()
+  loading.value = true
+  try {
+    confirmTeam.value = (await api('/auth/check-invite', { method: 'POST', body: { invite_code: invite.value } })).team_name
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    loading.value = false
+  }
+}
+
+async function register() {
   error.value = ''
   loading.value = true
   try {
@@ -63,6 +88,7 @@ async function submit() {
     await refreshMe() // carica le regole e, la prima volta, la guida
     router.replace('/')
   } catch (e) {
+    confirmTeam.value = ''
     error.value = e.message
   } finally {
     loading.value = false
@@ -75,5 +101,9 @@ async function submit() {
 .auth form { text-align: left; margin-top: 20px; }
 .logo { width: 72px; height: 72px; border-radius: 18px; margin-bottom: 10px; }
 .link { color: var(--navy-2); font-weight: 700; }
+.overlay { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 0.45); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 480px; background: var(--card); border-radius: 20px 20px 0 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); text-align: left; }
+.sheet h2 { margin-top: 0; }
+@media (min-width: 760px) { .overlay { align-items: center; } .sheet { border-radius: 20px; } }
 @media (prefers-color-scheme: dark) { .link { color: var(--yellow); } }
 </style>

@@ -41,6 +41,15 @@ class Config:
     MULTIPLE_MAX_LEGS = int(os.environ.get("MULTIPLE_MAX_LEGS", 10))
     SUPER_MULTIPLE_LEGS = int(os.environ.get("SUPER_MULTIPLE_LEGS", 5))
     MULTIPLE_MAX_ODDS = float(os.environ.get("MULTIPLE_MAX_ODDS", 500))  # tetto alla quota totale
+    # Segnalazioni ("Segnala un problema"): arrivano per email a REPORT_EMAIL, spedite con questo account.
+    # Con Gmail: MAIL_SERVER=smtp.gmail.com, MAIL_PORT=587, MAIL_USERNAME=l'indirizzo, MAIL_PASSWORD=una
+    # "password per le app" (Account Google → Sicurezza → Password per le app), non quella normale.
+    REPORT_EMAIL = os.environ.get("REPORT_EMAIL", "")
+    MAIL_SERVER = os.environ.get("MAIL_SERVER", "")
+    MAIL_PORT = int(os.environ.get("MAIL_PORT", 587))
+    MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "")
+    MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
+    FEEDBACK_PER_DAY = int(os.environ.get("FEEDBACK_PER_DAY", 5))  # segnalazioni al giorno per utente
     # Notifiche push (chiavi VAPID: le crea ./avvia.sh o installa.sh)
     VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
     VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")

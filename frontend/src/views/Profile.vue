@@ -4,7 +4,7 @@
     <p class="muted small">{{ store.user?.email }}</p>
 
     <div class="card row between">
-      <div>
+      <div v-if="feature('bets')">
         <div class="small muted">Saldo</div>
         <div class="big">{{ formatPoints(store.user?.balance ?? 0) }} pt</div>
       </div>
@@ -14,6 +14,13 @@
 
     <NotificationsCard />
 
+    <router-link v-if="store.rules?.feedback" to="/segnala" class="card link row ach-link">
+      <span class="ico">✉️</span>
+      <span class="grow"><b>Segnala un problema o un'idea</b><span class="small muted detail">Arriva per email a chi gestisce l'app</span></span>
+      <span aria-hidden="true">›</span>
+    </router-link>
+
+    <template v-if="feature('bets')">
     <router-link to="/obiettivi" class="card link row ach-link">
       <span class="ico">🏅</span>
       <span class="grow"><b>Obiettivi</b><span class="small muted detail">{{ myBadges.length }} sbloccati su 20 · {{ myBadges.map((b) => b.icon).join(' ') }}</span></span>
@@ -42,6 +49,7 @@
         <div class="amt" :class="t.amount >= 0 ? 'pos' : 'neg'">{{ t.amount >= 0 ? '+' : '' }}{{ formatPoints(t.amount) }}</div>
       </div>
     </div>
+    </template>
 
     <h2>Cambia password</h2>
     <form class="card" @submit.prevent="changePassword">
@@ -58,7 +66,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, formatDate, formatPoints, logout, refreshMe, store } from '../api'
+import { api, feature, formatDate, formatPoints, logout, refreshMe, store } from '../api'
 import NotificationsCard from '../components/NotificationsCard.vue'
 
 const KIND = { start: 'Punti iniziali', stake: 'Puntata', payout: 'Vincita', refund: 'Rimborso', bonus: 'Bonus', adjust: 'Rettifica', prize: 'Premio pronostico' }

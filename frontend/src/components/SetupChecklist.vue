@@ -17,7 +17,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { api } from '../api'
+import { api, feature } from '../api'
 
 const status = ref(null)
 
@@ -28,13 +28,13 @@ const steps = computed(() => {
       done: s.players >= 6, to: '/admin/giocatori' },
     { text: 'Inserisci le squadre del girone', detail: s.opponents ? `${s.opponents} squadre` : 'con la loro forza da 1 a 5',
       done: s.opponents > 0, to: '/admin/avversari' },
-    { text: 'Crea e pubblica la prossima partita', detail: 'le scommesse le genera l\'app',
+    { text: 'Crea e pubblica la prossima partita', detail: feature('bets') ? 'le scommesse le genera l\'app' : 'avversario, data e ora',
       done: s.published > 0, to: '/admin/partite' },
     { text: 'Invita i compagni', detail: s.users > 1 ? `${s.users - 1} iscritti` : 'mandagli il link dell\'app',
       done: s.users > 1, to: '/admin/utenti' },
     { text: 'Scegli chi fa lo scout', detail: 'Utenti → Abilita scout (o lo fai tu)',
-      done: s.scorers > 0, to: '/admin/utenti' },
-  ]
+      done: s.scorers > 0, to: '/admin/utenti', scout: true },
+  ].filter((step) => !step.scout || feature('scout'))
 })
 const doneCount = computed(() => steps.value.filter((s) => s.done).length)
 const allDone = computed(() => doneCount.value === steps.value.length)

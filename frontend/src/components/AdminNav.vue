@@ -6,6 +6,7 @@
       <router-link to="/admin/giocatori">Giocatori</router-link>
       <router-link to="/admin/avversari">Avversari</router-link>
       <router-link to="/admin/utenti">Utenti</router-link>
+      <router-link to="/admin/funzioni">Funzioni</router-link>
       <router-link to="/admin/novita">Novità<span v-if="unread" class="dot" /></router-link>
     </nav>
   </div>

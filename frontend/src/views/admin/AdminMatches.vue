@@ -16,19 +16,19 @@
         </select>
       </div>
       <div class="field">
-        <label>Data e ora di inizio (le scommesse si chiudono qui)</label>
+        <label>Data e ora di inizio{{ feature('bets') ? ' (le scommesse si chiudono qui)' : '' }}</label>
         <input v-model="form.starts_at" type="datetime-local" required />
       </div>
       <div class="row wrap field">
         <label class="row" style="margin: 0"><input v-model="form.home" type="checkbox" style="width: auto" /> In casa</label>
-        <label class="row grow" style="margin: 0">Scommesse da generare
+        <label v-if="feature('bets')" class="row grow" style="margin: 0">Scommesse da generare
           <input v-model.number="form.count" type="number" min="4" max="40" style="width: 80px" />
         </label>
       </div>
-      <button class="btn-block" :disabled="creating">{{ creating ? 'Preparo le scommesse…' : 'Crea e genera scommesse' }}</button>
+      <button class="btn-block" :disabled="creating">{{ !feature('bets') ? 'Crea la partita' : creating ? 'Preparo le scommesse…' : 'Crea e genera scommesse' }}</button>
     </form>
 
-    <div class="card test">
+    <div v-if="feature('scout')" class="card test">
       <strong>🧪 Partita di prova per lo scout</strong>
       <p class="small muted">
         Una partita finta già iniziata, contro «Avversario di prova», per provare lo scout senza toccare niente di vero:
@@ -39,7 +39,7 @@
 
     <MatchCard v-for="m in matches" :key="m.id" :match="m" :to="`/admin/partite/${m.id}`">
       <template v-if="m.is_test">🧪 prova scout · da eliminare dopo</template>
-      <template v-else>{{ m.options }} scommesse</template>
+      <template v-else-if="feature('bets')">{{ m.options }} scommesse</template>
     </MatchCard>
   </div>
 </template>
@@ -47,7 +47,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api } from '../../api'
+import { api, feature } from '../../api'
 import AdminNav from '../../components/AdminNav.vue'
 import MatchCard from '../../components/MatchCard.vue'
 

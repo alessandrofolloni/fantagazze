@@ -8,7 +8,7 @@ from flask import current_app
 from fpdf import FPDF
 
 from . import livescore
-from .models import iso
+from .models import Player, iso
 
 US_LABELS = {"attack": "Attacco", "ace": "Ace", "block": "Muro", "opp_error": "Errori loro", "unknown": "Non segnati"}
 THEM_LABELS = {"opp_point": "Punti loro", "serve_error": "Nostri errori in battuta",
@@ -93,8 +93,10 @@ def summary(match):
     scouted = bool(events)
     per_set, total_us, total_them = [], Counter(), Counter()
     timeouts = opp_timeouts = None
+    rotation_rows = []
     if scouted:
         state = livescore.replay(events)
+        rotation_rows = rotations(state["rallies"], match)
         for i, b in enumerate(state["breakdown"]):
             if i < len(match.set_scores) and sum(match.set_scores[i]):
                 per_set.append({"set": i + 1, "score": match.set_scores[i], "us": dict(b["us"]), "them": dict(b["them"])})
@@ -124,7 +126,78 @@ def summary(match):
         "per_set": [{**s, "us": {US_LABELS.get(k, k): v for k, v in s["us"].items()},
                      "them": {THEM_LABELS.get(k, k): v for k, v in s["them"].items()}} for s in per_set],
         "subs": match.subs, "coach_timeouts": match.timeouts, "timeouts": timeouts, "opp_timeouts": opp_timeouts,
+        "rotations": rotation_rows,
+        "arrows": our_arrows(events, match),
+        "opponents": opponent_summary(events) if events else None,
+        "opp_report_url": opp_report_path(match) if events and has_opponent_data(events) else None,
     }
+
+
+# ---------- rotazioni e direzioni d'attacco (scout con posizioni e campetto) ----------
+
+def _setters(match):
+    return {p.id for p in Player.query.filter_by(role="P")}
+
+
+def rotations(rallies, match):
+    """Punti fatti e subiti in ogni rotazione, indicata da dove sta il palleggiatore (P1..P6).
+    Cambio palla = punti fatti quando battevano loro."""
+    setters = _setters(match)
+    rows = {}
+    for r in rallies:
+        if not r["court"]:
+            continue
+        pos = next((i + 1 for i, pid in enumerate(r["court"]) if pid in setters), None)
+        if pos is None:
+            continue
+        row = rows.setdefault(pos, {"pos": f"P{pos}", "won": 0, "lost": 0, "receive": 0, "sideout": 0})
+        row["won" if r["won"] else "lost"] += 1
+        if r["serving"] == "them":
+            row["receive"] += 1
+            row["sideout"] += r["won"]
+    out = []
+    for pos in sorted(rows):
+        row = rows[pos]
+        row["sideout_pct"] = round(100 * row["sideout"] / row["receive"]) if row["receive"] else None
+        out.append(row)
+    return out
+
+
+OUTCOMES = {("point_us", "attack"): "point", ("rally", "attack"): "in_play", ("point_them", "attack_error"): "error",
+            ("point_them", "blocked"): "blocked"}
+OUTCOME_LABELS = {"point": "Punto", "in_play": "In campo", "error": "Errore", "blocked": "Murato"}
+
+
+def our_arrows(events, match):
+    """Frecce dei nostri attacchi segnati sul campetto."""
+    picked = [(e, OUTCOMES[(e.kind, e.detail)]) for e in events
+              if (e.kind, e.detail) in OUTCOMES and e.from_zone and e.to_zone and e.player_id]
+    names = {p.id: p.name for p in Player.query.filter(Player.id.in_({e.player_id for e, _ in picked}))}
+    return [{"player_id": e.player_id, "name": names.get(e.player_id, ""), "set": e.set_no,
+             "from": e.from_zone, "to": e.to_zone, "outcome": outcome} for e, outcome in picked]
+
+
+def has_opponent_data(events):
+    return any(e.kind == "opp_lineup" or e.opp_number is not None or
+               (e.kind == "point_them" and e.detail == "opp_point" and e.from_zone) for e in events)
+
+
+def opponent_summary(events):
+    """Avversari: punti per numero di maglia (attacchi segnati) e frecce dei loro attacchi."""
+    points = Counter()
+    arrows = []
+    total = 0
+    for e in events:
+        if e.kind == "point_them" and e.detail == "opp_point":
+            total += 1
+            if e.opp_number is not None:
+                points[e.opp_number] += 1
+            if e.from_zone and e.to_zone:
+                arrows.append({"number": e.opp_number, "set": e.set_no, "from": e.from_zone, "to": e.to_zone})
+    if not (points or arrows):
+        return None
+    return {"total": total, "by_number": [{"number": n, "points": c} for n, c in points.most_common()],
+            "arrows": arrows}
 
 
 # ---------- link condivisibile ----------
@@ -136,6 +209,11 @@ def signature(match_id):
 
 def report_path(match):
     return f"/api/matches/{match.id}/report.pdf?k={signature(match.id)}"
+
+
+def opp_report_path(match):
+    """Riepilogo degli avversari, in un PDF a parte (stessa firma del riepilogo nostro)."""
+    return f"/api/matches/{match.id}/report-avversari.pdf?k={signature(match.id)}"
 
 
 def valid(match_id, key):
@@ -298,6 +376,20 @@ def pdf(match, team_name, league_name, logo_path=None):
     doc.multi_cell(0, 3.8, _t(legend), new_x="LMARGIN", new_y="NEXT")
     doc.set_text_color(0, 0, 0)
 
+    if data["rotations"]:
+        title("Rotazioni (dove parte il palleggiatore)")
+        rows = [[r["pos"], r["won"], r["lost"], f"{r['sideout']}/{r['receive']}",
+                 "" if r["sideout_pct"] is None else f"{r['sideout_pct']}%"] for r in data["rotations"]]
+        table(["Rotazione", "Fatti", "Subiti", "Cambi palla", "%"], rows, [34, 22, 22, 28, 22])
+
+    if data["arrows"]:
+        title("Direzioni d'attacco")
+        _legend(doc)
+        by_player = {}
+        for a in data["arrows"]:
+            by_player.setdefault(a["name"], []).append(a)
+        _court_grid(doc, [("Tutti", data["arrows"])] + sorted(by_player.items()), lambda a: OUTCOME_COLORS[a["outcome"]])
+
     # set per set
     if data["per_set"]:
         title("Set per set")
@@ -316,3 +408,137 @@ def pdf(match, team_name, league_name, logo_path=None):
         doc.multi_cell(0, 5, _t("Partita refertata a mano: il tabellino c'è tutto; mancano solo il dettaglio set per set e come sono arrivati i punti, che si hanno con lo scout punto per punto."), new_x="LMARGIN", new_y="NEXT")
 
     return bytes(doc.output())
+
+
+# ---------- campetto con le frecce ----------
+
+OUTCOME_COLORS = {"point": (40, 150, 70), "in_play": (120, 120, 120), "error": (200, 30, 30), "blocked": (230, 130, 0)}
+# colonna (da sinistra, vista dall'alto del foglio) di ogni zona, per chi attacca dal basso e per chi sta in alto
+_COL_BOTTOM = {4: 0, 3: 1, 2: 2, 5: 0, 6: 1, 1: 2}
+_COL_TOP = {2: 0, 3: 1, 4: 2, 1: 0, 6: 1, 5: 2}
+
+
+def zone_point(zone, bottom, x, y_net, w):
+    """Centro di una zona: metà campo in basso (chi attacca) o in alto. Ogni metà è un quadrato w x w."""
+    col = (_COL_BOTTOM if bottom else _COL_TOP)[zone]
+    depth = w / 6 if zone in (2, 3, 4) else 2 * w / 3  # prima linea (3 m) vicino alla rete, seconda (6 m) dietro
+    return x + w / 6 + col * w / 3, y_net + depth if bottom else y_net - depth
+
+
+def _court(doc, x, y, w, arrows, color, label):
+    """Campo visto dall'alto: chi attacca sta sotto. Frecce dalla zona di partenza a quella di arrivo."""
+    doc.set_font("Helvetica", "B", 7.5)
+    doc.set_text_color(0, 0, 0)
+    doc.set_xy(x, y)
+    doc.cell(w, 4, _t(f"{label} ({len(arrows)})"), align="C")
+    top = y + 5
+    y_net = top + w
+    doc.set_draw_color(150, 150, 150)
+    doc.set_line_width(0.2)
+    doc.set_fill_color(247, 241, 232)
+    doc.rect(x, top, w, 2 * w, "DF")
+    for k in (1, 2):  # colonne delle zone, solo come guida
+        doc.line(x + k * w / 3, top, x + k * w / 3, top + 2 * w)
+    doc.line(x, y_net - w / 3, x + w, y_net - w / 3)  # linee dei 3 metri
+    doc.line(x, y_net + w / 3, x + w, y_net + w / 3)
+    doc.set_line_width(0.6)
+    doc.set_draw_color(40, 40, 40)
+    doc.line(x - 1, y_net, x + w + 1, y_net)  # rete
+    doc.set_line_width(0.35)
+    for a in arrows:
+        x1, y1 = zone_point(a["from"], True, x, y_net, w)
+        x2, y2 = zone_point(a["to"], False, x, y_net, w)
+        rgb = color(a)
+        doc.set_draw_color(*rgb)
+        doc.set_fill_color(*rgb)
+        doc.line(x1, y1, x2, y2)
+        _arrow_head(doc, x1, y1, x2, y2)
+    doc.set_draw_color(0, 0, 0)
+    doc.set_line_width(0.2)
+
+
+def _arrow_head(doc, x1, y1, x2, y2, size=1.6):
+    import math
+    ang = math.atan2(y2 - y1, x2 - x1)
+    left = (x2 - size * math.cos(ang - 0.45), y2 - size * math.sin(ang - 0.45))
+    right = (x2 - size * math.cos(ang + 0.45), y2 - size * math.sin(ang + 0.45))
+    doc.polygon([(x2, y2), left, right], style="F")
+
+
+def _court_grid(doc, items, color, w=34, per_row=4):
+    """Un campetto per ogni gruppo di frecce, in griglia; va a pagina nuova quando non c'è posto."""
+    gap = (190 - per_row * w) / (per_row - 1)
+    height = 2 * w + 9
+    for i, (label, arrows) in enumerate(items):
+        col = i % per_row
+        if col == 0:
+            if doc.get_y() + height > doc.h - 16:
+                doc.add_page()
+            row_y = doc.get_y()
+        _court(doc, 10 + col * (w + gap), row_y, w, arrows, color, label)
+        if col == per_row - 1 or i == len(items) - 1:
+            doc.set_xy(10, row_y + height)
+
+
+def _legend(doc):
+    doc.set_font("Helvetica", "", 8)
+    for key, label in OUTCOME_LABELS.items():
+        doc.set_fill_color(*OUTCOME_COLORS[key])
+        y = doc.get_y()
+        doc.rect(doc.get_x(), y + 1.5, 3, 3, "F")
+        doc.set_x(doc.get_x() + 4)
+        doc.cell(22, 6, _t(label))
+    doc.ln(7)
+
+
+def pdf_opponents(match, team_name, league_name):
+    """Riepilogo degli avversari: punti per numero e direzioni dei loro attacchi (se lo scout li ha segnati)."""
+    opp = opponent_summary(livescore.events_of(match)) or {"total": 0, "by_number": [], "arrows": []}
+    doc = _Report(format="A4")
+    doc.footer_text = f"FantaGazze - {team_name} - avversari"
+    doc.set_auto_page_break(True, margin=14)
+    doc.add_page()
+    doc.set_title(_t(f"{match.opponent.name} - riepilogo avversari"))
+    doc.set_fill_color(*GREY)
+    doc.rect(0, 0, 210, 28, "F")
+    doc.set_xy(10, 6)
+    doc.set_text_color(255, 255, 255)
+    doc.set_font("Helvetica", "B", 16)
+    doc.cell(0, 9, _t(f"Avversari: {match.opponent.name}"), new_x="LMARGIN", new_y="NEXT")
+    doc.set_font("Helvetica", "", 10)
+    vs = "vs" if match.home else "@"
+    doc.cell(0, 6, _t(f"{team_name} {vs} {match.opponent.name} - {league_name} - {match.starts_at:%d/%m/%Y}"),
+             new_x="LMARGIN", new_y="NEXT")
+    doc.set_text_color(0, 0, 0)
+    doc.set_y(34)
+
+    doc.set_font("Helvetica", "B", 12)
+    doc.set_text_color(*BORDEAUX)
+    doc.cell(0, 7, _t("Punti loro per numero di maglia"), new_x="LMARGIN", new_y="NEXT")
+    doc.set_text_color(0, 0, 0)
+    doc.set_font("Helvetica", "", 9)
+    if opp["by_number"]:
+        noted = sum(r["points"] for r in opp["by_number"])
+        for r in opp["by_number"]:
+            doc.cell(40, 6, _t(f"N. {r['number']}"), border="B")
+            doc.cell(30, 6, _t(f"{r['points']} {'punto' if r['points'] == 1 else 'punti'}"), border="B",
+                     new_x="LMARGIN", new_y="NEXT")
+        doc.set_text_color(*GREY)
+        doc.cell(0, 6, _t(f"Con il numero di maglia: {noted} su {opp['total']} punti fatti dagli avversari (attacco, ace e altro)."),
+                 new_x="LMARGIN", new_y="NEXT")
+        doc.set_text_color(0, 0, 0)
+    else:
+        doc.cell(0, 6, _t("Nessun punto segnato con il numero dell'avversario."), new_x="LMARGIN", new_y="NEXT")
+
+    if opp["arrows"]:
+        doc.ln(3)
+        doc.set_font("Helvetica", "B", 12)
+        doc.set_text_color(*BORDEAUX)
+        doc.cell(0, 7, _t("Direzioni dei loro attacchi vincenti"), new_x="LMARGIN", new_y="NEXT")
+        doc.set_text_color(0, 0, 0)
+        groups = {}
+        for a in opp["arrows"]:
+            groups.setdefault("Senza numero" if a["number"] is None else f"N. {a['number']}", []).append(a)
+        _court_grid(doc, [("Tutti", opp["arrows"])] + sorted(groups.items()), lambda a: BORDEAUX)
+    return bytes(doc.output())
+

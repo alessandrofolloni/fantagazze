@@ -20,6 +20,15 @@ MAX_SUBS, MAX_TIMEOUTS = 6, 2  # per set, regolamento FIPAV
 # espulsione = giallo e rosso insieme; squalifica = giallo e rosso separati.
 CARDS = {"yellow": "giallo", "red": "rosso", "expulsion": "espulsione", "disqualification": "squalifica"}
 TIMEOUT_CALLERS = {"coach": "allenatore", "player": "capitano", "them": "avversari"}
+ZONES = range(1, 7)  # zone del campo, ognuna dal punto di vista di chi ci gioca: 4 3 2 a rete, 5 6 1 dietro
+# azioni d'attacco su cui si può segnare la freccia (campetto): nostre e loro
+OUR_ATTACKS = {("point_us", "attack"), ("point_them", "attack_error"), ("point_them", "blocked"), ("rally", "attack")}
+THEIR_ATTACK = ("point_them", "opp_point")
+
+
+def rotate(court):
+    """Cambio palla: chi era in P2 va in P1 a battere, tutti girano di un posto."""
+    return court[1:] + court[:1]
 
 
 def set_target(set_no):
@@ -57,6 +66,10 @@ def replay(events):
     sets = [[0, 0]]
     lineups = {}  # set -> {"court": [...], "libero": [...]}
     court, libero = [], []
+    # posizioni: se lo scout le ha segnate, court è in ordine P1..P6 e l'app segue rotazioni e battuta
+    positions, serving = False, None  # serving: "us" | "them"
+    rallies = []  # ogni punto: set, formazione in campo (se con posizioni), chi ha fatto punto, chi batteva
+    opp_court = []  # numeri degli avversari in campo (facoltativi)
     stats = {}
     finished = False
     subs, timeouts, opp_timeouts = Counter(), Counter(), Counter()  # per set
@@ -73,8 +86,14 @@ def replay(events):
 
     def score(side):
         """Un punto (side 0 = noi, 1 = loro); chiude il set e la partita quando serve."""
-        nonlocal court, libero, finished
+        nonlocal court, libero, finished, serving, positions
         set_no = len(sets)
+        rallies.append({"set": set_no, "court": tuple(court) if positions else None,
+                        "won": side == 0, "serving": serving})
+        if positions and serving:
+            if side == 0 and serving == "them":
+                court = rotate(court)
+            serving = "us" if side == 0 else "them"
         sets[-1][side] += 1
         us, them = sets[-1]
         if set_over(set_no, us, them):
@@ -85,13 +104,17 @@ def replay(events):
                 sets.append([0, 0])
                 breakdown.append({"us": Counter(), "them": Counter()})
                 court, libero = [], []  # nuovo set: serve la formazione
+                positions, serving = False, None
 
     for e in events:
         set_no = len(sets)
         if e.kind == "lineup":
             lineup = e.players
             court, libero = list(lineup.get("court", [])), list(lineup.get("libero", []))
-            lineups[set_no] = {"court": court[:], "libero": libero[:]}
+            positions = bool(lineup.get("positions"))
+            serving = lineup.get("serve") if positions else None
+            lineups[set_no] = {"court": court[:], "libero": libero[:], "positions": positions,
+                               "serve": serving}
             for pid in court:
                 st(pid)["started"].add(set_no)
             for pid in court + libero:
@@ -100,6 +123,8 @@ def replay(events):
             court = [e.player_id if pid == e.player_out_id else pid for pid in court]
             st(e.player_id)["sets"].add(set_no)
             subs[set_no] += 1
+        elif e.kind == "opp_lineup":
+            opp_court = list(e.players.get("numbers", []))
         elif e.kind == "timeout":
             if e.detail == "them":
                 opp_timeouts[set_no] += 1
@@ -152,6 +177,13 @@ def replay(events):
         "court": court,
         "libero": libero,
         "has_lineup": current in lineups,
+        "positions": positions,
+        "serving": serving,
+        # chi batte adesso per noi (P1), se si seguono le posizioni
+        "server": court[0] if positions and serving == "us" and court else None,
+        "rallies": rallies,
+        "opp_court": opp_court,
+        "lineups": lineups,
         "stats": stats,
         "subs": sum(subs.values()),
         "timeouts": coach_timeouts,  # quelli chiamati dal nostro allenatore (per le scommesse)
@@ -236,7 +268,24 @@ def add_event(match, user, data):
             raise ValueError("Giocatore inesistente")
         if any(found[pid] not in FIELD_ROLES + "L" for pid in court + libero):
             raise ValueError("L'allenatore non va in campo")
-        event.players_json = json.dumps({"court": court, "libero": libero})
+        lineup = {"court": court, "libero": libero}
+        if data.get("positions"):
+            # court in ordine P1..P6: da qui l'app segue rotazioni e battuta
+            if len(court) != 6:
+                raise ValueError("Per le posizioni servono 6 giocatori in campo")
+            if data.get("serve") not in ("us", "them"):
+                raise ValueError("Chi batte per primo nel set?")
+            lineup.update(positions=True, serve=data["serve"])
+        event.players_json = json.dumps(lineup)
+    elif kind == "opp_lineup":
+        # formazione degli avversari: solo i numeri in campo, se lo scout vuole segnarli
+        try:
+            numbers = [int(n) for n in (data.get("numbers") or [])]
+        except (TypeError, ValueError):
+            raise ValueError("Numeri non validi")
+        if len(numbers) > 6 or len(set(numbers)) != len(numbers) or any(not 0 <= n <= 99 for n in numbers):
+            raise ValueError("Fino a 6 numeri diversi, da 0 a 99")
+        event.players_json = json.dumps({"numbers": numbers})
     else:
         if not state["has_lineup"] and not (kind == "card" and data.get("detail", "yellow") != "red"):
             raise ValueError(f"Prima indica chi parte in campo nel set {state['current_set']}")
@@ -283,10 +332,33 @@ def add_event(match, user, data):
                 event.player_id = None
         else:
             raise ValueError("Azione sconosciuta")
+        _zones(event, data, kind, state)
 
     db.session.add(event)
     db.session.flush()
     return rebuild(match)
+
+
+def _zones(event, data, kind, state):
+    """Freccia dell'attacco sul campetto (facoltativa): zona di partenza e di arrivo, e per gli attacchi loro
+    il numero di chi ha attaccato. Il campetto acceso o spento lo decide la rotta; qui solo i controlli."""
+    if not data.get("with_court"):
+        return
+    pair = (kind, event.detail)
+    if pair not in OUR_ATTACKS and pair != THEIR_ATTACK:
+        return
+    for key in ("from_zone", "to_zone"):
+        value = data.get(key)
+        if value in (None, ""):
+            continue
+        if int(value) not in ZONES:
+            raise ValueError("Zona del campo non valida")
+        setattr(event, key, int(value))
+    if pair == THEIR_ATTACK and data.get("opp_number") not in (None, ""):
+        number = int(data["opp_number"])
+        if not 0 <= number <= 99:
+            raise ValueError("Numero dell'avversario non valido")
+        event.opp_number = number
 
 
 def undo_last(match):

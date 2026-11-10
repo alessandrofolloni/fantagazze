@@ -90,17 +90,26 @@ def _safe(fn):
 def match_published(match):
     team = current_app.config["TEAM_NAME"]
     vs = "vs" if match.home else "@"
-    send(None, f"🏐 Nuova giornata: {team} {vs} {match.opponent.name}",
-         f"{len(match.options)} scommesse aperte fino a {_when(match.starts_at)}. Fai il tuo pronostico!",
-         f"/partite/{match.id}")
+    from . import features
+
+    if features.on("bets"):
+        body = f"{len(match.options)} scommesse aperte fino a {_when(match.starts_at)}. Fai il tuo pronostico!"
+    else:
+        body = f"Si gioca {_when(match.starts_at)}."
+    send(None, f"🏐 Nuova giornata: {team} {vs} {match.opponent.name}", body, f"/partite/{match.id}")
 
 
 @_safe
 def match_settled(match):
     """A ognuno il suo risultato della giornata e la sua posizione."""
+    from . import features
     from .settlement import pending_stakes
     from .stats import _day_nets, _ranks
 
+    if not features.on("bets"):  # senza scommesse: solo il risultato, uguale per tutti
+        send(None, f"🏁 Finita {match.sets_won}-{match.sets_lost} contro {match.opponent.name}",
+             "Guarda il riepilogo della partita.", f"/partite/{match.id}")
+        return
     nets = _day_nets(match)
     pending = pending_stakes()
     totals = {u.id: u.balance + (pending.get(u.id) or 0) for u in User.query}
@@ -120,6 +129,10 @@ def match_settled(match):
 
 def remind_closing():
     """Promemoria per chi non ha ancora giocato su una partita che chiude tra poco (una volta per partita)."""
+    from . import features
+
+    if not features.on("bets"):
+        return 0
     now = utcnow()
     due = Match.query.filter(Match.status == "open", Match.reminded_at.is_(None),
                              Match.starts_at > now, Match.starts_at <= now + REMIND_BEFORE).all()

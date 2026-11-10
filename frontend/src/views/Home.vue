@@ -1,14 +1,14 @@
 <template>
   <div class="page">
     <div class="team small muted">{{ store.rules?.team_name }} · {{ store.rules?.league_name }}</div>
-    <TodoCard v-if="store.user?.can_scout" />
+    <TodoCard v-if="store.user?.can_scout || store.user?.is_admin" />
     <SetupChecklist v-if="store.user?.is_admin" />
     <InstallHint />
     <NotificationsCard compact />
     <div v-if="error" class="error">{{ error }}</div>
     <div v-if="loading" class="empty">Caricamento…</div>
     <template v-else>
-      <router-link v-if="lastDay" :to="`/partite/${lastDay.id}`" class="card link last-day">
+      <router-link v-if="lastDay && feature('bets')" :to="`/partite/${lastDay.id}`" class="card link last-day">
         <span class="ico" aria-hidden="true">📊</span>
         <span class="grow">
           <b>Com'è andata contro {{ lastDay.opponent.name }}?</b>
@@ -23,16 +23,17 @@
       </div>
 
       <template v-if="open.length">
-        <h2>Si scommette</h2>
+        <h2>{{ feature('bets') ? 'Si scommette' : 'Prossime partite' }}</h2>
         <MatchCard v-for="m in open" :key="m.id" :match="m" :to="`/partite/${m.id}`">
-          {{ m.options }} scommesse disponibili<template v-if="m.my_bets"> · ne hai giocate {{ m.my_bets }}</template>
+          <template v-if="feature('bets')">{{ m.options }} scommesse disponibili<template v-if="m.my_bets"> · ne hai giocate {{ m.my_bets }}</template></template>
         </MatchCard>
       </template>
 
       <template v-if="live.length">
         <h2>In corso</h2>
         <MatchCard v-for="m in live" :key="m.id" :match="m" :to="`/partite/${m.id}`">
-          <template v-if="m.my_bets">Hai {{ m.my_bets }} giocate in ballo</template>
+          <template v-if="!feature('bets')">Si sta giocando</template>
+          <template v-else-if="m.my_bets">Hai {{ m.my_bets }} giocate in ballo</template>
           <template v-else>Scommesse chiuse</template>
         </MatchCard>
       </template>
@@ -47,7 +48,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { api, store } from '../api'
+import { api, feature, store } from '../api'
 import MatchCard from '../components/MatchCard.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import TodoCard from '../components/TodoCard.vue'

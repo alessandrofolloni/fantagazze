@@ -208,6 +208,10 @@ class ScoutEvent(db.Model):
     players_json = db.Column(db.Text)  # formazione: {"court": [...], "libero": [...]}
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"))
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    # campetto (se l'admin lo attiva): zona di partenza e di arrivo dell'attacco, numero dell'avversario
+    from_zone = db.Column(db.Integer)
+    to_zone = db.Column(db.Integer)
+    opp_number = db.Column(db.Integer)
 
     user = db.relationship("User")
 
@@ -402,3 +406,21 @@ class Transaction(db.Model):
             "note": self.note,
             "created_at": iso(self.created_at),
         }
+
+
+class Setting(db.Model):
+    """Impostazioni scelte dall'admin dall'app (per esempio quali funzioni sono accese)."""
+    key = db.Column(db.String(40), primary_key=True)
+    value = db.Column(db.String(200), nullable=False)
+
+
+class Feedback(db.Model):
+    """Segnalazione di un problema o idea mandata da un utente: arriva per email ed è salvata anche qui."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    kind = db.Column(db.String(10), nullable=False)  # bug | idea
+    text = db.Column(db.String(2000), nullable=False)
+    page = db.Column(db.String(200), default="", nullable=False)  # pagina da cui è partita
+    emailed = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+

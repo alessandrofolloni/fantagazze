@@ -2,6 +2,33 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '2.5',
+    date: '2026-11-11',
+    title: 'Posizioni, campetto e funzioni a scelta',
+    items: [
+      {
+        icon: '🔄',
+        title: 'Scout con le posizioni',
+        text: 'A inizio set basta dire in che posizione parte il palleggiatore e quale banda e quale centrale gli stanno vicino: l\'app mette tutti al loro posto, segue rotazioni e battuta e mette in evidenza chi batte. Nel riepilogo e nel PDF ci sono i punti per rotazione.',
+      },
+      {
+        icon: '🏐',
+        title: 'Campetto con le direzioni d\'attacco',
+        text: 'Se lo accendi in Admin → Funzioni, dopo ogni attacco si segna con due tocchi da dove parte e dove arriva, anche per gli avversari (con i numeri di maglia in campo). Le frecce si vedono nel riepilogo; quelle degli avversari hanno un PDF a parte.',
+      },
+      {
+        icon: '⚙️',
+        title: 'Funzioni a scelta',
+        text: 'In Admin → Funzioni accendi o spegni scommesse, scout e campetto. Senza scommesse l\'app resta per seguire partite, risultati e statistiche.',
+      },
+      {
+        icon: '✉️',
+        title: 'Segnala un problema, conferma del codice e freccia indietro',
+        text: 'Dal menu e dal profilo si manda una segnalazione o un\'idea per email. In registrazione, con il codice giusto, l\'app chiede conferma della squadra. Nelle pagine interne c\'è una freccia per tornare indietro, utile nell\'app installata su iPhone.',
+      },
+    ],
+  },
+  {
     version: '2.4',
     date: '2026-11-10',
     title: 'Statistiche per fondamentale',

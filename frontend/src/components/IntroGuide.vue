@@ -24,7 +24,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { store } from '../api'
+import { feature, store } from '../api'
 
 const emit = defineEmits(['close'])
 const router = useRouter()
@@ -64,7 +64,18 @@ const steps = computed(() => {
       ],
     },
   ]
-  if (store.user?.can_scout) {
+  if (!feature('bets')) {
+    // senza scommesse l'app serve a seguire la squadra: partite, risultati e statistiche
+    list.splice(0, list.length, {
+      emoji: '🏐',
+      title: `Benvenuto nell'app delle ${team}`,
+      lines: [
+        `Qui segui le nostre partite di ${r.league_name || 'campionato'}: calendario, risultati e riepilogo di ogni partita.`,
+        'In <b>Squadra</b> trovi la scheda di ogni giocatore, con le statistiche partita per partita.',
+      ],
+    })
+  }
+  if (store.user?.can_scout && feature('scout')) {
     list.push({
       emoji: '📋',
       title: 'Tu puoi fare lo scout',

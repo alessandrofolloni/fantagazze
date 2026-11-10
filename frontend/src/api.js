@@ -22,6 +22,10 @@ const RESULT_TEMPLATES = ['win', 'win_3_0', 'win_3_1', 'win_3_2', 'tie_break', '
 // Le stesse regole del server, per avvisare subito: numero massimo di scommesse, niente doppioni, un solo risultato per partita,
 // un solo tipo di scommessa per giocatore. Restituisce il motivo se non si può aggiungere.
 // dalla quinta scommessa in su (o quanto deciso sul server) la multipla diventa una "super multipla"
+// Funzioni accese dall'admin (scommesse, scout, campetto). Finché le regole non arrivano valgono quelle di base.
+const FEATURE_DEFAULTS = { bets: true, scout: true, court: false }
+export const feature = (name) => store.rules?.features?.[name] ?? FEATURE_DEFAULTS[name]
+
 export const isSuper = (legs) => legs >= (store.rules?.super_multiple_legs ?? 5)
 
 export function slipProblem(option) {

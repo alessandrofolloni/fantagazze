@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file
 
-from .. import ai_bets, ledger, push, report, settlement
+from .. import ai_bets, features, ledger, push, report, settlement
 from ..auth import admin_required
 from ..generator import DEFAULT_COUNT, generate_options, load_history, odds_for, usage_estimate
 from ..models import (ROLES, USAGES, Bet, BetOption, Match, Multiple, Opponent, Player, Prediction, Proposal,
@@ -31,7 +31,10 @@ def _int_range(value, low, high, name):
 
 def _generate(match, count):
     """Scommesse nuove. Di base le prepara il calcolo statistico (gratis); se c'è la chiave dell'AI le decide
-    l'AI e il calcolo fa solo da riserva. Restituisce "ai", "calcolo" o "riserva" (AI attiva ma non ha risposto)."""
+    l'AI e il calcolo fa solo da riserva. Restituisce "ai", "calcolo" o "riserva" (AI attiva ma non ha risposto),
+    oppure "spente" se l'admin ha spento le scommesse."""
+    if not features.on("bets"):
+        return "spente"
     source = "calcolo"
     if current_app.config["ANTHROPIC_API_KEY"]:
         try:
@@ -302,6 +305,7 @@ def delete_match(match_id):
 
 @bp.post("/matches/<int:match_id>/generate")
 @admin_required
+@features.required("bets")
 def regenerate(match_id):
     """Nuove scommesse al posto di quelle attuali: in bozza, o pubblicata finché non è iniziata.
     Chi aveva già giocato riceve indietro la puntata."""
@@ -325,6 +329,7 @@ def regenerate(match_id):
 
 @bp.post("/matches/<int:match_id>/options")
 @admin_required
+@features.required("bets")
 def add_option(match_id):
     """Scommessa scritta a mano: l'esito lo decide l'admin a fine partita."""
     match = db.get_or_404(Match, match_id)
@@ -402,7 +407,7 @@ def publish(match_id):
         raise ValueError("Partita già pubblicata")
     if match.is_test:
         raise ValueError("È una partita di prova: non si pubblica")
-    if not match.options:
+    if not match.options and features.on("bets"):
         raise ValueError("Nessuna scommessa da pubblicare")
     match.status = "open"
     db.session.commit()
@@ -564,3 +569,18 @@ def odds_preview():
     """Quota suggerita per una probabilità (utile per le scommesse scritte a mano)."""
     p = float(request.args.get("p", 0.5))
     return jsonify(odds=odds_for(min(0.99, max(0.01, p))))
+
+
+@bp.get("/features")
+@admin_required
+def get_features():
+    return jsonify(features=features.get())
+
+
+@bp.put("/features")
+@admin_required
+def set_features():
+    """Accende o spegne scommesse, scout e campetto. Spegnere non cancella niente: riaccendendo torna tutto com'era."""
+    data = {k: bool(v) for k, v in _body().items() if k in features.DEFAULTS}
+    return jsonify(features=features.update(data))
+

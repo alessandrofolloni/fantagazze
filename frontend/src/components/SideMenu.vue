@@ -6,19 +6,20 @@
     <aside v-if="open" class="drawer" aria-label="Menu">
       <div class="who">
         <b>{{ store.user.name }}</b>
-        <span class="small">{{ formatPoints(store.user.balance) }} pt</span>
+        <span v-if="feature('bets')" class="small">{{ formatPoints(store.user.balance) }} pt</span>
       </div>
 
       <nav @click="onNav">
         <router-link to="/" exact-active-class="active">🏐 Partite</router-link>
-        <router-link to="/scommesse">🎟️ Le mie giocate</router-link>
-        <router-link to="/classifica">🏆 Classifica</router-link>
+        <router-link v-if="feature('bets')" to="/scommesse">🎟️ Le mie giocate</router-link>
+        <router-link v-if="feature('bets')" to="/classifica">🏆 Classifica</router-link>
         <router-link to="/squadra">👥 Squadra</router-link>
         <router-link to="/profilo">👤 Profilo</router-link>
-        <router-link to="/obiettivi">🏅 Obiettivi</router-link>
+        <router-link v-if="feature('bets')" to="/obiettivi">🏅 Obiettivi</router-link>
         <a href="#" @click.prevent="store.showIntro = true">❓ Come funziona</a>
+        <router-link v-if="store.rules?.feedback" to="/segnala">✉️ Segnala un problema</router-link>
 
-        <template v-if="store.user.can_scout">
+        <template v-if="store.user.can_scout && feature('scout')">
           <div class="section">Scout</div>
           <router-link to="/scout">📋 Scout partite</router-link>
         </template>
@@ -29,6 +30,7 @@
           <router-link to="/admin/giocatori">🧍 Giocatori</router-link>
           <router-link to="/admin/avversari">🛡️ Avversari</router-link>
           <router-link to="/admin/utenti">🔑 Utenti e permessi</router-link>
+          <router-link to="/admin/funzioni">⚙️ Funzioni dell'app</router-link>
           <router-link to="/admin/novita">📝 Novità<span v-if="unread" class="dot" /></router-link>
         </template>
       </nav>
@@ -41,7 +43,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { formatPoints, logout, store } from '../api'
+import { feature, formatPoints, logout, store } from '../api'
 import { hasUnread } from '../changelog'
 
 const props = defineProps({ open: Boolean })

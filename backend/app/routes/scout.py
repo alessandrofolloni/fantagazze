@@ -6,12 +6,18 @@ from datetime import timedelta
 
 from flask import Blueprint, g, jsonify, request
 
-from .. import livescore, report
+from .. import features, livescore, report
 from ..livescore import CARDS
 from ..auth import scorer_required
 from ..models import Match, Player, ScoutEvent, db, iso, utcnow
 
 bp = Blueprint("scout", __name__)
+
+
+@bp.before_request
+def _scout_on():
+    if not features.on("scout"):
+        return features.off_response("scout")
 
 POINT_LABELS = {
     "attack": "attacco", "ace": "ace", "block": "muro", "opp_error": "errore loro", "unknown": "",
@@ -31,7 +37,13 @@ def _scoutable(match):
 def _describe(e, names):
     who = names.get(e.player_id, "")
     if e.kind == "lineup":
+        p = e.players
+        if p.get("positions"):
+            return f"Set {e.set_no}: formazione con posizioni, {'battiamo noi' if p.get('serve') == 'us' else 'battono loro'}"
         return f"Set {e.set_no}: formazione iniziale"
+    if e.kind == "opp_lineup":
+        numbers = e.players.get("numbers") or []
+        return f"Formazione loro: {', '.join(str(n) for n in numbers) or 'tolta'}"
     if e.kind == "sub":
         return f"Cambio: entra {who}, esce {names.get(e.player_out_id, '')}"
     if e.kind == "timeout":
@@ -45,7 +57,11 @@ def _describe(e, names):
         extra = " (punto agli avversari)" if e.detail == "red" else ""
         return f"{card.capitalize()} a {who}{extra}"
     side = "Punto noi" if e.kind == "point_us" else "Punto loro"
+    if e.opp_number is not None:
+        who = f"n. {e.opp_number}"
     extra = " · ".join(x for x in (POINT_LABELS.get(e.detail, ""), who) if x)
+    if e.from_zone and e.to_zone:
+        extra += f" · da {e.from_zone} a {e.to_zone}"
     return f"{side}{' · ' + extra if extra else ''}"
 
 
@@ -58,7 +74,11 @@ def _state(match, state=None):
     # formazione proposta per il prossimo set: l'ultima usata, o i titolari indicati dall'admin
     last_lineup = next((e.players for e in reversed(events) if e.kind == "lineup"), None)
     if last_lineup:
-        suggested = {"court": state["court"] or last_lineup["court"], "libero": last_lineup.get("libero", [])}
+        # set nuovo: stessa formazione del set prima, nelle stesse posizioni; batte chi non ha battuto per primo
+        first = last_lineup.get("serve")
+        suggested = {"court": state["court"] or last_lineup["court"], "libero": last_lineup.get("libero", []),
+                     "positions": bool(last_lineup.get("positions")),
+                     "serve": {"us": "them", "them": "us"}.get(first)}
     else:
         starters = [p for p in roster if p.usage == "titolare" and p.role != "A"]
         suggested = {"court": [p.id for p in starters if p.role != "L"][:6],
@@ -89,6 +109,11 @@ def _state(match, state=None):
         "court": state["court"],
         "libero": state["libero"],
         "has_lineup": state["has_lineup"],
+        "positions": state["positions"],  # court in ordine P1..P6
+        "serving": state["serving"],
+        "server": state["server"],
+        "opp_court": state["opp_court"],
+        "court_enabled": features.on("court"),
         "suggested_lineup": suggested,
         "totals": {"us": us, "them": them},
         "set_subs": state["set_subs"],
@@ -132,7 +157,10 @@ def _commit(match, state):
 def add_event(match_id):
     match = db.get_or_404(Match, match_id)
     _scoutable(match)
-    state = livescore.add_event(match, g.user, request.get_json(silent=True) or {})
+    data = request.get_json(silent=True) or {}
+    if not features.on("court"):
+        data.pop("with_court", None)
+    state = livescore.add_event(match, g.user, data)
     return _commit(match, state)
 
 

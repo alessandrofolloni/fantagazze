@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { checkAchievements } from './achievements'
-import { store, refreshMe, tryProvaLogin } from './api'
+import { feature, store, refreshMe, tryProvaLogin } from './api'
 
 const routes = [
   { path: '/login', component: () => import('./views/Login.vue'), meta: { guest: true } },
@@ -14,6 +14,7 @@ const routes = [
   { path: '/squadra/:id', component: () => import('./views/PlayerDetail.vue'), props: true },
   { path: '/profilo', component: () => import('./views/Profile.vue') },
   { path: '/obiettivi', component: () => import('./views/Achievements.vue') },
+  { path: '/segnala', component: () => import('./views/Feedback.vue') },
   { path: '/scout', component: () => import('./views/ScoutMatches.vue'), meta: { scorer: true } },
   { path: '/scout/:id', component: () => import('./views/ScoutMatch.vue'), props: true, meta: { scorer: true } },
   { path: '/admin', redirect: '/admin/partite' },
@@ -22,6 +23,7 @@ const routes = [
   { path: '/admin/giocatori', component: () => import('./views/admin/AdminPlayers.vue'), meta: { admin: true } },
   { path: '/admin/avversari', component: () => import('./views/admin/AdminOpponents.vue'), meta: { admin: true } },
   { path: '/admin/utenti', component: () => import('./views/admin/AdminUsers.vue'), meta: { admin: true } },
+  { path: '/admin/funzioni', component: () => import('./views/admin/AdminFeatures.vue'), meta: { admin: true } },
   { path: '/admin/novita', component: () => import('./views/admin/AdminChangelog.vue'), meta: { admin: true } },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
@@ -44,7 +46,8 @@ router.beforeEach(async (to) => {
     }
   }
   if (to.meta.admin && !store.user?.is_admin) return '/'
-  if (to.meta.scorer && !store.user?.can_scout) return '/'
+  if (to.meta.scorer && !(store.user?.can_scout && feature('scout'))) return '/'
+  if (['/scommesse', '/classifica', '/obiettivi'].includes(to.path) && !feature('bets')) return '/'
   return true
 })
 

@@ -1,5 +1,6 @@
 import io
 from collections import Counter, defaultdict
+from datetime import timedelta
 from pathlib import Path
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file
@@ -7,9 +8,9 @@ from werkzeug.utils import secure_filename
 from sqlalchemy.exc import IntegrityError
 
 from ..auth import login_required
-from .. import ledger, proposals, push, report, stats
-from ..models import (Bet, BetOption, Match, Multiple, MultipleLeg, Player, PlayerStat, Prediction, Proposal,
-                      PushSubscription, Transaction, User, db, iso)
+from .. import features, ledger, mailer, proposals, push, report, stats
+from ..models import (Bet, BetOption, Feedback, Match, Multiple, MultipleLeg, Player, PlayerStat, Prediction,
+                      Proposal, PushSubscription, Transaction, User, db, iso, utcnow)
 from ..settlement import pending_stakes
 
 bp = Blueprint("game", __name__)
@@ -32,7 +33,8 @@ def rules():
                    season_end=c["SEASON_END"], prize_first=c["PRIZE_FIRST"], prize_last=c["PRIZE_LAST"],
                    prize_min_bets=c["PRIZE_MIN_BETS"], prize_min_match_share=c["PRIZE_MIN_MATCH_SHARE"],
                    multiple_max_legs=c["MULTIPLE_MAX_LEGS"], multiple_max_odds=c["MULTIPLE_MAX_ODDS"],
-                   super_multiple_legs=c["SUPER_MULTIPLE_LEGS"])
+                   super_multiple_legs=c["SUPER_MULTIPLE_LEGS"], features=features.get(),
+                   feedback=mailer.enabled())
 
 
 @bp.get("/matches")
@@ -101,8 +103,23 @@ def match_report(match_id):
     return send_file(io.BytesIO(data), mimetype="application/pdf", download_name=name)
 
 
+@bp.get("/matches/<int:match_id>/report-avversari.pdf")
+def match_report_opponents(match_id):
+    """PDF con punti e direzioni d'attacco degli avversari, a parte dal nostro. Stesso link firmato."""
+    match = db.get_or_404(Match, match_id)
+    if not report.valid(match.id, request.args.get("k")):
+        return jsonify(error="Link non valido"), 404
+    if not report.available(match):
+        return jsonify(error="Il riepilogo è pronto appena la partita inizia"), 404
+    cfg = current_app.config
+    data = report.pdf_opponents(match, cfg["TEAM_NAME"], cfg["LEAGUE_NAME"])
+    name = secure_filename(f"avversari-{match.opponent.name}-{match.starts_at:%Y-%m-%d}.pdf")
+    return send_file(io.BytesIO(data), mimetype="application/pdf", download_name=name)
+
+
 @bp.post("/bets")
 @login_required
+@features.required("bets")
 def place_bet():
     data = request.get_json(silent=True) or {}
     option = db.session.get(BetOption, int(data.get("option_id") or 0))
@@ -147,6 +164,7 @@ def _own_open_bet(bet_id):
 
 @bp.put("/bets/<int:bet_id>")
 @login_required
+@features.required("bets")
 def change_bet(bet_id):
     """Cambia la puntata finché la partita non inizia. La quota diventa quella attuale della scommessa."""
     bet = _own_open_bet(bet_id)
@@ -171,6 +189,7 @@ def change_bet(bet_id):
 
 @bp.delete("/bets/<int:bet_id>")
 @login_required
+@features.required("bets")
 def cancel_bet(bet_id):
     """Cancella la giocata finché la partita non inizia: la puntata torna indietro."""
     bet = _own_open_bet(bet_id)
@@ -183,6 +202,7 @@ def cancel_bet(bet_id):
 
 @bp.delete("/multiples/<int:multiple_id>")
 @login_required
+@features.required("bets")
 def cancel_multiple(multiple_id):
     """Cancella la multipla finché nessuna delle sue partite è iniziata."""
     m = db.session.get(Multiple, multiple_id)
@@ -212,6 +232,7 @@ RESULT_TEMPLATES = {"win", "win_3_0", "win_3_1", "win_3_2", "tie_break", "set_mi
 
 @bp.post("/multiples")
 @login_required
+@features.required("bets")
 def place_multiple():
     """Multipla: da 2 a MULTIPLE_MAX_LEGS scommesse insieme (dalla quinta è una super multipla), quote
     moltiplicate con un tetto. Vince solo se escono tutte."""
@@ -253,6 +274,7 @@ def place_multiple():
 
 @bp.put("/matches/<int:match_id>/prediction")
 @login_required
+@features.required("bets")
 def predict(match_id):
     """Pronostico del risultato esatto: si può cambiare fino all'inizio della partita."""
     match = db.get_or_404(Match, match_id)
@@ -496,6 +518,7 @@ def _open_for_proposals(match):
 
 @bp.post("/matches/<int:match_id>/proposals")
 @login_required
+@features.required("bets")
 def propose(match_id):
     """L'AI valuta la giocata e la riscrive: l'utente la vede e decide se pubblicarla."""
     match = db.get_or_404(Match, match_id)
@@ -520,6 +543,7 @@ def propose(match_id):
 
 @bp.post("/proposals/<int:proposal_id>/publish")
 @login_required
+@features.required("bets")
 def publish_proposal(proposal_id):
     """Pubblica la proposta per tutti: diventa una scommessa della partita, con la quota proposta dall'AI."""
     proposal = db.get_or_404(Proposal, proposal_id)
@@ -545,3 +569,39 @@ def publish_proposal(proposal_id):
     proposal.option_id = option.id
     db.session.commit()
     return jsonify(proposal=proposal.to_dict(), option=option.to_dict()), 201
+
+
+# ---------- Segnalazioni ----------
+
+FEEDBACK_KINDS = {"bug": "Problema", "idea": "Idea"}
+
+
+@bp.post("/feedback")
+@login_required
+def feedback():
+    """Segnala un problema o proponi un'idea: la mail arriva a chi gestisce l'app, con l'indirizzo per rispondere."""
+    data = request.get_json(silent=True) or {}
+    kind = data.get("kind") if data.get("kind") in FEEDBACK_KINDS else "bug"
+    text = (data.get("text") or "").strip()
+    page = (data.get("page") or "")[:200]
+    if not 10 <= len(text) <= 2000:
+        raise ValueError("Scrivi qualche parola in più (da 10 a 2000 caratteri)")
+    if not mailer.enabled():
+        return jsonify(error="Le segnalazioni non sono ancora attive: avvisa l'admin a voce"), 503
+    since = utcnow() - timedelta(days=1)
+    limit = current_app.config["FEEDBACK_PER_DAY"]
+    if Feedback.query.filter(Feedback.user_id == g.user.id, Feedback.created_at >= since).count() >= limit:
+        raise ValueError(f"Hai già mandato {limit} segnalazioni oggi: riprova domani")
+    row = Feedback(user_id=g.user.id, kind=kind, text=text, page=page)
+    db.session.add(row)
+    db.session.commit()
+    cfg = current_app.config
+    body = (f"{FEEDBACK_KINDS[kind]} da {g.user.name} ({g.user.email})\n"
+            f"Squadra: {cfg['TEAM_NAME']}\nPagina: {page or '-'}\n\n{text}\n")
+    row.emailed = mailer.send(cfg["REPORT_EMAIL"], f"[{cfg['TEAM_NAME']}] {FEEDBACK_KINDS[kind]}: {text[:60]}", body,
+                              reply_to=g.user.email)
+    db.session.commit()
+    if not row.emailed:
+        return jsonify(error="Non sono riuscito a mandare la segnalazione, riprova più tardi"), 503
+    return jsonify(ok=True), 201
+
