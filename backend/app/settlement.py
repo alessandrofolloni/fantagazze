@@ -123,6 +123,17 @@ def save_result(match, sets_won, sets_lost, rows, set_scores=None):
             if attack < 0:
                 raise ValueError("Le statistiche non possono essere negative")
             stat.points = attack + stat.aces + stat.blocks if stat.played else 0
+        # ricezione e difesa scritte a mano: si aggiornano solo le chiavi mandate, il resto (dallo scout) resta
+        if isinstance(row.get("extra"), dict):
+            import json
+            extra = json.loads(stat.extra_json) if stat.extra_json else {}
+            for key, value in row["extra"].items():
+                if key.split("_")[0] in ("rec", "def", "att", "srv") and key.split("_")[-1] in ("pp", "p", "m", "err", "cov"):
+                    v = int(value or 0)
+                    if v < 0:
+                        raise ValueError("Le statistiche non possono essere negative")
+                    extra[key] = v if stat.played else 0
+            stat.extra_json = json.dumps({k: v for k, v in extra.items() if v}) or None
         if stat.played and stat.points < stat.aces + stat.blocks:
             raise ValueError(f"{stat.player.name if stat.player else pid}: i punti includono ace e muri")
         stat.yellow_card = bool(row.get("yellow_card")) and stat.played

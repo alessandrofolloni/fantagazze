@@ -13,6 +13,7 @@ const routes = [
   { path: '/squadra/confronta', component: () => import('./views/PlayerCompare.vue') },
   { path: '/squadra/:id', component: () => import('./views/PlayerDetail.vue'), props: true },
   { path: '/profilo', component: () => import('./views/Profile.vue') },
+  { path: '/utenti/:id', component: () => import('./views/UserProfile.vue'), props: true },
   { path: '/obiettivi', component: () => import('./views/Achievements.vue') },
   { path: '/figurine', component: () => import('./views/Stickers.vue') },
   { path: '/bustine', component: () => import('./views/Packs.vue') },

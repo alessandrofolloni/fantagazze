@@ -175,6 +175,8 @@ class PlayerStat(db.Model):
     attacks_in_play = db.Column(db.Integer, default=0, nullable=False)
     serves_in_play = db.Column(db.Integer, default=0, nullable=False)
     # dallo scout con formazioni: set in cui è stato in campo e set in cui è partito titolare
+    # conteggi in più dallo scout (ricezione, difesa, qualità): {"rec_pp": 3, "def_m": 1, ...}
+    extra_json = db.Column(db.Text)
     sets_played = db.Column(db.Integer, default=0, nullable=False)
     sets_started = db.Column(db.Integer, default=0, nullable=False)
 
@@ -197,6 +199,7 @@ class PlayerStat(db.Model):
             "blocked": self.blocked or 0,
             "attacks_in_play": self.attacks_in_play or 0,
             "serves_in_play": self.serves_in_play or 0,
+            "extra": json.loads(self.extra_json) if self.extra_json else {},
             "sets_played": self.sets_played,
             "sets_started": self.sets_started,
         }
@@ -220,6 +223,7 @@ class ScoutEvent(db.Model):
     to_zone = db.Column(db.Integer)
     # freccia libera (trascinata sul campetto): punti da 0 a 1 sul campo intero, chi attacca o batte sta sotto
     # (x da sinistra a destra, y dalla linea di fondo in alto a quella in basso; la rete è a 0,5)
+    quality = db.Column(db.String(4))  # qualità dell'azione: "++", "+", "-" (e "cov" per l'attacco coperto)
     fx = db.Column(db.Float)
     fy = db.Column(db.Float)
     tx = db.Column(db.Float)

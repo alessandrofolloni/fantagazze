@@ -40,7 +40,7 @@
             </div>
             <div v-if="!s.finished && s.has_lineup" class="counters small muted">
               <span>Timeout noi {{ s.set_timeouts }}/2 · loro {{ s.set_opp_timeouts }}/2</span><span>Cambi {{ s.set_subs }}/6</span>
-              <span v-if="s.positions" class="serve-now">🏐 {{ s.serving === 'us' ? `batte ${nameOf(s.server)}` : 'battono loro' }}</span>
+              <span v-if="s.positions" class="serve-now">🏐 {{ s.serving === 'us' ? `batte ${nameOf(s.server)}` : s.opp_server != null ? `batte loro n. ${s.opp_server}` : 'battono loro' }}</span>
             </div>
             <div class="chips">
               <span v-for="(set, i) in s.sets" :key="i" class="chip"
@@ -120,15 +120,37 @@
               <button class="pt us" @click="open('us')">+1 {{ teamShort }}</button>
               <button class="pt them" @click="open('them')">+1 Loro</button>
             </div>
-            <!-- azioni senza punto: servono per contare i tentativi e calcolare l'efficienza -->
-            <div class="rally-btns">
-              <button class="btn-light" @click="openRally('attack')">🏐 Attacco in campo</button>
-              <button class="btn-light" @click="openRally('serve')">🎯 Battuta in campo</button>
+            <!-- inizio scambio: battuta nostra (chi batte lo sa l'app) -->
+            <div v-if="s.server && !s.serve_marked" class="card start-bar">
+              <div class="row between"><b>🏐 Battuta di {{ nameOf(s.server) }}</b>
+                <span v-if="!opt.scout_quality" class="small muted">in campo: si conta da sola</span></div>
+              <div class="q-btns" :class="{ wide: opt.scout_quality }">
+                <button class="q ok" @click="serveOutcome('ace')">Ace</button>
+                <template v-if="opt.scout_quality">
+                  <button class="q" title="Ricezione loro sbagliata, la palla torna" @click="serveOutcome('++')">++ torna</button>
+                  <button class="q" @click="serveOutcome('+')">+</button>
+                  <button class="q" @click="serveOutcome('-')">−</button>
+                </template>
+                <button class="q ko" @click="serveOutcome('err')">Errore</button>
+              </div>
             </div>
-            <p v-if="s.server" class="small muted auto-note">
-              🤖 Batte <b>{{ nameOf(s.server) }}</b>: a fine scambio la battuta in campo si conta da sola
-              {{ s.court_enabled ? '(usa il pulsante solo se vuoi la freccia)' : '' }}. Ace e battuta sbagliata vanno a lui in automatico.
-            </p>
+            <!-- inizio scambio: ricezione nostra (battono loro) -->
+            <div v-else-if="opt.scout_rec && receiving && !recDone" class="card start-bar">
+              <div class="row between"><b>📥 Ricezione</b>
+                <span class="small muted">{{ s.opp_server != null ? `batte n. ${s.opp_server}` : 'chi riceve?' }}</span></div>
+              <div v-for="p in receivers" :key="p.id" class="rec-row">
+                <span class="nm"><b>{{ p.number ?? '–' }}</b> {{ p.name }}</span>
+                <button class="q" @click="touch('reception', p.id, '++')">++</button>
+                <button class="q" @click="touch('reception', p.id, '+')">+</button>
+                <button class="q" @click="touch('reception', p.id, '-')">−</button>
+                <button class="q ko" title="Ace loro" @click="point('point_them', 'rec_error', p.id)">Err</button>
+              </div>
+            </div>
+
+            <!-- durante lo scambio: azioni senza punto (attacco in campo, difesa, battuta se non la segue l'app) -->
+            <div v-if="rallyButtons.length" class="rally-btns" :style="{ gridTemplateColumns: `repeat(${rallyButtons.length}, minmax(0, 1fr))` }">
+              <button v-for="b in rallyButtons" :key="b.key" class="btn-light" @click="b.go()">{{ b.label }}</button>
+            </div>
 
             <section class="card">
               <div class="actions-row">
@@ -147,10 +169,13 @@
               </div>
               <div v-if="liberoOnCourt.length" class="small muted">Libero: {{ liberoOnCourt.map((p) => p.name).join(', ') }}</div>
             </section>
-            <section v-if="s.court_enabled" class="card row between">
+            <section v-if="s.court_enabled || opt.scout_opp" class="card row between">
               <div class="grow">
                 <b>Formazione loro</b>
-                <div class="small muted">{{ s.opp_court.length ? `In campo: ${s.opp_court.join(' · ')}` : 'Facoltativa: i numeri in campo, per segnare chi attacca' }}</div>
+                <div class="small muted">
+                  <template v-if="s.opp_positions">{{ s.opp_court.map((n, i) => `P${i + 1} ${n}`).join(' · ') }}</template>
+                  <template v-else>{{ s.opp_court.length ? `In campo: ${s.opp_court.join(' · ')}` : 'Facoltativa: i numeri in campo, per segnare chi attacca' }}</template>
+                </div>
               </div>
               <button class="btn-light btn-small" @click="openOppLineup">{{ s.opp_court.length ? 'Cambia' : 'Inserisci' }}</button>
             </section>
@@ -211,9 +236,9 @@
         <template v-if="sheet === 'us'">
           <h2 class="tight">Punto {{ teamShort }}: come?</h2>
           <div class="seg">
-            <button v-for="(l, k) in US_ACTIONS" :key="k" :class="{ on: action === k }" @click="pickUsAction(k)">{{ l }}</button>
+            <button v-for="(l, k) in usActions" :key="k" :class="{ on: action === k }" @click="pickUsAction(k)">{{ l }}</button>
           </div>
-          <p class="small muted">Tocca chi ha fatto {{ US_ACTIONS[action].toLowerCase() }}:</p>
+          <p class="small muted">Tocca chi ha fatto {{ (usActions[action] || 'il punto').toLowerCase() }}:</p>
           <div class="tiles">
             <button v-for="p in serverFirst(onCourtNoLibero, action === 'ace')" :key="p.id" class="tile" :class="{ serving: p.id === s.server }" @click="point('point_us', action, p.id)">
               <span class="n">{{ p.id === s.server ? '🏐 ' : '' }}{{ p.number ?? '–' }}</span><span class="nm">{{ p.name }}</span>
@@ -230,7 +255,7 @@
           <button class="btn-block big-btn them-bg" @click="s.court_enabled ? (sheet = 'opp') : point('point_them', 'opp_point')">Punto loro (attacco, ace…)</button>
           <p class="small muted">Se ci hanno murato scegli <b>Murata presa</b> e chi ha attaccato.</p>
           <div class="seg">
-            <button v-for="(l, k) in THEM_ERRORS" :key="k" :class="{ on: action === k }" @click="action = k">{{ l }}</button>
+            <button v-for="(l, k) in themErrors" :key="k" :class="{ on: action === k }" @click="action = k">{{ l }}</button>
           </div>
           <button v-if="action === 'serve_error' && s.server" class="btn-block big-btn" @click="point('point_them', 'serve_error', s.server)">
             🏐 Battuta sbagliata di {{ nameOf(s.server) }} (in P1)
@@ -288,15 +313,51 @@
 
         <template v-else-if="sheet === 'opp-lineup'">
           <h2 class="tight">Formazione loro</h2>
-          <p class="small muted">Solo i numeri di maglia dei 6 in campo, in qualsiasi ordine. Lascia vuoto chi non sai.</p>
-          <div class="opp-inputs">
-            <input v-for="(_, i) in oppNumbers" :key="i" v-model="oppNumbers[i]" type="number" min="0" max="99" inputmode="numeric" />
-          </div>
+          <template v-if="oppByPos">
+            <p class="small muted">I numeri di maglia per posizione, come la loro formazione a inizio set: l'app segue la loro rotazione e sa chi batte.</p>
+            <div class="opp-grid">
+              <label v-for="i in OPP_LAYOUT" :key="i" class="opp-cell"><span>P{{ i + 1 }}</span>
+                <input v-model="oppNumbers[i]" type="number" min="0" max="99" inputmode="numeric" /></label>
+            </div>
+            <p class="small muted">Rete in alto: P4 P3 P2 davanti, P5 P6 P1 dietro (P1 batte).</p>
+          </template>
+          <template v-else>
+            <p class="small muted">Solo i numeri di maglia dei 6 in campo, in qualsiasi ordine. Lascia vuoto chi non sai.</p>
+            <div class="opp-inputs">
+              <input v-for="(_, i) in oppNumbers" :key="i" v-model="oppNumbers[i]" type="number" min="0" max="99" inputmode="numeric" />
+            </div>
+          </template>
           <button class="btn-block big-btn" @click="saveOppLineup">Salva</button>
+        </template>
+
+        <template v-else-if="sheet === 'defense'">
+          <h2 class="tight">🛡 Difesa: chi e come?</h2>
+          <p class="small muted">Un tocco: qualità della difesa del giocatore. Se il pallone cade, usa «+1 Loro → Difesa mancata».</p>
+          <div v-for="p in [...onCourt, ...liberoOnCourt]" :key="p.id" class="rec-row">
+            <span class="nm"><b>{{ p.number ?? '–' }}</b> {{ p.name }}</span>
+            <button class="q" @click="touch('defense', p.id, '++')">++</button>
+            <button class="q" @click="touch('defense', p.id, '+')">+</button>
+            <button class="q" @click="touch('defense', p.id, '-')">−</button>
+          </div>
+        </template>
+
+        <template v-else-if="sheet === 'reception'">
+          <h2 class="tight">📥 Ricezione: chi e come?</h2>
+          <p class="small muted">Un tocco. «Err» è l'ace loro: segna il punto agli avversari.</p>
+          <div v-for="p in receivers" :key="p.id" class="rec-row">
+            <span class="nm"><b>{{ p.number ?? '–' }}</b> {{ p.name }}</span>
+            <button class="q" @click="touch('reception', p.id, '++')">++</button>
+            <button class="q" @click="touch('reception', p.id, '+')">+</button>
+            <button class="q" @click="touch('reception', p.id, '-')">−</button>
+            <button class="q ko" @click="point('point_them', 'rec_error', p.id)">Err</button>
+          </div>
         </template>
 
         <template v-else-if="sheet === 'rally'">
           <h2 class="tight">{{ action === 'attack' ? 'Attacco rimasto in campo' : 'Battuta rimasta in campo' }}: di chi?</h2>
+          <div v-if="opt.scout_quality" class="seg">
+            <button v-for="(l, k) in (action === 'attack' ? ATTACK_Q : SERVE_Q)" :key="k" :class="{ on: rallyQ === k }" @click="rallyQ = k">{{ l }}</button>
+          </div>
           <p class="small muted">
             Non cambia il punteggio: serve a sapere quanti {{ action === 'attack' ? 'attacchi' : 'servizi' }} ha fatto ognuno, per l'efficienza nel riepilogo.
             Punti, errori {{ action === 'attack' ? 'e murate prese' : '' }} si segnano già con +1.
@@ -402,6 +463,41 @@ const card = ref('yellow')
 const timeoutByPlayer = ref(false)
 const US_ACTIONS = { attack: 'Attacco', ace: 'Ace', block: 'Muro' }
 const THEM_ERRORS = { serve_error: 'Battuta sbagliata', attack_error: 'Attacco sbagliato', blocked: 'Murata presa', other_error: 'Altro errore' }
+const ATTACK_Q = { '+': 'Attacco +', '-': 'Attacco −', cov: 'Murato, coperto' }
+const SERVE_Q = { '++': '++ torna', '+': '+', '-': '−' }
+const OPP_LAYOUT = [3, 2, 1, 4, 5, 0] // a schermo come in campo: P4 P3 P2 / P5 P6 P1
+const opt = computed(() => s.value?.options || {})
+// chi batte: se si seguono le posizioni lo sa l'app, e si nascondono le azioni impossibili
+const receiving = computed(() => s.value?.positions && s.value.serving === 'them')
+const usActions = computed(() => {
+  const out = { ...US_ACTIONS }
+  if (receiving.value) delete out.ace // battono loro: niente ace nostro
+  return out
+})
+const themErrors = computed(() => {
+  const out = { ...THEM_ERRORS }
+  if (receiving.value) delete out.serve_error // battono loro: niente battuta sbagliata nostra
+  if (opt.value.scout_rec && receiving.value) out.rec_error = 'Ace loro (ricezione)'
+  if (opt.value.scout_def) out.def_error = 'Difesa mancata'
+  return out
+})
+// ricezione: chi può ricevere (in campo più il libero, senza il palleggiatore se si seguono le posizioni)
+const receivers = computed(() => [...onCourt.value.filter((p) => p.role !== 'P'), ...liberoOnCourt.value])
+// ricezione già segnata in questo scambio: la barra sparisce fino al punto dopo
+const recDone = ref(false)
+const scoreKey = computed(() => (s.value ? `${s.value.current_set}:${(s.value.sets.at(-1) || []).join('-')}` : ''))
+watch(scoreKey, () => (recDone.value = false))
+const rallyQ = ref('+')
+const oppByPos = computed(() => opt.value.scout_opp && s.value?.positions)
+const rallyButtons = computed(() => {
+  const list = []
+  if (opt.value.scout_rally || opt.value.scout_quality) list.push({ key: 'att', label: '🏐 Attacco in campo', go: () => openRally('attack') })
+  if (opt.value.scout_def) list.push({ key: 'def', label: '🛡 Difesa', go: () => (sheet.value = 'defense') })
+  // battuta in campo: solo se l'app non sa chi batte (senza posizioni)
+  if ((opt.value.scout_rally || opt.value.scout_quality) && !s.value?.positions) list.push({ key: 'srv', label: '🎯 Battuta in campo', go: () => openRally('serve') })
+  if (opt.value.scout_rec && !s.value?.positions) list.push({ key: 'rec', label: '📥 Ricezione', go: () => (sheet.value = 'reception') })
+  return list
+})
 
 const teamName = computed(() => store.rules?.team_name || 'Noi')
 const teamShort = computed(() => (teamName.value.length > 10 ? 'Noi' : teamName.value))
@@ -575,11 +671,28 @@ function open(kind) {
 function openRally(kind) {
   open('rally')
   action.value = kind
+  rallyQ.value = kind === 'attack' ? '+' : '+'
   // battuta con le posizioni: è di chi è in P1, niente da scegliere
   if (kind === 'serve' && s.value.server) rally(s.value.server)
 }
+// barra di inizio scambio della nostra battuta: un tocco
+function serveOutcome(q) {
+  const server = s.value.server
+  if (q === 'ace') return point('point_us', 'ace', server)
+  if (q === 'err') return point('point_them', 'serve_error', server)
+  action.value = 'serve'
+  rallyQ.value = q
+  rally(server)
+}
+// ricezione e difesa: non cambiano il punteggio
+function touch(kind, playerId, quality) {
+  if (kind === 'reception') recDone.value = true
+  sheet.value = null
+  event({ kind, player_id: playerId, quality })
+}
 function rally(playerId) {
   const body = { kind: 'rally', detail: action.value, player_id: playerId }
+  if (opt.value.scout_quality && rallyQ.value) body.quality = rallyQ.value
   if (s.value.court_enabled) {
     courtBody.value = body
     sheet.value = 'court'
@@ -653,7 +766,9 @@ function openOppLineup() {
 function saveOppLineup() {
   const numbers = oppNumbers.filter((n) => n !== '' && n !== null).map(Number)
   sheet.value = null
-  event({ kind: 'opp_lineup', numbers })
+  // per posizione (P1..P6) solo se ci sono tutti e 6: così l'app segue la loro rotazione
+  const positions = oppByPos.value && numbers.length === 6 && oppNumbers.every((n) => n !== '' && n !== null)
+  event({ kind: 'opp_lineup', numbers, positions })
 }
 function doSub(inId) {
   const out = subOut.value
@@ -742,6 +857,19 @@ onUnmounted(() => {
 .rally-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .rally-btns button { padding: 12px 6px; font-weight: 700; }
 .auto-note { margin: -4px 2px 12px; }
+.start-bar { border: 2px solid var(--yellow); padding: 10px 12px; }
+.q-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.q-btns.wide { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.q { padding: 12px 4px; font-weight: 800; background: var(--bg); color: var(--text); border: 2px solid var(--line); min-width: 0; }
+.q.ok { background: var(--green); color: #fff; border-color: var(--green); }
+.q.ko { background: var(--red); color: #fff; border-color: var(--red); }
+.rec-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 52px); gap: 6px; align-items: center; margin-top: 8px; }
+.sheet .rec-row { grid-template-columns: minmax(0, 1fr) repeat(4, 56px); }
+.rec-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec-row .q { padding: 10px 0; }
+.opp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.opp-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; font-weight: 800; font-size: 0.85rem; }
+.opp-cell input { text-align: center; font-size: 1.2rem; }
 .toast {
   position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   z-index: 60; max-width: min(92vw, 520px); padding: 10px 14px; border-radius: 12px;

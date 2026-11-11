@@ -19,11 +19,14 @@ def _features(client, admin, **flags):
 
 def test_features_default_and_toggle(client, admin):
     mario = register(client, "mario@test.it", "Mario")
-    assert client.get("/api/rules").json["features"] == {"bets": True, "scout": True, "court": False, "stickers": True}
+    pick = lambda f: {k: f[k] for k in ("bets", "scout", "court", "stickers")}
+    assert pick(client.get("/api/rules").json["features"]) == {"bets": True, "scout": True, "court": False, "stickers": True}
     assert client.put("/api/admin/features", headers=mario, json={"bets": False}).status_code == 403
-    assert _features(client, admin, court=True) == {"bets": True, "scout": True, "court": True, "stickers": True}
+    assert pick(_features(client, admin, court=True)) == {"bets": True, "scout": True, "court": True, "stickers": True}
     # il campetto vive dentro lo scout: spento lo scout, è spento anche lui
-    assert _features(client, admin, scout=False) == {"bets": True, "scout": False, "court": False, "stickers": True}
+    off = _features(client, admin, scout=False, scout_rec=True)
+    assert pick(off) == {"bets": True, "scout": False, "court": False, "stickers": True}
+    assert off["scout_rec"] is False  # le parti dello scout si spengono con lo scout
     assert client.get("/api/scout/matches", headers=admin).status_code == 403
 
 
@@ -236,3 +239,51 @@ def test_serve_in_play_counted_automatically(client, admin, seeded):
     _ev(client, admin, mid, kind="point_them", detail="opp_point")
     total = sum(p["stat"]["serves_in_play"] for p in client.get(f"/api/scout/matches/{mid}", headers=admin).json["players"])
     assert total == 2
+
+
+def test_reception_defense_quality_and_opponent_rotation(client, admin, seeded):
+    _features(client, admin, scout_rec=True, scout_def=True, scout_quality=True, scout_opp=True)
+    mid = _live_match(client, admin)
+    order, state = _positions_lineup(client, admin, mid, serve="them")
+    assert state["options"]["scout_rec"] and state["server"] is None
+    # formazione loro per posizione: P1 batte
+    res = _ev(client, admin, mid, kind="opp_lineup", numbers=[7, 10, 3, 1, 12, 4], positions=True).json
+    assert res["opp_positions"] and res["opp_server"] == 7
+    assert _ev(client, admin, mid, kind="opp_lineup", numbers=[7, 10], positions=True).status_code == 400
+    receiver = order[1]
+    assert _ev(client, admin, mid, kind="reception", player_id=receiver, quality="x").status_code == 400
+    _ev(client, admin, mid, kind="reception", player_id=receiver, quality="++")
+    _ev(client, admin, mid, kind="rally", detail="attack", player_id=order[3], quality="cov")
+    _ev(client, admin, mid, kind="defense", player_id=receiver, quality="+")
+    # cambio palla nostro: poi battiamo noi
+    st = _ev(client, admin, mid, kind="point_us", detail="attack", player_id=order[3]).json
+    assert st["serving"] == "us" and st["opp_server"] is None
+    # battuta che torna, poi punto loro: tornano a battere loro e ruotano (batte il 10)
+    _ev(client, admin, mid, kind="rally", detail="serve", player_id=st["server"], quality="++")
+    st = _ev(client, admin, mid, kind="point_them", detail="opp_point").json
+    assert st["opp_server"] == 10
+    # ace loro su ricezione: errore di ricezione al nostro, numero di chi batteva per loro
+    st = _ev(client, admin, mid, kind="point_them", detail="rec_error", player_id=receiver).json
+    assert st["log"][0]["text"].startswith("Punto loro · ace loro (ricezione)")
+    _ev(client, admin, mid, kind="point_them", detail="def_error", player_id=receiver)
+    s = report.summary(db.session.get(Match, mid))
+    r = next(p for p in s["players"] if p["player_id"] == receiver)
+    assert (r["rec_pp"], r["rec_err"], r["rec_tot"], r["rec_pos"]) == (1, 1, 2, 50.0)
+    assert (r["def_p"], r["def_err"], r["def_tot"]) == (1, 1, 2)
+    assert {g["label"] for g in s["extra_groups"]} == {"Ricezione", "Difesa", "Qualità"}
+    a = next(p for p in s["players"] if p["player_id"] == order[3])
+    assert a["att_cov"] == 1 and a["attacks_in_play"] == 1
+    assert client.get(report.report_path(db.session.get(Match, mid))).data.startswith(b"%PDF")
+
+
+def test_manual_referto_reception_defense(client, admin, seeded):
+    mid = _live_match(client, admin)
+    andrea = _ids("Andrea")[0]
+    row = {"player_id": andrea, "played": True, "attack": 3, "aces": 0, "blocks": 0,
+           "extra": {"rec_pp": 4, "rec_p": 2, "rec_m": 1, "rec_err": 1, "def_pp": 2, "bogus": 9}}
+    res = client.put(f"/api/admin/matches/{mid}/result", headers=admin, json={"sets_won": 3, "sets_lost": 0, "stats": [row]})
+    assert res.status_code == 200, res.json
+    extra = next(x for x in res.json["match"]["stats"] if x["player_id"] == andrea)["extra"]
+    assert extra == {"rec_pp": 4, "rec_p": 2, "rec_m": 1, "rec_err": 1, "def_pp": 2}
+    p = report.summary(db.session.get(Match, mid))["players"][0]
+    assert p["rec_tot"] == 8 and p["rec_pos"] == 75.0

@@ -34,3 +34,29 @@ export const cellValue = (row, col) => (col.sum ? col.sum.reduce((acc, k) => acc
 
 // punti totali = attacchi punto + ace + muri
 export const pointsOf = (row) => n(row.attack) + n(row.aces) + n(row.blocks)
+
+// gruppi in più, se l'admin li ha accesi in Funzioni (scout e referto a mano)
+export const EXTRA_STAT_GROUPS = [
+  {
+    feature: 'scout_rec',
+    label: 'Ricezione',
+    cols: [
+      { key: 'rec_pp', short: '++', label: 'Ricezioni perfette' },
+      { key: 'rec_p', short: '+', label: 'Ricezioni buone' },
+      { key: 'rec_m', short: '−', label: 'Ricezioni scarse' },
+      { key: 'rec_err', short: 'Err', label: 'Errori in ricezione (ace loro)', bad: true },
+      { key: 'rec_tot', short: 'Tot', label: 'Ricezioni totali', sum: ['rec_pp', 'rec_p', 'rec_m', 'rec_err'] },
+    ],
+  },
+  {
+    feature: 'scout_def',
+    label: 'Difesa',
+    cols: [
+      { key: 'def_pp', short: '++', label: 'Difese perfette' },
+      { key: 'def_p', short: '+', label: 'Difese buone' },
+      { key: 'def_m', short: '−', label: 'Difese scarse' },
+      { key: 'def_err', short: 'Err', label: 'Palloni non difesi', bad: true },
+      { key: 'def_tot', short: 'Tot', label: 'Difese totali', sum: ['def_pp', 'def_p', 'def_m', 'def_err'] },
+    ],
+  },
+]

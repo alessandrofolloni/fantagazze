@@ -2,11 +2,11 @@
   <div class="page">
     <h1>Classifica</h1>
     <PrizesCard :rows="rows" :prize="prize" />
-    <p class="small muted">Conta il saldo più i punti ancora in gioco su partite non concluse.</p>
+    <p class="small muted">Conta il saldo più i punti ancora in gioco su partite non concluse. Tocca un nome per vedere obiettivi e album.</p>
     <div v-if="error" class="error">{{ error }}</div>
     <div v-if="loading" class="empty">Caricamento…</div>
     <div v-else class="card list">
-      <div v-for="r in rows" :key="r.id" class="item" :class="{ me: r.id === store.user?.id }">
+      <router-link v-for="r in rows" :key="r.id" :to="`/utenti/${r.id}`" class="item" :class="{ me: r.id === store.user?.id }">
         <div class="rank" :class="`r${r.rank}`">{{ r.rank }}</div>
         <div class="grow">
           <div class="name">
@@ -24,7 +24,8 @@
           </div>
         </div>
         <div class="pts">{{ formatPoints(r.total) }}</div>
-      </div>
+        <span class="chev" aria-hidden="true">›</span>
+      </router-link>
     </div>
 
     <LeaderboardChart v-if="!loading" />
@@ -96,4 +97,6 @@ onMounted(async () => {
 .rec { margin: 0; }
 .rec .v { font-size: 1.3rem; font-weight: 800; margin: 2px 0; }
 .pts { font-weight: 800; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.item { color: inherit; }
+.chev { color: var(--muted); font-size: 1.2rem; }
 </style>

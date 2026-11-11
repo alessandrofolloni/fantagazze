@@ -2,6 +2,45 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '2.8',
+    date: '2026-11-12',
+    title: 'Scout più completo e più veloce',
+    items: [
+      {
+        icon: '⚡',
+        title: 'Inizio scambio con un tocco',
+        text: 'Se battiamo noi compare la barra della battuta (ace, errore e qualità); se battono loro la riga della ricezione. Le azioni impossibili spariscono, così nessun passaggio a vuoto.',
+      },
+      {
+        icon: '📥',
+        title: 'Ricezioni, difese e qualità',
+        text: 'Ricezione e difesa con ++, +, − ed errore; attacchi in campo +, − o murati ma coperti; battute che tornano. Tutto nel riepilogo e nel PDF, con la % positiva.',
+      },
+      {
+        icon: '🔢',
+        title: 'Avversari per posizione',
+        text: 'I loro numeri da P1 a P6: l\'app segue la loro rotazione e dice chi batte per loro.',
+      },
+      {
+        icon: '🎛️',
+        title: 'Scout su misura',
+        admin: true,
+        text: 'In Funzioni, sotto Scout, si sceglie cosa mostrare (azioni in campo, qualità, ricezione, difesa, avversari, campetto): quello che non si segna non compare.',
+      },
+      {
+        icon: '🎁',
+        title: 'Bustine in regalo dall\'admin',
+        admin: true,
+        text: 'In Utenti si regalano bustine a tutti o a una persona, con il numero e il motivo.',
+      },
+      {
+        icon: '👤',
+        title: 'Profilo dei compagni',
+        text: 'In Classifica tocca un nome: vedi punti, obiettivi e l\'album di figurine del compagno.',
+      },
+    ],
+  },
+  {
     version: '2.7',
     date: '2026-11-11',
     title: 'Figurine e bustine',

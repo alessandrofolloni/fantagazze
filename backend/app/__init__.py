@@ -17,12 +17,13 @@ def _add_missing_columns():
         "bet_option": {"proposed_by_id": "INTEGER REFERENCES \"user\"(id)", "note": "VARCHAR(200)",
                        "raw_probability": "FLOAT"},
         "scout_event": {"from_zone": "INTEGER", "to_zone": "INTEGER", "opp_number": "INTEGER",
-                        "fx": "FLOAT", "fy": "FLOAT", "tx": "FLOAT", "ty": "FLOAT"},
+                        "fx": "FLOAT", "fy": "FLOAT", "tx": "FLOAT", "ty": "FLOAT", "quality": "VARCHAR(4)"},
         "player": {"photo": "VARCHAR(120)", "avatar": "VARCHAR(120)", "absent": "BOOLEAN NOT NULL DEFAULT false"},
         "player_stat": {"sets_played": "INTEGER NOT NULL DEFAULT 0", "sets_started": "INTEGER NOT NULL DEFAULT 0",
                         "red_card": "BOOLEAN NOT NULL DEFAULT false", "attack_errors": "INTEGER NOT NULL DEFAULT 0",
                         "other_errors": "INTEGER NOT NULL DEFAULT 0", "blocked": "INTEGER NOT NULL DEFAULT 0",
-                        "attacks_in_play": "INTEGER NOT NULL DEFAULT 0", "serves_in_play": "INTEGER NOT NULL DEFAULT 0"},
+                        "attacks_in_play": "INTEGER NOT NULL DEFAULT 0", "serves_in_play": "INTEGER NOT NULL DEFAULT 0",
+                        "extra_json": "TEXT"},
     }
     inspector = db.inspect(db.engine)
     for table, columns in added.items():

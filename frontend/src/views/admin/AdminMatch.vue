@@ -239,7 +239,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, feature, formatDate, formatOdds, formatPoints, OUTCOME_LABEL, refreshMe, STATUS_LABEL, store } from '../../api'
 import ShareCard from '../../components/ShareCard.vue'
-import { attackOf, cellValue, pointsOf, STAT_GROUPS } from '../../statColumns'
+import { attackOf, cellValue, EXTRA_STAT_GROUPS, pointsOf, STAT_GROUPS as BASE_GROUPS } from '../../statColumns'
 
 const props = defineProps({ id: String })
 const router = useRouter()
@@ -255,8 +255,11 @@ const result = reactive({ sets_won: 3, sets_lost: 0, stats: [], set_scores: Arra
 const hasScout = ref(false)
 
 const status = computed(() => match.value?.admin_status)
+// colonne del referto: quelle base più ricezione e difesa se accese in Funzioni
+const STAT_GROUPS = computed(() => [...BASE_GROUPS, ...EXTRA_STAT_GROUPS.filter((g) => feature(g.feature))])
+const EXTRA_KEYS = EXTRA_STAT_GROUPS.flatMap((g) => g.cols.filter((c) => !c.sum).map((c) => c.key))
 // campi da scrivere nel referto: le azioni di ogni fondamentale (i "Tot" e i punti si calcolano)
-const INPUT_KEYS = STAT_GROUPS.flatMap((g) => g.cols.filter((c) => !c.sum).map((c) => c.key))
+const INPUT_KEYS = BASE_GROUPS.flatMap((g) => g.cols.filter((c) => !c.sum).map((c) => c.key))
 // risultato finale (una squadra a 3 set): solo allora si vedono gli esiti e si chiude la giornata
 const final = computed(() => match.value?.sets_won === 3 || match.value?.sets_lost === 3)
 const startsAt = ref('')
@@ -296,6 +299,7 @@ function apply(data) {
     played: saved[p.id]?.played ?? p.usage === 'titolare',
     sets_played: saved[p.id]?.sets_played ?? '',
     ...Object.fromEntries(INPUT_KEYS.map((k) => [k, saved[p.id] ? (k === 'attack' ? attackOf(saved[p.id]) : saved[p.id][k] ?? 0) : 0])),
+    ...Object.fromEntries(EXTRA_KEYS.map((k) => [k, saved[p.id]?.extra?.[k] ?? 0])),
     yellow_card: saved[p.id]?.yellow_card ?? false,
     red_card: saved[p.id]?.red_card ?? false,
   }))
@@ -361,7 +365,10 @@ const saveResult = () =>
   run(async () => {
     const sets = result.set_scores.slice(0, result.sets_won + result.sets_lost)
     const complete = sets.every(([a, b]) => a !== '' && b !== '')
-    const body = { sets_won: result.sets_won, sets_lost: result.sets_lost, stats: result.stats,
+    // ricezione e difesa (se accese) vanno nel campo "extra" della riga
+    const extraOn = EXTRA_STAT_GROUPS.filter((g) => feature(g.feature)).flatMap((g) => g.cols.filter((c) => !c.sum).map((c) => c.key))
+    const stats = result.stats.map((r) => (extraOn.length ? { ...r, extra: Object.fromEntries(extraOn.map((k) => [k, r[k] || 0])) } : r))
+    const body = { sets_won: result.sets_won, sets_lost: result.sets_lost, stats,
       set_scores: complete ? sets : null, subs: result.subs, timeouts: result.timeouts }
     apply(await api(`/admin/matches/${props.id}/result`, { method: 'PUT', body: { ...body, correct_settled: correcting.value } }))
   }, correcting.value ? 'Referto corretto: controlla gli esiti e ricalcola' : 'Referto salvato: controlla gli esiti e chiudi la giornata')

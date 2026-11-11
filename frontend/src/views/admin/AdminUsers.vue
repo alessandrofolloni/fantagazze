@@ -10,6 +10,17 @@
       </div>
       <button class="btn-light btn-small" :disabled="downloading" @click="backup">{{ downloading ? 'Preparo…' : 'Scarica' }}</button>
     </div>
+    <!-- bustine in regalo -->
+    <form class="card gift" @submit.prevent="gift(null)">
+      <b>🎁 Regala bustine</b>
+      <div class="small muted">A tutti, oppure a una persona con il pulsante «🎁 Bustine» sulla sua riga.</div>
+      <div class="row wrap" style="margin-top: 8px">
+        <input v-model.number="giftCount" type="number" min="1" max="20" style="width: 80px" required />
+        <input v-model="giftNote" placeholder="Motivo (es. Vittoria nel derby)" class="grow" />
+        <button class="btn-yellow btn-small" :disabled="giving">Regala a tutti</button>
+      </div>
+    </form>
+
     <div v-for="u in users" :key="u.id" class="card">
       <div class="row between">
         <div class="grow">
@@ -22,6 +33,7 @@
       <div class="row wrap" style="margin-top: 10px">
         <button class="btn-light btn-small" @click="resetPassword(u)">Reset password</button>
         <button class="btn-light btn-small" @click="adjusting = adjusting === u.id ? null : u.id">Punti ±</button>
+        <button class="btn-light btn-small" @click="gifting = gifting === u.id ? null : u.id">🎁 Bustine</button>
         <button class="btn-light btn-small" @click="toggleScorer(u)">
           {{ u.is_scorer ? 'Togli scout' : 'Abilita scout' }}
         </button>
@@ -33,6 +45,11 @@
           {{ u.is_admin ? 'Togli admin' : 'Rendi admin' }}
         </button>
       </div>
+      <form v-if="gifting === u.id" class="row wrap" style="margin-top: 10px" @submit.prevent="gift(u)">
+        <input v-model.number="giftCount" type="number" min="1" max="20" style="width: 80px" required />
+        <input v-model="giftNote" placeholder="Motivo" class="grow" />
+        <button class="btn-yellow btn-small" :disabled="giving">Regala a {{ u.name }}</button>
+      </form>
       <form v-if="adjusting === u.id" class="row wrap" style="margin-top: 10px" @submit.prevent="adjust(u)">
         <input v-model.number="amount" type="number" placeholder="es. 200 o -100" style="width: 140px" required />
         <input v-model="note" placeholder="Motivo" class="grow" />
@@ -53,6 +70,27 @@ const notice = ref('')
 const adjusting = ref(null)
 const amount = ref(null)
 const note = ref('')
+const gifting = ref(null)
+const giftCount = ref(1)
+const giftNote = ref('')
+const giving = ref(false)
+async function gift(u) {
+  error.value = notice.value = ''
+  giving.value = true
+  try {
+    const body = u ? { user_ids: [u.id], count: giftCount.value, note: giftNote.value } : { all: true, count: giftCount.value, note: giftNote.value }
+    const res = await api('/admin/stickers/gift', { method: 'POST', body })
+    notice.value = u
+      ? `${res.packs} ${res.packs === 1 ? 'bustina regalata' : 'bustine regalate'} a ${u.name}`
+      : `${giftCount.value} ${giftCount.value === 1 ? 'bustina' : 'bustine'} a testa regalate a ${res.users} persone`
+    gifting.value = null
+    giftNote.value = ''
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    giving.value = false
+  }
+}
 
 async function load() {
   users.value = (await api('/admin/users')).users

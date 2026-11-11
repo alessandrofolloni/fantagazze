@@ -9,9 +9,14 @@ from collections import Counter
 from .models import FIELD_ROLES, Player, PlayerStat, ScoutEvent, db
 
 POINT_US = {"attack", "ace", "block", "opp_error", "unknown"}  # come abbiamo fatto punto
-# come l'hanno fatto loro; "blocked" = murata presa: il nostro attacco fermato dal loro muro
-POINT_THEM = {"serve_error", "attack_error", "blocked", "other_error", "opp_point", "unknown"}
-PLAYER_NEEDED = {"attack", "ace", "block", "serve_error", "blocked"}
+# come l'hanno fatto loro; "blocked" = murata presa: il nostro attacco fermato dal loro muro;
+# "rec_error" = ace loro (errore in ricezione di un nostro); "def_error" = loro attacco non difeso da un nostro
+POINT_THEM = {"serve_error", "attack_error", "blocked", "other_error", "opp_point", "rec_error", "def_error", "unknown"}
+PLAYER_NEEDED = {"attack", "ace", "block", "serve_error", "blocked", "rec_error", "def_error"}
+# qualità: ++ ottima, + buona, - scarsa; per l'attacco in campo anche "cov" (murato ma coperto, torna indietro)
+QUALITY = {"++", "+", "-"}
+RALLY_QUALITY = {"attack": {"+", "-", "cov"}, "serve": {"++", "+", "-"}}
+Q_KEY = {"++": "pp", "+": "p", "-": "m", "cov": "cov"}
 # azioni senza punto, per contare i tentativi (efficienza): attacco o battuta rimasti in gioco
 RALLY = {"attack": "attacks_in_play", "serve": "serves_in_play"}  # qui il giocatore è obbligatorio
 STAT_OF = {"attack": None, "ace": "aces", "block": "blocks"}
@@ -82,7 +87,8 @@ def replay(events):
     # posizioni: se lo scout le ha segnate, court è in ordine P1..P6 e l'app segue rotazioni e battuta
     positions, serving = False, None  # serving: "us" | "them"
     rallies = []  # ogni punto: set, formazione in campo (se con posizioni), chi ha fatto punto, chi batteva
-    opp_court = []  # numeri degli avversari in campo (facoltativi)
+    opp_court = []  # numeri degli avversari in campo (facoltativi); con le posizioni, in ordine P1..P6
+    opp_positions = False
     serve_marked = False  # in questo scambio la battuta è già stata segnata a mano
     auto_serves = 0  # battute in campo contate da sole (chi era in P1 quando battevamo noi)
     stats = {}
@@ -93,7 +99,7 @@ def replay(events):
     def st(pid):
         return stats.setdefault(pid, {"points": 0, "aces": 0, "blocks": 0, "serve_errors": 0, "attack_errors": 0,
                                       "other_errors": 0, "blocked": 0, "attacks_in_play": 0,
-                                      "serves_in_play": 0, "yellow_card": False, "red_card": False,
+                                      "serves_in_play": 0, "yellow_card": False, "red_card": False, "extra": Counter(),
                                       "sets": set(), "started": set()})
 
     # come sono arrivati i punti, per squadra e per set: noi (attacco, ace, muro, errori loro…) e loro
@@ -101,7 +107,7 @@ def replay(events):
 
     def score(side):
         """Un punto (side 0 = noi, 1 = loro); chiude il set e la partita quando serve."""
-        nonlocal court, libero, finished, serving, positions, serve_marked
+        nonlocal court, libero, finished, serving, positions, serve_marked, opp_court, opp_positions
         serve_marked = False
         set_no = len(sets)
         rallies.append({"set": set_no, "court": tuple(court) if positions else None,
@@ -109,6 +115,8 @@ def replay(events):
         if positions and serving:
             if side == 0 and serving == "them":
                 court = rotate(court)
+            if side == 1 and serving == "us" and opp_positions and len(opp_court) == 6:
+                opp_court = rotate(opp_court)  # cambio palla loro: ruotano anche gli avversari
             serving = "us" if side == 0 else "them"
         sets[-1][side] += 1
         us, them = sets[-1]
@@ -121,6 +129,8 @@ def replay(events):
                 breakdown.append({"us": Counter(), "them": Counter()})
                 court, libero = [], []  # nuovo set: serve la formazione
                 positions, serving = False, None
+                if opp_positions:
+                    opp_positions = False  # anche gli avversari ripartono da una formazione nuova
 
     for e in events:
         set_no = len(sets)
@@ -141,6 +151,11 @@ def replay(events):
             subs[set_no] += 1
         elif e.kind == "opp_lineup":
             opp_court = list(e.players.get("numbers", []))
+            opp_positions = bool(e.players.get("positions"))
+        elif e.kind in ("reception", "defense"):
+            s = st(e.player_id)
+            s["sets"].add(set_no)
+            s["extra"][f"{'rec' if e.kind == 'reception' else 'def'}_{Q_KEY[e.quality]}"] += 1
         elif e.kind == "timeout":
             if e.detail == "them":
                 opp_timeouts[set_no] += 1
@@ -162,6 +177,8 @@ def replay(events):
             s = st(e.player_id)
             s["sets"].add(set_no)
             s[RALLY[e.detail]] += 1
+            if e.quality:
+                s["extra"][f"{'att' if e.detail == 'attack' else 'srv'}_{Q_KEY[e.quality]}"] += 1
             if e.detail == "serve":
                 serve_marked = True
         elif e.kind in ("point_us", "point_them"):
@@ -185,6 +202,10 @@ def replay(events):
                     s["other_errors"] += 1
                 elif e.detail == "blocked":
                     s["blocked"] += 1
+                elif e.detail == "rec_error":
+                    s["extra"]["rec_err"] += 1
+                elif e.detail == "def_error":
+                    s["extra"]["def_err"] += 1
             breakdown[-1]["us" if e.kind == "point_us" else "them"][e.detail or "unknown"] += 1
             score(0 if e.kind == "point_us" else 1)
 
@@ -208,6 +229,9 @@ def replay(events):
         "auto_serves": auto_serves,
         "serve_marked": serve_marked,
         "opp_court": opp_court,
+        "opp_positions": opp_positions,
+        # chi batte per loro (P1), se si seguono le loro posizioni
+        "opp_server": opp_court[0] if opp_positions and serving == "them" and len(opp_court) == 6 else None,
         "lineups": lineups,
         "stats": stats,
         "subs": sum(subs.values()),
@@ -249,6 +273,7 @@ def rebuild(match, events=None):
         stat.serve_errors, stat.yellow_card, stat.red_card = s["serve_errors"], s["yellow_card"], s["red_card"]
         stat.attack_errors, stat.other_errors = s["attack_errors"], s["other_errors"]
         stat.blocked, stat.attacks_in_play, stat.serves_in_play = s["blocked"], s["attacks_in_play"], s["serves_in_play"]
+        stat.extra_json = json.dumps(dict(s["extra"])) if s["extra"] else None
         stat.sets_played, stat.sets_started = len(s["sets"]), len(s["started"])
     for pid, stat in existing.items():
         if pid not in state["stats"]:  # c'era solo per un evento poi annullato
@@ -256,6 +281,7 @@ def rebuild(match, events=None):
             stat.points = stat.aces = stat.blocks = stat.serve_errors = 0
             stat.attack_errors = stat.other_errors = 0
             stat.blocked = stat.attacks_in_play = stat.serves_in_play = 0
+            stat.extra_json = None
             stat.sets_played = stat.sets_started = 0
     return state
 
@@ -310,7 +336,13 @@ def add_event(match, user, data):
             raise ValueError("Numeri non validi")
         if len(numbers) > 6 or len(set(numbers)) != len(numbers) or any(not 0 <= n <= 99 for n in numbers):
             raise ValueError("Fino a 6 numeri diversi, da 0 a 99")
-        event.players_json = json.dumps({"numbers": numbers})
+        lineup = {"numbers": numbers}
+        if data.get("positions"):
+            # in ordine P1..P6: l'app segue la loro rotazione (serve seguire anche le nostre posizioni)
+            if len(numbers) != 6:
+                raise ValueError("Per le posizioni servono i 6 numeri, da P1 a P6")
+            lineup["positions"] = True
+        event.players_json = json.dumps(lineup)
     else:
         if not state["has_lineup"] and not (kind == "card" and data.get("detail", "yellow") != "red"):
             raise ValueError(f"Prima indica chi parte in campo nel set {state['current_set']}")
@@ -340,6 +372,16 @@ def add_event(match, user, data):
             if event.detail not in RALLY:
                 raise ValueError("Azione non valida")
             event.player_id = player()
+            quality = data.get("quality")
+            if quality not in (None, ""):
+                if quality not in RALLY_QUALITY[event.detail]:
+                    raise ValueError("Qualità non valida")
+                event.quality = quality
+        elif kind in ("reception", "defense"):
+            event.player_id = player()
+            if data.get("quality") not in QUALITY:
+                raise ValueError("Qualità non valida: ++, + o -")
+            event.quality = data["quality"]
         elif kind == "card":
             event.detail = data.get("detail") or "yellow"
             if event.detail not in CARDS:
@@ -358,6 +400,9 @@ def add_event(match, user, data):
                 event.player_id = None
             if kind == "point_them" and detail == "opp_point":
                 event.player_id = None
+            # ace loro: il numero di chi batte per loro, se lo si segue
+            if detail == "rec_error" and data.get("opp_number") in (None, "") and state.get("opp_server") is not None:
+                event.opp_number = state["opp_server"]
         else:
             raise ValueError("Azione sconosciuta")
         _zones(event, data, kind, state)

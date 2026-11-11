@@ -1,6 +1,7 @@
 """Riepilogo di una partita: tabellino completo, come sono arrivati i punti, set per set. Lo usano la pagina della
 partita e il PDF scaricabile (link condivisibile, firmato, che non richiede l'accesso)."""
 import hashlib
+import json
 import hmac
 from collections import Counter
 
@@ -28,8 +29,21 @@ GROUPS = [
     ("Muro", [("blocks", "Punto", "Muri punto")]),
     ("Altro", [("other_errors", "Errori", "Altri errori (invasioni, doppie…)")]),
 ]
+# gruppi che compaiono solo se nello scout (o nel referto) ci sono quei dati
+EXTRA_GROUPS = [
+    ("Ricezione", [("rec_pp", "++", "Ricezioni perfette"), ("rec_p", "+", "Ricezioni buone"),
+                   ("rec_m", "−", "Ricezioni scarse"), ("rec_err", "Err", "Errori in ricezione (ace loro)"),
+                   ("rec_tot", "Tot", "Ricezioni totali"), ("rec_pos", "% pos", "% di ricezioni positive (++ e +)")]),
+    ("Difesa", [("def_pp", "++", "Difese perfette"), ("def_p", "+", "Difese buone"),
+                ("def_m", "−", "Difese scarse"), ("def_err", "Err", "Palloni non difesi"),
+                ("def_tot", "Tot", "Difese totali"), ("def_pos", "% pos", "% di difese positive (++ e +)")]),
+    ("Qualità", [("att_p", "Att +", "Attacchi in campo positivi"), ("att_m", "Att −", "Attacchi in campo negativi"),
+                 ("att_cov", "Coperti", "Attacchi murati ma coperti"), ("srv_pp", "Batt ++", "Battute che tornano"),
+                 ("srv_p", "Batt +", "Battute positive"), ("srv_m", "Batt −", "Battute facili")]),
+]
+EXTRA_KEYS = {"rec": ("pp", "p", "m", "err"), "def": ("pp", "p", "m", "err")}
 COLUMNS = [(k, short, label) for _, cols in GROUPS for k, short, label in cols]
-PERCENT = {"kill_pct", "attack_eff"}  # colonne in percentuale: il totale è di squadra, non la somma
+PERCENT = {"kill_pct", "attack_eff", "rec_pos", "def_pos"}  # colonne in percentuale: il totale è di squadra, non la somma
 BAD = {"attack_errors", "blocked", "serve_errors", "other_errors"}  # in rosso quando non sono zero
 # sotto queste soglie il numero è in rosso: efficienza uguale per tutti, % punto in attacco secondo il ruolo
 EFFICIENCY_MIN = 28
@@ -48,6 +62,17 @@ def efficiency(attack, attack_errors, blocked, attacks_in_play, aces, serve_erro
             "attack_eff": pct(attack - attack_errors - blocked, attacks)}
 
 
+def extra_row(extra):
+    """Ricezione, difesa e qualità di un giocatore: conteggi, totali e % positiva."""
+    pct = lambda a, b: round(100 * a / b, 1) if b else None
+    row = {k: extra.get(k, 0) for _, cols in EXTRA_GROUPS for k, _, _ in cols if not k.endswith(("_tot", "_pos"))}
+    for f in ("rec", "def"):
+        tot = sum(row[f"{f}_{q}"] for q in EXTRA_KEYS[f])
+        row[f"{f}_tot"] = tot
+        row[f"{f}_pos"] = pct(row[f"{f}_pp"] + row[f"{f}_p"], tot)
+    return row
+
+
 def stat_row(s):
     """Numeri di un giocatore in una partita, con totali e percentuali calcolati."""
     row = {"points": s.points, "attack": max(0, s.points - s.aces - s.blocks), "aces": s.aces, "blocks": s.blocks,
@@ -56,6 +81,7 @@ def stat_row(s):
            "serves_in_play": s.serves_in_play or 0}
     row.update(efficiency(row["attack"], row["attack_errors"], row["blocked"], row["attacks_in_play"],
                           row["aces"], row["serve_errors"], row["serves_in_play"]))
+    row.update(extra_row(json.loads(s.extra_json) if getattr(s, "extra_json", None) else {}))
     return row
 
 
@@ -108,14 +134,22 @@ def summary(match):
     totals = {k: sum(p[k] for p in players) for k in sums}
     totals.update(efficiency(totals["attack"], totals["attack_errors"], totals["blocked"], totals["attacks_in_play"],
                              totals["aces"], totals["serve_errors"], totals["serves_in_play"]))
+    # ricezione, difesa e qualità: solo i gruppi con dei dati
+    counts = [k for _, cols in EXTRA_GROUPS for k, _, _ in cols if not k.endswith(("_tot", "_pos"))]
+    totals.update(extra_row({k: sum(p.get(k, 0) for p in players) for k in counts}))
+    extra_groups = [(g, cols) for g, cols in EXTRA_GROUPS
+                    if any(totals.get(k) for k, _, _ in cols if not k.endswith(("_tot", "_pos")))]
+    all_groups = GROUPS + extra_groups
     return {
         "match": {"id": match.id, "opponent": match.opponent.name, "home": match.home, "starts_at": iso(match.starts_at),
                   "sets_won": match.sets_won, "sets_lost": match.sets_lost, "set_scores": match.set_scores},
         "scouted": scouted,
         "efficiency": {"attack": tracked[0], "min": EFFICIENCY_MIN,
                        "kill_min": {"Opposto": KILL_MIN["O"], "Schiacciatori": KILL_MIN["S"], "Centrali": KILL_MIN["C"]}},
-        "columns": [{"key": k, "short": sh, "label": lab, "group": g} for g, cols in GROUPS for k, sh, lab in cols],
-        "groups": [{"label": g, "keys": [k for k, _, _ in cols]} for g, cols in GROUPS],
+        "columns": [{"key": k, "short": sh, "label": lab, "group": g} for g, cols in all_groups for k, sh, lab in cols],
+        "groups": [{"label": g, "keys": [k for k, _, _ in cols]} for g, cols in all_groups],
+        "extra_groups": [{"label": g, "cols": [{"key": k, "short": sh, "label": lab} for k, sh, lab in cols]}
+                         for g, cols in extra_groups],
         "players": players,
         "totals": totals,
         "staff_cards": staff_cards,
@@ -419,6 +453,32 @@ def pdf(match, team_name, league_name, logo_path=None):
         for a in arrows:
             by_player.setdefault(a["name"], []).append(a)
         _court_grid(doc, [("Tutti", arrows)] + sorted(by_player.items()), lambda a: OUTCOME_COLORS[a["outcome"]])
+
+    # ricezione, difesa e qualità (solo se segnate)
+    if data.get("extra_groups"):
+        title("Ricezione, difesa e qualità")
+        cols = [(g["label"], c) for g in data["extra_groups"] for c in g["cols"]]
+        cw = min(12.0, (190 - 36) / max(1, len(cols)))
+        doc.set_font("Helvetica", "B", 6.5)
+        doc.set_fill_color(240, 232, 230)
+        doc.cell(36, 5, "", fill=True)
+        for g in data["extra_groups"]:
+            doc.set_text_color(*BORDEAUX)
+            doc.cell(cw * len(g["cols"]), 5, _t(g["label"]), border="LR", fill=True, align="C")
+        doc.set_text_color(0, 0, 0)
+        doc.ln()
+        doc.cell(36, 5, "Giocatore", border="B", fill=True)
+        for _, c in cols:
+            doc.cell(cw, 5, _t(c["short"].replace("−", "-")), border="B", fill=True, align="C")
+        doc.ln()
+        rows = list(data["players"]) + [{**data["totals"], "name": "Totale"}]
+        for n, prow in enumerate(rows):
+            doc.set_font("Helvetica", "B" if n == len(rows) - 1 else "", 7)
+            doc.cell(36, 5, _t(prow["name"][:22]), border="B")
+            for _, c in cols:
+                v = prow.get(c["key"])
+                doc.cell(cw, 5, _t(fmt(c["key"], v) if v is not None else ""), border="B", align="C")
+            doc.ln()
 
     # set per set
     if data["per_set"]:

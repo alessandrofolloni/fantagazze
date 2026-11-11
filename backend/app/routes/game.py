@@ -41,6 +41,25 @@ def sticker_album():
     return jsonify(stickers.collection(g.user))
 
 
+@bp.get("/users/<int:user_id>/profile")
+@login_required
+def user_profile(user_id):
+    """Profilo pubblico di un compagno: punti, obiettivi sbloccati e collezione di figurine (sola lettura).
+    Niente email né dati privati."""
+    user = db.get_or_404(User, user_id)
+    pending = pending_stakes()
+    out = {"user": {"id": user.id, "name": user.name}, "is_me": user.id == g.user.id}
+    if features.on("bets"):
+        out["points"] = user.balance + (pending.get(user.id) or 0)
+        ach = stats.achievements().get(user.id, [])
+        out["achievements"] = [{"icon": a["icon"], "name": a["name"], "desc": a["desc"], "tier": a["tier"]}
+                               for a in ach if a["unlocked"]]
+    if features.on("stickers"):
+        album = stickers.collection(user)
+        out["album"] = {k: album[k] for k in ("players", "rarities", "owned", "distinct", "total")}
+    return jsonify(out)
+
+
 @bp.get("/stickers/trades")
 @login_required
 @features.required("stickers")

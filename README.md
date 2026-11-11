@@ -62,6 +62,9 @@ Dal pannello **Utenti** l'admin abilita allo scout uno o più compagni con **Abi
 - **Azioni senza punto:** **Attacco in gioco** e **Battuta in gioco** segnano un attacco o una battuta che non ha chiuso lo scambio. Il punteggio non cambia, ma così si conoscono i tentativi e il riepilogo calcola l'efficienza. Senza queste azioni l'efficienza resta vuota.
 - **Battuta automatica:** con le posizioni (P1-P6) l'app sa chi batte. Se battiamo noi e lo scambio non finisce con un ace o una battuta sbagliata, la battuta in campo di chi è in P1 si conta da sola. Ace e battuta sbagliata senza giocatore vanno a chi batte. Un avviso rapido in basso dice cosa è stato fatto in automatico.
 - **Campetto (dentro lo scout):** si accende in Admin → Funzioni. Dopo attacchi e battute si trascina col dito la freccia, da dove parte la palla a dove arriva, anche fuori dalle linee. Nel riepilogo le direzioni si filtrano per fondamentale, giocatore ed esito; il PDF le ha divise tra attacchi e battute.
+- **Inizio scambio, un tocco:** con le posizioni l'app sa chi batte. Se battiamo noi compare la barra **Battuta di …** (Ace, Errore e, con la qualità accesa, ++ torna, +, −); se battono loro la riga **Ricezione** con ++, +, − ed Err (ace loro). Le azioni impossibili spariscono: niente "Ace" nostro o "Battuta sbagliata" quando battono loro.
+- **Cosa mostra lo scout** si sceglie in Admin → Funzioni, sotto Scout: Azioni in campo, Qualità di attacchi e battute (+, −, murato ma coperto; ++ torna, +, −), Ricezione, Difesa (con «Difesa mancata» tra i punti loro), Formazione avversari per posizione (P1-P6: l'app segue la loro rotazione e dice chi batte), Campetto. Quello che è spento non compare.
+- **Ricezione, difesa e qualità** finiscono nel riepilogo e nel PDF (Tot e % positiva) e si possono scrivere anche nel referto a mano.
 - **Più scout:** tutti gli scout vedono la stessa partita, aggiornata ogni 5 secondi. Uno può iniziare e un altro continuare dal suo telefono, ripartendo da dove era arrivato il primo. Se due segnano insieme, l'app lo segnala: non segnate lo stesso punto in due.
 - **Partita di prova:** in Partite e referti, **🧪 Partita di prova per lo scout** crea una partita finta già iniziata contro «Avversario di prova». Non ha scommesse, i compagni non la vedono, non si chiude e non entra nelle statistiche. Quando hai finito la elimini dalla sua pagina.
 - **In diretta:** i compagni vedono punteggio set per set e tabellino nella pagina della partita.
@@ -115,6 +118,11 @@ Scout, referto a mano, riepilogo e PDF usano le stesse colonne, raggruppate per 
 ## Classifiche della squadra
 
 In Squadra → Classifiche ogni statistica (punti, attacchi punto, ace, muri, attacchi e battute in campo, errori in attacco, murate prese, errori in battuta, altri errori, errori in tutto) ha la classifica del **totale** e quella **a set**; per gli errori vince chi ne fa meno. «A set» conta chi ha giocato almeno 3 set; % punto ed efficienza in attacco contano chi ha almeno 20 attacchi. I set giocati arrivano dallo scout o dalla colonna **Set** del referto a mano.
+
+## Bustine in regalo e profili
+
+- In Admin → Utenti, **🎁 Regala bustine**: a tutti oppure a una persona (pulsante sulla sua riga), da 1 a 20 a testa, con il motivo. Chi le riceve ha una notifica.
+- In Classifica, toccando un nome si apre il **profilo** del compagno: punti, obiettivi sbloccati e il suo album di figurine (solo da guardare), con il collegamento agli scambi.
 
 ## Giocatori assenti
 

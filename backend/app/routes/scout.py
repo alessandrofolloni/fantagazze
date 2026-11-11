@@ -22,7 +22,7 @@ def _scout_on():
 POINT_LABELS = {
     "attack": "attacco", "ace": "ace", "block": "muro", "opp_error": "errore loro", "unknown": "",
     "serve_error": "errore in battuta", "attack_error": "errore in attacco", "other_error": "errore nostro",
-    "blocked": "murata presa",
+    "blocked": "murata presa", "rec_error": "ace loro (ricezione)", "def_error": "difesa mancata",
     "opp_point": "",
 }
 
@@ -43,6 +43,8 @@ def _describe(e, names):
         return f"Set {e.set_no}: formazione iniziale"
     if e.kind == "opp_lineup":
         numbers = e.players.get("numbers") or []
+        if e.players.get("positions"):
+            return "Formazione loro: " + ", ".join(f"P{i + 1} n.{n}" for i, n in enumerate(numbers))
         return f"Formazione loro: {', '.join(str(n) for n in numbers) or 'tolta'}"
     if e.kind == "sub":
         return f"Cambio: entra {who}, esce {names.get(e.player_out_id, '')}"
@@ -50,8 +52,13 @@ def _describe(e, names):
         if e.detail == "them":
             return "Timeout avversari"
         return f"Timeout nostro · {who or 'capitano'}" if e.detail == "player" else "Timeout nostro · allenatore"
+    q = {"++": " ++", "+": " +", "-": " −", "cov": " coperto"}.get(e.quality or "", "")
     if e.kind == "rally":
-        return f"{'Attacco' if e.detail == 'attack' else 'Battuta'} in campo · {who}"
+        return f"{'Attacco' if e.detail == 'attack' else 'Battuta'} in campo{q} · {who}"
+    if e.kind == "reception":
+        return f"Ricezione{q} · {who}"
+    if e.kind == "defense":
+        return f"Difesa{q} · {who}"
     if e.kind == "card":
         card = CARDS.get(e.detail or "yellow")
         extra = " (punto agli avversari)" if e.detail == "red" else ""
@@ -115,6 +122,10 @@ def _state(match, state=None):
         "server": state["server"],
         "serve_marked": state["serve_marked"],  # battuta già segnata a mano in questo scambio
         "opp_court": state["opp_court"],
+        "opp_positions": state["opp_positions"],
+        "opp_server": state["opp_server"],
+        # cosa mostra lo scout: lo decide l'admin in Funzioni
+        "options": {k: features.on(k) for k in ("scout_rally", "scout_quality", "scout_rec", "scout_def", "scout_opp")},
         "court_enabled": features.on("court"),
         "suggested_lineup": suggested,
         "totals": {"us": us, "them": them},

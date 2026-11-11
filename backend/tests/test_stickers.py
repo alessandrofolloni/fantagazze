@@ -205,3 +205,26 @@ def test_trades_between_teammates_same_rarity(client, admin, seeded):
     db.session.commit()
     assert client.post(f"/api/stickers/trades/{t4}/accept", headers=luigi).status_code == 400
     assert db.session.get(Trade, t4).status == "cancelled"
+
+
+def test_admin_gifts_packs_and_public_profile(client, admin, seeded):
+    from app.models import User
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    m = User.query.filter_by(email="mario@test.it").one().id
+    res = client.post("/api/admin/stickers/gift", headers=admin, json={"user_ids": [m], "count": 3, "note": "Derby vinto"})
+    assert res.status_code == 200 and res.json["packs"] == 3
+    gifts = Pack.query.filter_by(user_id=m, reason="gift", note="Derby vinto").count()
+    assert gifts == 3
+    assert client.post("/api/admin/stickers/gift", headers=mario, json={"all": True}).status_code == 403
+    assert client.post("/api/admin/stickers/gift", headers=admin, json={"count": 2}).status_code == 400  # a chi?
+    assert client.post("/api/admin/stickers/gift", headers=admin, json={"user_ids": [m], "count": 50}).status_code == 400
+    everyone = client.post("/api/admin/stickers/gift", headers=admin, json={"all": True, "count": 1}).json
+    assert everyone["users"] == User.query.count()
+    # profilo pubblico: album e obiettivi, niente email
+    pack = Pack.query.filter_by(user_id=m, opened_at=None).first()
+    client.post(f"/api/stickers/packs/{pack.id}/open", headers=mario)
+    prof = client.get(f"/api/users/{m}/profile", headers=luigi).json
+    assert prof["user"] == {"id": m, "name": "Mario"} and prof["is_me"] is False
+    assert prof["album"]["distinct"] == 2 and "email" not in str(prof)
+    assert any(a["name"] == "Collezionista" for a in prof["achievements"])

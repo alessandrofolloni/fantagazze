@@ -516,6 +516,30 @@ def list_users():
     return jsonify(users=[{**u.to_dict(), "bets": counts.get(u.id, 0)} for u in users])
 
 
+@bp.post("/stickers/gift")
+@admin_required
+def sticker_gift():
+    """Bustine in regalo: a uno o più account (user_ids) o a tutti (all=True), count bustine a testa."""
+    from ..models import Pack
+    data = _body()
+    count = _int_range(data.get("count", 1), 1, 20, "Numero di bustine")
+    if data.get("all"):
+        users = User.query.all()
+    else:
+        ids = [int(x) for x in (data.get("user_ids") or [])]
+        users = User.query.filter(User.id.in_(ids)).all() if ids else []
+    if not users:
+        raise ValueError("Scegli a chi regalarle")
+    note = (data.get("note") or "").strip()[:120] or "Regalo dell'admin"
+    for u in users:
+        for _ in range(count):
+            db.session.add(Pack(user_id=u.id, reason="gift", note=note))
+    db.session.commit()
+    what = f"{count} {'bustina' if count == 1 else 'bustine'}"
+    push.send([u.id for u in users], "🎁 Bustine in regalo", f"Hai ricevuto {what} di figurine: {note}", "/bustine")
+    return jsonify(ok=True, users=len(users), packs=count * len(users))
+
+
 @bp.post("/users/<int:user_id>/reset-password")
 @admin_required
 def reset_password(user_id):

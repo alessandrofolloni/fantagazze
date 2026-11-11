@@ -6,13 +6,13 @@
     <p class="small muted">Scegli cosa usa la squadra. Spegnere non cancella niente: se riaccendi, ritrovi tutto com'era.</p>
     <div v-if="!features" class="empty">Caricamento…</div>
     <template v-else>
-      <label v-for="f in LIST" :key="f.key" class="card row feature" :class="{ off: f.key === 'court' && !features.scout }">
+      <label v-for="f in LIST" :key="f.key" class="card row feature" :class="{ off: f.sub && !features.scout, sub: f.sub }">
         <span class="ico" aria-hidden="true">{{ f.icon }}</span>
         <span class="grow">
           <b>{{ f.title }}</b>
           <span class="small muted detail">{{ f.detail }}</span>
         </span>
-        <input type="checkbox" class="switch" :checked="features[f.key]" :disabled="saving || (f.key === 'court' && !features.scout)"
+        <input type="checkbox" class="switch" :checked="features[f.key]" :disabled="saving || (f.sub && !features.scout)"
           @change="toggle(f.key, $event.target.checked)" />
       </label>
       <p class="small muted">Con scommesse e scout spenti restano la rosa, le partite e le statistiche inserite a mano dal referto.</p>
@@ -30,9 +30,19 @@ const LIST = [
     detail: 'Scommesse a punti, multiple, pronostici, classifica e obiettivi.' },
   { key: 'scout', icon: '📋', title: 'Scout',
     detail: 'Punto per punto durante la partita: punteggio, tabellino e posizioni in campo.' },
+  { key: 'scout_rally', sub: true, icon: '🏐', title: 'Azioni in campo',
+    detail: 'Pulsante «Attacco in campo» (e «Battuta in campo» se non si seguono le posizioni): servono per i totali e l\'efficienza.' },
+  { key: 'scout_quality', sub: true, icon: '✨', title: 'Qualità di attacchi e battute',
+    detail: 'Per gli attacchi in campo +, − o murato ma coperto; per la battuta ++ (torna), + o −, nella barra di inizio scambio.' },
+  { key: 'scout_rec', sub: true, icon: '📥', title: 'Ricezione',
+    detail: 'Quando battono loro, la riga Ricezione con ++, +, − ed errore (ace loro) per chi riceve: un tocco.' },
+  { key: 'scout_def', sub: true, icon: '🛡', title: 'Difesa',
+    detail: 'Pulsante «Difesa» con ++, +, − per giocatore e, tra i punti loro, «Difesa mancata».' },
+  { key: 'scout_opp', sub: true, icon: '🔢', title: 'Formazione avversari per posizione',
+    detail: 'I loro numeri da P1 a P6 a inizio set: l\'app segue la loro rotazione e dice chi batte per loro.' },
   { key: 'stickers', icon: '🃏', title: 'Figurine',
     detail: 'Album con le figurine di giocatori e allenatore in 4 rarità: una bustina al giorno e una in più per ogni giocata vinta. Le foto si caricano in Giocatori.' },
-  { key: 'court', icon: '🏐', title: 'Campetto con le direzioni (dentro lo Scout)',
+  { key: 'court', sub: true, icon: '🏐', title: 'Campetto con le direzioni (dentro lo Scout)',
     detail: 'Si usa nella schermata dello Scout: dopo ogni attacco o battuta si trascina col dito la freccia, da dove parte a dove arriva la palla. Vale anche per gli attacchi loro, con il numero di chi attacca. Le frecce si vedono nel riepilogo della partita, filtrabili per giocatore e fondamentale, e nel PDF. Serve lo Scout acceso.' },
 ]
 const features = ref(null)
@@ -70,4 +80,5 @@ onMounted(async () => {
 .ico { font-size: 1.4rem; }
 .detail { display: block; }
 .switch { width: 46px; height: 26px; flex: none; accent-color: var(--green); }
+.feature.sub { margin-left: 18px; border-left: 3px solid var(--line); }
 </style>
