@@ -211,6 +211,12 @@ class ScoutEvent(db.Model):
     # campetto (se l'admin lo attiva): zona di partenza e di arrivo dell'attacco, numero dell'avversario
     from_zone = db.Column(db.Integer)
     to_zone = db.Column(db.Integer)
+    # freccia libera (trascinata sul campetto): punti da 0 a 1 sul campo intero, chi attacca o batte sta sotto
+    # (x da sinistra a destra, y dalla linea di fondo in alto a quella in basso; la rete è a 0,5)
+    fx = db.Column(db.Float)
+    fy = db.Column(db.Float)
+    tx = db.Column(db.Float)
+    ty = db.Column(db.Float)
     opp_number = db.Column(db.Integer)
 
     user = db.relationship("User")

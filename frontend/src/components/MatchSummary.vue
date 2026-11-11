@@ -99,18 +99,25 @@
       </div>
     </template>
 
-    <!-- direzioni d'attacco (campetto) -->
+    <!-- direzioni (campetto): attacchi e battute, filtrabili per fondamentale, giocatore ed esito -->
     <template v-if="s.arrows?.length">
-      <h2>Direzioni d'attacco</h2>
+      <h2>Direzioni</h2>
       <div class="card">
+        <div class="tabs fund">
+          <button v-for="f in FUNDS" :key="f.key" :class="{ active: arrowFund === f.key }" :disabled="!countFund(f.key)"
+            @click="arrowFund = f.key; arrowPlayer = ''">{{ f.label }} ({{ countFund(f.key) }})</button>
+        </div>
         <select v-model="arrowPlayer" class="who">
-          <option value="">Tutti ({{ s.arrows.length }})</option>
+          <option value="">Tutti ({{ fundArrows.length }})</option>
           <option v-for="p in arrowPlayers" :key="p.id" :value="p.id">{{ p.name }} ({{ p.count }})</option>
         </select>
         <CourtMap :arrows="shownArrows" top-label="Loro" bottom-label="Noi" />
         <div class="legend-row small">
-          <span v-for="(c, k) in COLORS" :key="k"><i :style="{ background: c }" />{{ OUTCOME[k] }}</span>
+          <button v-for="k in outcomesHere" :key="k" class="out-chip" :class="{ off: hidden.includes(k) }" @click="toggleOutcome(k)">
+            <i :style="{ background: COLORS[k] }" />{{ OUTCOME[k] }} {{ fundArrows.filter((a) => a.outcome === k).length }}
+          </button>
         </div>
+        <p class="small muted">Tocca un esito per nasconderlo o mostrarlo.</p>
       </div>
     </template>
 
@@ -207,14 +214,21 @@ const extra = computed(() => {
 // colori come nel PDF
 const COLORS = { point: '#289646', in_play: '#787878', error: '#c81e1e', blocked: '#e68200' }
 const OUTCOME = { point: 'Punto', in_play: 'In campo', error: 'Errore', blocked: 'Murato' }
+const FUNDS = [{ key: 'attack', label: 'Attacchi' }, { key: 'serve', label: 'Battute' }]
+const countFund = (f) => (s.value.arrows || []).filter((a) => (a.fundamental || 'attack') === f).length
+const arrowFund = ref(countFund('attack') ? 'attack' : 'serve')
 const arrowPlayer = ref('')
+const hidden = ref([])
+const toggleOutcome = (k) => (hidden.value = hidden.value.includes(k) ? hidden.value.filter((x) => x !== k) : [...hidden.value, k])
+const fundArrows = computed(() => (s.value.arrows || []).filter((a) => (a.fundamental || 'attack') === arrowFund.value))
+const outcomesHere = computed(() => Object.keys(OUTCOME).filter((k) => arrowFund.value === 'attack' || k !== 'blocked'))
 const arrowPlayers = computed(() => {
   const by = {}
-  for (const a of s.value.arrows || []) (by[a.player_id] ||= { id: a.player_id, name: a.name, count: 0 }).count++
+  for (const a of fundArrows.value) (by[a.player_id] ||= { id: a.player_id, name: a.name, count: 0 }).count++
   return Object.values(by).sort((a, b) => b.count - a.count)
 })
 const shownArrows = computed(() =>
-  (s.value.arrows || []).filter((a) => !arrowPlayer.value || a.player_id === arrowPlayer.value)
+  fundArrows.value.filter((a) => (!arrowPlayer.value || a.player_id === arrowPlayer.value) && !hidden.value.includes(a.outcome))
     .map((a) => ({ ...a, color: COLORS[a.outcome] })),
 )
 const oppNumber = ref('')
@@ -250,4 +264,8 @@ tr.groups th.grp { border-left: 2px solid var(--line); }
 .who { margin-bottom: 10px; }
 .legend-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 8px; }
 .legend-row i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+.fund { margin-bottom: 8px; }
+.out-chip { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 6px; }
+.out-chip.off { opacity: 0.4; text-decoration: line-through; }
+.out-chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 </style>

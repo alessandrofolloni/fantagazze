@@ -15,6 +15,10 @@
         Anche <b>{{ s.other_scorer }}</b> sta scoutando questa partita. Potete passarvi lo scout quando volete (si riparte da dove era arrivato l'altro), ma non segnate lo stesso punto in due.
       </div>
 
+      <!-- campetto: si capisce subito se è acceso, e dove si accende -->
+      <span v-if="s.court_enabled" class="court-chip">🏐 Campetto acceso: dopo attacchi e battute trascini la freccia</span>
+      <router-link v-else-if="store.user.is_admin" to="/admin/funzioni" class="court-chip off">🏐 Campetto spento · accendilo in Admin → Funzioni</router-link>
+
       <div class="layout">
         <div class="main">
           <!-- Tabellone -->
@@ -121,6 +125,10 @@
               <button class="btn-light" @click="openRally('attack')">🏐 Attacco in campo</button>
               <button class="btn-light" @click="openRally('serve')">🎯 Battuta in campo</button>
             </div>
+            <p v-if="s.server" class="small muted auto-note">
+              🤖 Batte <b>{{ nameOf(s.server) }}</b>: a fine scambio la battuta in campo si conta da sola
+              {{ s.court_enabled ? '(usa il pulsante solo se vuoi la freccia)' : '' }}. Ace e battuta sbagliata vanno a lui in automatico.
+            </p>
 
             <section class="card">
               <div class="actions-row">
@@ -203,7 +211,7 @@
         <template v-if="sheet === 'us'">
           <h2 class="tight">Punto {{ teamShort }}: come?</h2>
           <div class="seg">
-            <button v-for="(l, k) in US_ACTIONS" :key="k" :class="{ on: action === k }" @click="action = k">{{ l }}</button>
+            <button v-for="(l, k) in US_ACTIONS" :key="k" :class="{ on: action === k }" @click="pickUsAction(k)">{{ l }}</button>
           </div>
           <p class="small muted">Tocca chi ha fatto {{ US_ACTIONS[action].toLowerCase() }}:</p>
           <div class="tiles">
@@ -224,6 +232,9 @@
           <div class="seg">
             <button v-for="(l, k) in THEM_ERRORS" :key="k" :class="{ on: action === k }" @click="action = k">{{ l }}</button>
           </div>
+          <button v-if="action === 'serve_error' && s.server" class="btn-block big-btn" @click="point('point_them', 'serve_error', s.server)">
+            🏐 Battuta sbagliata di {{ nameOf(s.server) }} (in P1)
+          </button>
           <p class="small muted">Nostro errore: chi l'ha fatto?</p>
           <div class="tiles">
             <button v-for="p in serverFirst(onCourt, action === 'serve_error')" :key="p.id" class="tile" :class="{ serving: p.id === s.server }" @click="point('point_them', action, p.id)">
@@ -265,8 +276,11 @@
         </template>
 
         <template v-else-if="sheet === 'court'">
-          <h2 class="tight">Da dove a dove?</h2>
-          <p class="small muted">Tocca la zona da cui parte l'attacco (sotto), poi quella dove arriva (sopra). Se non l'hai visto, salta.</p>
+          <h2 class="tight">{{ courtIsServe ? 'Battuta' : 'Attacco' }}: da dove a dove?</h2>
+          <p class="small muted">
+            Trascina col dito dal punto {{ courtIsServe ? 'da cui ha battuto (dietro la linea di fondo, sotto)' : 'da cui parte l\'attacco (sotto)' }}
+            a dove arriva la palla (sopra, anche fuori se era fuori). La lunghezza della freccia conta. Se non l'hai visto, salta.
+          </p>
           <CourtMap picking :top-label="courtBody?.detail === 'opp_point' ? teamShort : 'Loro'"
             :bottom-label="courtBody?.detail === 'opp_point' ? 'Loro' : teamShort" @pick="courtPick" />
           <button class="btn-light btn-block" style="margin-top: 10px" @click="finalize({ ...courtBody, with_court: true })">Salta la freccia</button>
@@ -352,6 +366,9 @@
         <button class="btn-light btn-block" style="margin-top: 12px" @click="sheet = null">{{ sheet === 'confirm-end' ? 'No, torna indietro' : sheet === 'court' ? 'Annulla, non segnare il punto' : 'Chiudi' }}</button>
       </div>
     </div>
+    <Transition name="toast">
+      <div v-if="toast" class="toast" role="status" @click="toast = ''">{{ toast }}</div>
+    </Transition>
   </div>
 </template>
 
@@ -510,11 +527,47 @@ function send(path, options) {
   queue = run
   return run
 }
-const event = (body) => send('/events', { method: 'POST', body })
+function event(body) {
+  const prev = { positions: s.value?.positions, server: s.value?.server, serving: s.value?.serving, serveMarked: s.value?.serve_marked }
+  const note = autoNotes(body, prev)
+  return send('/events', { method: 'POST', body }).then((ok) => {
+    if (!ok) return ok
+    // dopo un cambio palla vinto da noi: chi va a battere
+    const extra = prev.serving === 'them' && body.kind === 'point_us' && s.value?.server ? `, batte ${nameOf(s.value.server)}` : ''
+    notify(note ? note + extra : '')
+    return ok
+  })
+}
+
+// avviso rapido delle scelte fatte in automatico (battuta contata, cambio palla, ace al battitore)
+const toast = ref('')
+let toastTimer
+function notify(text) {
+  if (!text) return
+  toast.value = text
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => (toast.value = ''), 3200)
+}
+// prima di mandare un punto: cosa farà l'app da sola, per avvisare dopo
+function autoNotes(body, prev) {
+  if (!['point_us', 'point_them'].includes(body.kind) || !prev.positions) return ''
+  const notes = []
+  if (prev.server && !['ace', 'serve_error'].includes(body.detail) && !prev.serveMarked)
+    notes.push(`🎯 Battuta in campo di ${nameOf(prev.server)} contata da sola`)
+  if (prev.server && ['ace', 'serve_error'].includes(body.detail) && (!body.player_id || body.player_id === prev.server))
+    notes.push(`🏐 ${body.detail === 'ace' ? 'Ace' : 'Battuta sbagliata'} di ${nameOf(prev.server)}`)
+  if (prev.serving === 'them' && body.kind === 'point_us') notes.push('🔄 Cambio palla: si ruota')
+  return notes.join(' · ')
+}
+function pickUsAction(k) {
+  action.value = k
+  // ace con le posizioni: è per forza di chi batte, si segna subito
+  if (k === 'ace' && s.value.server) point('point_us', 'ace', s.value.server)
+}
 
 function open(kind) {
   sheet.value = kind
-  action.value = kind === 'them' ? 'serve_error' : 'attack'
+  action.value = kind === 'them' ? (s.value.server ? 'serve_error' : 'attack_error') : 'attack'
   subOut.value = null
   card.value = 'yellow'
   timeoutByPlayer.value = false
@@ -522,10 +575,12 @@ function open(kind) {
 function openRally(kind) {
   open('rally')
   action.value = kind
+  // battuta con le posizioni: è di chi è in P1, niente da scegliere
+  if (kind === 'serve' && s.value.server) rally(s.value.server)
 }
 function rally(playerId) {
   const body = { kind: 'rally', detail: action.value, player_id: playerId }
-  if (s.value.court_enabled && action.value === 'attack') {
+  if (s.value.court_enabled) {
     courtBody.value = body
     sheet.value = 'court'
     return
@@ -566,10 +621,11 @@ function confirmEnd() {
 // attacchi su cui, con il campetto acceso, si chiede la freccia: nostri (punto, errore, murata) e loro
 function wantsCourt(b) {
   if (!s.value.court_enabled) return false
-  if (b.kind === 'point_us') return b.detail === 'attack'
-  if (b.kind === 'point_them') return b.detail === 'opp_point' || (['attack_error', 'blocked'].includes(b.detail) && b.player_id)
+  if (b.kind === 'point_us') return ['attack', 'ace'].includes(b.detail)
+  if (b.kind === 'point_them') return b.detail === 'opp_point' || (['attack_error', 'blocked', 'serve_error'].includes(b.detail) && b.player_id)
   return false
 }
+const courtIsServe = computed(() => ['ace', 'serve_error', 'serve'].includes(courtBody.value?.detail))
 function point(kind, detail, playerId, extra = {}) {
   const body = { kind, detail, player_id: playerId ?? null, ...extra }
   if (wantsCourt(body)) {
@@ -589,7 +645,7 @@ function finalize(body) {
   courtBody.value = null
   event(body)
 }
-const courtPick = ({ from, to }) => finalize({ ...courtBody.value, with_court: true, from_zone: from, to_zone: to })
+const courtPick = (arrow) => finalize({ ...courtBody.value, with_court: true, arrow })
 function openOppLineup() {
   oppNumbers.splice(0, 6, ...[...s.value.opp_court.map(String), '', '', '', '', '', ''].slice(0, 6))
   sheet.value = 'opp-lineup'
@@ -685,6 +741,16 @@ onUnmounted(() => {
 .point-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
 .rally-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .rally-btns button { padding: 12px 6px; font-weight: 700; }
+.auto-note { margin: -4px 2px 12px; }
+.toast {
+  position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  z-index: 60; max-width: min(92vw, 520px); padding: 10px 14px; border-radius: 12px;
+  background: #1f2937; color: #fff; font-weight: 600; font-size: 0.9rem; box-shadow: 0 6px 20px rgb(0 0 0 / 0.3);
+}
+.toast-enter-active, .toast-leave-active { transition: opacity 0.2s, transform 0.2s; }
+.toast-enter-from, .toast-leave-to { opacity: 0; transform: translate(-50%, 10px); }
+.court-chip { display: inline-block; margin: 0 0 10px; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--green-bg); color: var(--green); }
+.court-chip.off { background: var(--line); color: var(--muted); }
 .pt { height: 96px; font-size: 1.5rem; font-weight: 800; border-radius: var(--radius); }
 .pt.us { background: var(--green); }
 .pt.them, .them-bg { background: var(--red); }

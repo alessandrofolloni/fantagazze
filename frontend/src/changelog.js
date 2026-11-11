@@ -2,6 +2,33 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '2.6',
+    date: '2026-11-11',
+    title: 'Battuta automatica e frecce trascinabili',
+    items: [
+      {
+        icon: '🤖',
+        title: 'Battuta contata da sola',
+        text: 'Con le posizioni l\'app sa chi è in P1: se battiamo noi e lo scambio non finisce con un ace o una battuta sbagliata, la sua battuta in campo si conta da sola. Ace e battuta sbagliata vanno a chi batte con un tocco. Un avviso rapido in basso dice cosa è stato fatto in automatico, compreso il cambio palla.',
+      },
+      {
+        icon: '↗️',
+        title: 'Frecce trascinabili, anche per le battute',
+        text: 'Sul campetto la freccia si trascina col dito da dove parte la palla a dove arriva, lunga quanto serve e anche fuori dalle linee. Vale per attacchi e battute (ace, in campo, errore).',
+      },
+      {
+        icon: '🔎',
+        title: 'Direzioni filtrabili',
+        text: 'Nel riepilogo le direzioni si guardano per fondamentale (attacchi o battute), per giocatore e per esito; nel PDF ci sono a parte le direzioni delle battute.',
+      },
+      {
+        icon: '🏐',
+        title: 'Campetto più evidente',
+        text: 'In cima allo scout si vede se il campetto è acceso; da spento, l\'admin trova il collegamento per accenderlo in Funzioni.',
+      },
+    ],
+  },
+  {
     version: '2.5',
     date: '2026-11-11',
     title: 'Posizioni, campetto e funzioni a scelta',

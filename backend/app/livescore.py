@@ -23,7 +23,20 @@ TIMEOUT_CALLERS = {"coach": "allenatore", "player": "capitano", "them": "avversa
 ZONES = range(1, 7)  # zone del campo, ognuna dal punto di vista di chi ci gioca: 4 3 2 a rete, 5 6 1 dietro
 # azioni d'attacco su cui si può segnare la freccia (campetto): nostre e loro
 OUR_ATTACKS = {("point_us", "attack"), ("point_them", "attack_error"), ("point_them", "blocked"), ("rally", "attack")}
+OUR_SERVES = {("point_us", "ace"), ("point_them", "serve_error"), ("rally", "serve")}
 THEIR_ATTACK = ("point_them", "opp_point")
+ARROW_RANGE = (-0.2, 1.2)  # un po' fuori dalle linee: battute da dietro il fondo, palloni fuori
+
+
+def zone_of(x, y):
+    """Zona (1-6) di un punto del campetto: sotto chi attacca, sopra chi riceve, ognuno dal suo punto di vista."""
+    col = min(2, max(0, int(min(max(x, 0), 0.999) * 3)))
+    y = min(max(y, 0), 1)
+    if y >= 0.5:  # metà di chi attacca, vista da sotto: 4 3 2 a rete, 5 6 1 dietro
+        front = y < 0.5 + 1 / 6
+        return (4, 3, 2)[col] if front else (5, 6, 1)[col]
+    front = y > 0.5 - 1 / 6  # metà avversaria, vista da sopra: 2 3 4 a rete, 1 6 5 dietro
+    return (2, 3, 4)[col] if front else (1, 6, 5)[col]
 
 
 def rotate(court):
@@ -70,6 +83,8 @@ def replay(events):
     positions, serving = False, None  # serving: "us" | "them"
     rallies = []  # ogni punto: set, formazione in campo (se con posizioni), chi ha fatto punto, chi batteva
     opp_court = []  # numeri degli avversari in campo (facoltativi)
+    serve_marked = False  # in questo scambio la battuta è già stata segnata a mano
+    auto_serves = 0  # battute in campo contate da sole (chi era in P1 quando battevamo noi)
     stats = {}
     finished = False
     subs, timeouts, opp_timeouts = Counter(), Counter(), Counter()  # per set
@@ -86,7 +101,8 @@ def replay(events):
 
     def score(side):
         """Un punto (side 0 = noi, 1 = loro); chiude il set e la partita quando serve."""
-        nonlocal court, libero, finished, serving, positions
+        nonlocal court, libero, finished, serving, positions, serve_marked
+        serve_marked = False
         set_no = len(sets)
         rallies.append({"set": set_no, "court": tuple(court) if positions else None,
                         "won": side == 0, "serving": serving})
@@ -146,7 +162,14 @@ def replay(events):
             s = st(e.player_id)
             s["sets"].add(set_no)
             s[RALLY[e.detail]] += 1
+            if e.detail == "serve":
+                serve_marked = True
         elif e.kind in ("point_us", "point_them"):
+            # battevamo noi e lo scambio non è finito né con un ace né con una battuta sbagliata: la battuta di
+            # chi era in P1 è sicuramente andata in campo, la si conta da sola (se non l'ha già segnata lo scout)
+            if positions and serving == "us" and court and not serve_marked and e.detail not in ("ace", "serve_error"):
+                st(court[0])["serves_in_play"] += 1
+                auto_serves += 1
             if e.player_id:
                 s = st(e.player_id)
                 s["sets"].add(set_no)
@@ -182,6 +205,8 @@ def replay(events):
         # chi batte adesso per noi (P1), se si seguono le posizioni
         "server": court[0] if positions and serving == "us" and court else None,
         "rallies": rallies,
+        "auto_serves": auto_serves,
+        "serve_marked": serve_marked,
         "opp_court": opp_court,
         "lineups": lineups,
         "stats": stats,
@@ -325,6 +350,9 @@ def add_event(match, user, data):
             if detail not in (POINT_US if kind == "point_us" else POINT_THEM):
                 raise ValueError("Tipo di punto non valido")
             event.detail = detail
+            # ace o battuta sbagliata senza giocatore: se si seguono le posizioni è di chi è in P1
+            if detail in ("ace", "serve_error") and data.get("player_id") in (None, "") and state["server"]:
+                data = {**data, "player_id": state["server"]}
             event.player_id = player(required=detail in PLAYER_NEEDED)
             if kind == "point_us" and detail == "opp_error":
                 event.player_id = None
@@ -340,20 +368,32 @@ def add_event(match, user, data):
 
 
 def _zones(event, data, kind, state):
-    """Freccia dell'attacco sul campetto (facoltativa): zona di partenza e di arrivo, e per gli attacchi loro
-    il numero di chi ha attaccato. Il campetto acceso o spento lo decide la rotta; qui solo i controlli."""
+    """Freccia sul campetto (facoltativa) per attacchi e battute nostri e attacchi loro: trascinata (punti liberi,
+    da 0 a 1 sul campo) o, come prima, zona di partenza e di arrivo. Per gli attacchi loro anche il numero di chi
+    ha attaccato. Il campetto acceso o spento lo decide la rotta; qui solo i controlli."""
     if not data.get("with_court"):
         return
     pair = (kind, event.detail)
-    if pair not in OUR_ATTACKS and pair != THEIR_ATTACK:
+    if pair not in OUR_ATTACKS and pair not in OUR_SERVES and pair != THEIR_ATTACK:
         return
-    for key in ("from_zone", "to_zone"):
-        value = data.get(key)
-        if value in (None, ""):
-            continue
-        if int(value) not in ZONES:
-            raise ValueError("Zona del campo non valida")
-        setattr(event, key, int(value))
+    arrow = data.get("arrow")
+    if arrow:
+        try:
+            coords = [float(arrow[k]) for k in ("fx", "fy", "tx", "ty")]
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("Freccia non valida")
+        if any(not ARROW_RANGE[0] <= c <= ARROW_RANGE[1] for c in coords):
+            raise ValueError("Freccia fuori dal campetto")
+        event.fx, event.fy, event.tx, event.ty = (round(c, 3) for c in coords)
+        event.from_zone, event.to_zone = zone_of(event.fx, event.fy), zone_of(event.tx, event.ty)
+    else:
+        for key in ("from_zone", "to_zone"):
+            value = data.get(key)
+            if value in (None, ""):
+                continue
+            if int(value) not in ZONES:
+                raise ValueError("Zona del campo non valida")
+            setattr(event, key, int(value))
     if pair == THEIR_ATTACK and data.get("opp_number") not in (None, ""):
         number = int(data["opp_number"])
         if not 0 <= number <= 99:

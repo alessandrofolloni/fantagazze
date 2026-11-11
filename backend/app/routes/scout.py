@@ -112,6 +112,7 @@ def _state(match, state=None):
         "positions": state["positions"],  # court in ordine P1..P6
         "serving": state["serving"],
         "server": state["server"],
+        "serve_marked": state["serve_marked"],  # battuta già segnata a mano in questo scambio
         "opp_court": state["opp_court"],
         "court_enabled": features.on("court"),
         "suggested_lineup": suggested,

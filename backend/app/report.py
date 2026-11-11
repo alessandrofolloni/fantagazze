@@ -163,23 +163,49 @@ def rotations(rallies, match):
     return out
 
 
-OUTCOMES = {("point_us", "attack"): "point", ("rally", "attack"): "in_play", ("point_them", "attack_error"): "error",
-            ("point_them", "blocked"): "blocked"}
+# (tipo, dettaglio) -> (fondamentale, esito) delle frecce nostre
+OUTCOMES = {("point_us", "attack"): ("attack", "point"), ("rally", "attack"): ("attack", "in_play"),
+            ("point_them", "attack_error"): ("attack", "error"), ("point_them", "blocked"): ("attack", "blocked"),
+            ("point_us", "ace"): ("serve", "point"), ("rally", "serve"): ("serve", "in_play"),
+            ("point_them", "serve_error"): ("serve", "error")}
 OUTCOME_LABELS = {"point": "Punto", "in_play": "In campo", "error": "Errore", "blocked": "Murato"}
+FUNDAMENTAL_LABELS = {"attack": "Attacchi", "serve": "Battute"}
+
+# centro di ogni zona sul campetto (0-1 sul campo intero): sotto chi attacca (vista da sotto), sopra chi riceve
+_ZONE_X_BOTTOM = {4: 1 / 6, 5: 1 / 6, 3: 0.5, 6: 0.5, 2: 5 / 6, 1: 5 / 6}
+_ZONE_X_TOP = {2: 1 / 6, 1: 1 / 6, 3: 0.5, 6: 0.5, 4: 5 / 6, 5: 5 / 6}
+
+
+def zone_center(zone, bottom):
+    front = zone in (2, 3, 4)
+    if bottom:
+        return _ZONE_X_BOTTOM[zone], (0.5 + 1 / 12) if front else 0.8
+    return _ZONE_X_TOP[zone], (0.5 - 1 / 12) if front else 0.2
+
+
+def arrow_coords(e):
+    """Freccia di un evento: quella trascinata, o il centro delle zone per le frecce segnate a zone."""
+    if e.fx is not None:
+        return {"fx": e.fx, "fy": e.fy, "tx": e.tx, "ty": e.ty}
+    if e.from_zone and e.to_zone:
+        (fx, fy), (tx, ty) = zone_center(e.from_zone, True), zone_center(e.to_zone, False)
+        return {"fx": round(fx, 3), "fy": round(fy, 3), "tx": round(tx, 3), "ty": round(ty, 3)}
+    return None
 
 
 def our_arrows(events, match):
-    """Frecce dei nostri attacchi segnati sul campetto."""
-    picked = [(e, OUTCOMES[(e.kind, e.detail)]) for e in events
-              if (e.kind, e.detail) in OUTCOMES and e.from_zone and e.to_zone and e.player_id]
-    names = {p.id: p.name for p in Player.query.filter(Player.id.in_({e.player_id for e, _ in picked}))}
+    """Frecce dei nostri attacchi e delle nostre battute segnate sul campetto."""
+    picked = [(e, OUTCOMES[(e.kind, e.detail)], arrow_coords(e)) for e in events
+              if (e.kind, e.detail) in OUTCOMES and e.player_id]
+    picked = [x for x in picked if x[2]]
+    names = {p.id: p.name for p in Player.query.filter(Player.id.in_({e.player_id for e, _, _ in picked}))}
     return [{"player_id": e.player_id, "name": names.get(e.player_id, ""), "set": e.set_no,
-             "from": e.from_zone, "to": e.to_zone, "outcome": outcome} for e, outcome in picked]
+             "fundamental": fund, "outcome": outcome, **coords} for e, (fund, outcome), coords in picked]
 
 
 def has_opponent_data(events):
     return any(e.kind == "opp_lineup" or e.opp_number is not None or
-               (e.kind == "point_them" and e.detail == "opp_point" and e.from_zone) for e in events)
+               (e.kind == "point_them" and e.detail == "opp_point" and (e.from_zone or e.fx is not None)) for e in events)
 
 
 def opponent_summary(events):
@@ -192,8 +218,9 @@ def opponent_summary(events):
             total += 1
             if e.opp_number is not None:
                 points[e.opp_number] += 1
-            if e.from_zone and e.to_zone:
-                arrows.append({"number": e.opp_number, "set": e.set_no, "from": e.from_zone, "to": e.to_zone})
+            coords = arrow_coords(e)
+            if coords:
+                arrows.append({"number": e.opp_number, "set": e.set_no, **coords})
     if not (points or arrows):
         return None
     return {"total": total, "by_number": [{"number": n, "points": c} for n, c in points.most_common()],
@@ -382,13 +409,16 @@ def pdf(match, team_name, league_name, logo_path=None):
                  "" if r["sideout_pct"] is None else f"{r['sideout_pct']}%"] for r in data["rotations"]]
         table(["Rotazione", "Fatti", "Subiti", "Cambi palla", "%"], rows, [34, 22, 22, 28, 22])
 
-    if data["arrows"]:
-        title("Direzioni d'attacco")
+    for fund, heading in (("attack", "Direzioni d'attacco"), ("serve", "Direzioni delle battute")):
+        arrows = [a for a in data["arrows"] if a.get("fundamental", "attack") == fund]
+        if not arrows:
+            continue
+        title(heading)
         _legend(doc)
         by_player = {}
-        for a in data["arrows"]:
+        for a in arrows:
             by_player.setdefault(a["name"], []).append(a)
-        _court_grid(doc, [("Tutti", data["arrows"])] + sorted(by_player.items()), lambda a: OUTCOME_COLORS[a["outcome"]])
+        _court_grid(doc, [("Tutti", arrows)] + sorted(by_player.items()), lambda a: OUTCOME_COLORS[a["outcome"]])
 
     # set per set
     if data["per_set"]:
@@ -445,9 +475,10 @@ def _court(doc, x, y, w, arrows, color, label):
     doc.set_draw_color(40, 40, 40)
     doc.line(x - 1, y_net, x + w + 1, y_net)  # rete
     doc.set_line_width(0.35)
+    clamp = lambda v: min(max(v, -0.04), 1.04)  # fuori dalle linee di poco: resta nel disegno
     for a in arrows:
-        x1, y1 = zone_point(a["from"], True, x, y_net, w)
-        x2, y2 = zone_point(a["to"], False, x, y_net, w)
+        x1, y1 = x + clamp(a["fx"]) * w, top + clamp(a["fy"]) * 2 * w
+        x2, y2 = x + clamp(a["tx"]) * w, top + clamp(a["ty"]) * 2 * w
         rgb = color(a)
         doc.set_draw_color(*rgb)
         doc.set_fill_color(*rgb)

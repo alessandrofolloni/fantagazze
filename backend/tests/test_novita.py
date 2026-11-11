@@ -177,14 +177,62 @@ def test_court_arrows_only_when_enabled(client, admin, seeded):
     _ev(client, admin, mid, kind="point_them", detail="opp_point", with_court=True, opp_number=10)  # senza freccia
 
     summary = report.summary(db.session.get(Match, mid))
-    assert [(a["name"], a["from"], a["to"], a["outcome"]) for a in summary["arrows"]] == [
-        ("Andrea", 4, 1, "point"), ("Simone", 2, 5, "in_play"), ("Simone", 2, 4, "blocked")]
+    # frecce segnate a zone: disegnate dal centro delle zone
+    assert [(a["name"], a["fundamental"], a["outcome"]) for a in summary["arrows"]] == [
+        ("Andrea", "attack", "point"), ("Simone", "attack", "in_play"), ("Simone", "attack", "blocked")]
+    first = summary["arrows"][0]
+    assert first["fx"] < 0.5 and first["fy"] > 0.5 and first["ty"] < 0.5  # parte da sotto (zona 4), arriva sopra
     opp = summary["opponents"]
     assert opp["by_number"] == [{"number": 7, "points": 1}, {"number": 10, "points": 1}]
-    assert opp["arrows"] == [{"number": 7, "set": 1, "from": 4, "to": 6}]
+    assert len(opp["arrows"]) == 1 and opp["arrows"][0]["number"] == 7
 
     url = summary["opp_report_url"]
     assert url and client.get(url).headers["Content-Type"] == "application/pdf"
     assert client.get(url.split("?")[0] + "?k=sbagliata").status_code == 404
     main = client.get(report.report_path(db.session.get(Match, mid)))
     assert main.status_code == 200 and main.data.startswith(b"%PDF")
+
+
+def test_dragged_arrows_for_attacks_and_serves(client, admin, seeded):
+    from app.livescore import zone_of
+    mid = _live_match(client, admin)
+    _features(client, admin, court=True)
+    order, state = _positions_lineup(client, admin, mid, serve="us")
+    server = state["server"]
+    drag = {"fx": 0.9, "fy": 1.08, "tx": 0.15, "ty": 0.1}  # battuta da dietro il fondo, lunga, in zona 1 loro
+    # ace senza giocatore: va a chi è in P1
+    res = _ev(client, admin, mid, kind="point_us", detail="ace", with_court=True, arrow=drag).json
+    attack = {"fx": 0.2, "fy": 0.55, "tx": 0.85, "ty": 0.45}  # attacco corto, da zona 4 a zona 4 loro
+    _ev(client, admin, mid, kind="point_us", detail="attack", player_id=order[3], with_court=True, arrow=attack)
+    assert _ev(client, admin, mid, kind="point_us", detail="attack", player_id=order[3], with_court=True,
+               arrow={"fx": 0.2, "fy": 3, "tx": 0.5, "ty": 0.2}).status_code == 400
+    arrows = report.summary(db.session.get(Match, mid))["arrows"]
+    assert [(a["player_id"], a["fundamental"], a["outcome"]) for a in arrows] == [
+        (server, "serve", "point"), (order[3], "attack", "point")]
+    assert (arrows[1]["fx"], arrows[1]["ty"]) == (0.2, 0.45)
+    assert zone_of(0.2, 0.55) == 4 and zone_of(0.85, 0.45) == 4 and zone_of(0.15, 0.1) == 1
+
+
+def test_serve_in_play_counted_automatically(client, admin, seeded):
+    mid = _live_match(client, admin)
+    order, state = _positions_lineup(client, admin, mid, serve="us")
+    server = state["server"]
+    stat = lambda pid: next(p for p in client.get(f"/api/scout/matches/{mid}", headers=admin).json["players"]
+                            if p["id"] == pid)["stat"]
+    # battiamo noi e lo scambio finisce con un attacco: la battuta di chi è in P1 è andata in campo
+    _ev(client, admin, mid, kind="point_us", detail="attack", player_id=order[3])
+    assert stat(server)["serves_in_play"] == 1
+    # segnata a mano nello stesso scambio: non si conta due volte
+    _ev(client, admin, mid, kind="rally", detail="serve", player_id=server)
+    _ev(client, admin, mid, kind="point_us", detail="unknown")
+    assert stat(server)["serves_in_play"] == 2
+    # ace e battuta sbagliata non sono "in campo"; senza giocatore vanno a chi batte
+    _ev(client, admin, mid, kind="point_us", detail="ace")
+    s = stat(server)
+    assert s["aces"] == 1 and s["serves_in_play"] == 2
+    _ev(client, admin, mid, kind="point_them", detail="serve_error")
+    assert stat(server)["serve_errors"] == 1
+    # ora battono loro: nessuna battuta nostra contata
+    _ev(client, admin, mid, kind="point_them", detail="opp_point")
+    total = sum(p["stat"]["serves_in_play"] for p in client.get(f"/api/scout/matches/{mid}", headers=admin).json["players"])
+    assert total == 2
