@@ -1,7 +1,8 @@
 <template>
   <div class="page">
     <div class="team small muted">{{ store.rules?.team_name }} · {{ store.rules?.league_name }}</div>
-    <TodoCard v-if="store.user?.can_scout || store.user?.is_admin || store.user?.packs" />
+    <PackBanner />
+    <TodoCard v-if="store.user?.can_scout || store.user?.is_admin" />
     <SetupChecklist v-if="store.user?.is_admin" />
     <InstallHint />
     <NotificationsCard compact />
@@ -52,6 +53,7 @@ import { api, feature, store } from '../api'
 import MatchCard from '../components/MatchCard.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import TodoCard from '../components/TodoCard.vue'
+import PackBanner from '../components/PackBanner.vue'
 import InstallHint from '../components/InstallHint.vue'
 import NotificationsCard from '../components/NotificationsCard.vue'
 

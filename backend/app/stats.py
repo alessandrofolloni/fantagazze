@@ -140,12 +140,13 @@ ACHIEVEMENTS = [
     ("stk_half", "📚", "Mezzo album", "Completa metà della collezione", "stk_pct", 50),
     ("stk_legend", "💠", "Platino", "Trova una figurina di platino", "stk_legend", 1),
     ("stk_all", "🏅", "Album completo", "Completa tutta la collezione", "stk_pct", 100),
+    ("stk_swap", "🔁", "Scambista", "Scambia 10 doppioni con una figurina nuova", "stk_swaps", 1),
 ]
 
 
 # rarità, per colori e popup: bronzo facile, argento, oro, leggendario quasi impossibile
 TIERS = {
-    "bronze": {"first_bet", "first_win", "kamikaze", "bets_25", "stk_first", "stk_10"},
+    "bronze": {"first_bet", "first_win", "kamikaze", "bets_25", "stk_first", "stk_10", "stk_swap"},
     "silver": {"lucky_8", "combo", "exact_1", "golden_day", "king", "present_5", "streak_5", "stk_epic", "stk_commons"},
     "gold": {"bets_100", "rich", "top", "comeback", "exact_3", "combo_4", "stk_player", "stk_half", "stk_legend"},
     "legendary": {"streak_10", "lucky_20", "king_3", "stk_all"},
@@ -271,8 +272,28 @@ def records():
     return out
 
 
-def team_rankings(min_sets=3):
-    """Classifiche interne della squadra sulla stagione: partite iniziate in cui il giocatore è entrato."""
+# classifiche della squadra: chiave, titolo, unità, True se vince chi ne ha di più (False: chi ne ha di meno)
+RANKED = [
+    ("points", "Punti", "pt", True),
+    ("attack", "Attacchi punto", "pt", True),
+    ("aces", "Ace", "ace", True),
+    ("blocks", "Muri punto", "muri", True),
+    ("attacks_in_play", "Attacchi in campo", "", True),
+    ("serves_in_play", "Battute in campo", "", True),
+    ("attack_errors", "Errori in attacco", "err.", False),
+    ("blocked", "Murate prese", "", False),
+    ("serve_errors", "Errori in battuta", "err.", False),
+    ("other_errors", "Altri errori", "err.", False),
+    ("errors", "Errori in tutto", "err.", False),
+]
+MIN_ATTACKS = 20  # per le percentuali d'attacco servono abbastanza attacchi
+
+
+def team_rankings(min_sets=3, top=5):
+    """Classifiche interne della squadra sulla stagione (partite iniziate in cui il giocatore è entrato).
+    Per ogni statistica il totale e la media a set (chi ha giocato almeno min_sets set); più % punto ed
+    efficienza in attacco per chi ha almeno MIN_ATTACKS attacchi."""
+    from .report import efficiency
     rows = (db.session.query(PlayerStat, Match).join(Match, PlayerStat.match_id == Match.id)
             .join(Player, PlayerStat.player_id == Player.id)
             .filter(PlayerStat.played.is_(True), Player.role != "A", Match.status.in_(("locked", "settled")),
@@ -282,35 +303,43 @@ def team_rankings(min_sets=3):
     for s, m in rows:
         names[s.player_id] = s.player.name
         t = tot[s.player_id]
-        t["points"] += s.points
-        t["aces"] += s.aces
-        t["blocks"] += s.blocks
-        t["errors"] += s.serve_errors + (s.attack_errors or 0) + (s.other_errors or 0)
-        t["serve_errors"] += s.serve_errors
+        attack = max(0, s.points - s.aces - s.blocks)
+        values = {"points": s.points, "attack": attack, "aces": s.aces, "blocks": s.blocks,
+                  "attacks_in_play": s.attacks_in_play or 0, "serves_in_play": s.serves_in_play or 0,
+                  "attack_errors": s.attack_errors or 0, "blocked": s.blocked or 0,
+                  "serve_errors": s.serve_errors or 0, "other_errors": s.other_errors or 0}
+        values["errors"] = values["attack_errors"] + values["blocked"] + values["serve_errors"] + values["other_errors"]
+        t.update(values)
+        # set giocati: dallo scout o dal referto; se mancano, tutti i set della partita
         t["sets"] += s.sets_played or ((m.sets_won or 0) + (m.sets_lost or 0))
         t["matches"] += 1
 
-    def board(key, title, reverse=True, per_set=False, unit=""):
-        items = []
-        for pid, t in tot.items():
-            if per_set:
-                if t["sets"] < min_sets:
-                    continue
-                value = round(t[key] / t["sets"], 2)
-            else:
-                value = t[key]
-            items.append({"player_id": pid, "name": names[pid], "value": value})
-        items.sort(key=lambda x: (-x["value"] if reverse else x["value"], x["name"]))
-        return {"key": key + ("_per_set" if per_set else ""), "title": title, "unit": unit, "items": items[:5]}
+    def ordered(items, more_is_better):
+        items.sort(key=lambda x: (-x["value"] if more_is_better else x["value"], x["name"]))
+        return items[:top]
 
-    return [
-        board("points", "Miglior marcatore", unit="pt"),
-        board("points", "Punti a set", per_set=True),
-        board("aces", "Re degli ace", unit="ace"),
-        board("blocks", "Muro di gomma", unit="muri"),
-        board("errors", "Meno errori a set", reverse=False, per_set=True),
-        board("serve_errors", "Battute sbagliate", unit="err."),
-    ]
+    out = []
+    for key, title, unit, more in RANKED:
+        totals = [{"player_id": pid, "name": names[pid], "value": t[key]} for pid, t in tot.items()]
+        per_set = [{"player_id": pid, "name": names[pid], "value": round(t[key] / t["sets"], 2)}
+                   for pid, t in tot.items() if t["sets"] >= min_sets]
+        if not any(x["value"] for x in totals) and more:
+            continue  # nessuno l'ha mai fatto (per esempio niente scout): classifica inutile
+        out.append({"key": key, "title": title, "unit": unit, "more_is_better": more,
+                    "total": ordered(totals, more), "per_set": ordered(per_set, more)})
+    pct = {"kill_pct": ("% punto in attacco", []), "attack_eff": ("Efficienza in attacco", [])}
+    for pid, t in tot.items():
+        e = efficiency(t["attack"], t["attack_errors"], t["blocked"], t["attacks_in_play"], t["aces"],
+                       t["serve_errors"], t["serves_in_play"])
+        if e["attacks"] >= MIN_ATTACKS:
+            for k in pct:
+                pct[k][1].append({"player_id": pid, "name": names[pid], "value": e[k]})
+    for k, (title, items) in pct.items():
+        if items:
+            best = ordered(items, True)
+            out.append({"key": k, "title": title, "unit": "%", "more_is_better": True, "percent": True,
+                        "total": best, "per_set": best})
+    return out
 
 
 def prize_eligibility():

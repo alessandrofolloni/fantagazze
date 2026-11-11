@@ -518,7 +518,7 @@ DEFAULT_COUNT = 30  # scommesse generate per partita, se non si chiede un numero
 def generate_options(match, count=DEFAULT_COUNT, team_strength=3, seed=None):
     """Sostituisce le scommesse generate della partita con un nuovo set. Quelle proposte dagli utenti restano."""
     rng = random.Random(seed)
-    players = Player.query.filter_by(active=True).all()
+    players = Player.query.filter_by(active=True, absent=False).all()  # gli assenti non giocano: niente scommesse
     history = load_history(exclude_match_id=match.id)
     sim = simulate(players, history, team_strength, match.opponent.strength, match.home, rng)
     picked = pick(candidates(players, sim, calibration(match.id)), count, rng, recent_keys(match))

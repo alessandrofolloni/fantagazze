@@ -112,12 +112,22 @@ Scout, referto a mano, riepilogo e PDF usano le stesse colonne, raggruppate per 
   - nella pagina di una partita aperta o chiusa c'è "📣 Condividi nel gruppo", con il messaggio pronto (apertura, oppure risultato con re, colpo grosso e classifica) da mandare su WhatsApp o copiare;
   - in Utenti c'è "💾 Copia di sicurezza", che scarica tutto il database.
 
+## Classifiche della squadra
+
+In Squadra → Classifiche ogni statistica (punti, attacchi punto, ace, muri, attacchi e battute in campo, errori in attacco, murate prese, errori in battuta, altri errori, errori in tutto) ha la classifica del **totale** e quella **a set**; per gli errori vince chi ne fa meno. «A set» conta chi ha giocato almeno 3 set; % punto ed efficienza in attacco contano chi ha almeno 20 attacchi. I set giocati arrivano dallo scout o dalla colonna **Set** del referto a mano.
+
+## Giocatori assenti
+
+In Admin → Giocatori, **🩹 Segna assente** (o la spunta "Assente per un periodo" nel modulo) serve per chi non gioca per un po', per esempio per un infortunio: niente scommesse su di lui e non compare nello scout, ma resta in rosa, in Squadra con l'etichetta "assente" e nelle figurine. Con **✅ È rientrato** torna tutto come prima.
+
 ## Figurine
 
 Ogni giocatore e l'allenatore hanno una figurina in 4 rarità, sempre più difficili da trovare: **bronzo**, **argento**, **oro** e **platino**. Le cornici sono di metallo diverso; oro e platino hanno anche bagliori e scintille.
 
-- **Bustine:** una al giorno, che compare alla mezzanotte italiana, più una per ogni giocata vinta (singola o multipla) quando si chiude la giornata. Ogni bustina ha 2 figurine di 2 giocatori diversi: la prima con bronzo 60%, argento 30%, oro 9,5%, platino 0,5%; la seconda con bronzo 55%, argento 25%, oro 15%, platino 5%. Le probabilità stanno in `backend/app/stickers.py` (`SLOT_ODDS`). Nella pagina **Bustine** si aprono a tutto schermo; se non ce ne sono, c'è il conto alla rovescia per la prossima.
+- **Bustine:** alla prima apertura una bustina di benvenuto in regalo (una sola per persona); poi una al giorno, che compare alla mezzanotte italiana, più una per ogni giocata vinta (singola o multipla) quando si chiude la giornata. Ogni bustina ha 2 figurine di 2 giocatori diversi: la prima con bronzo 60%, argento 30%, oro 9,5%, platino 0,5%; la seconda con bronzo 55%, argento 25%, oro 15%, platino 5%. Le probabilità stanno in `backend/app/stickers.py` (`SLOT_ODDS`). Nella pagina **Bustine** si aprono a tutto schermo; se non ce ne sono, c'è il conto alla rovescia per la prossima.
 - **Album:** nella pagina **Album figurine** si vede cosa si è trovato, per giocatore o per rarità, con i doppioni.
+- **Scambi tra compagni:** nella pagina **🤝 Scambi** (dall'album o dal menu) si offre un proprio doppione per un doppione di un compagno della **stessa rarità**; chi riceve la proposta (con notifica) accetta o rifiuta, chi propone può ritirarla. Lo scambio avviene solo se entrambi hanno ancora il doppione, quindi nessuno perde una figurina dall'album. Al massimo 5 proposte in attesa a testa.
+- **Scambio con l'app:** con 10 doppioni della stessa rarità si sblocca una figurina nuova di quella rarità, a caso tra quelle che mancano (di ogni giocatore resta sempre almeno una copia).
 - **Obiettivi:** 8 obiettivi in più sulla collezione, dalla prima bustina all'album completo.
 - **Avatar** (Admin → Giocatori):
   - **📷 Foto:** una foto dal telefono, ritagliata col dito; diventa un ritratto leggermente cartonizzato.

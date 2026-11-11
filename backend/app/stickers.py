@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from flask import current_app
 from PIL import Image, ImageOps
 
-from .models import Bet, MultipleLeg, Pack, Player, UserSticker, db, utcnow
+from .models import Bet, MultipleLeg, Pack, Player, Trade, User, UserSticker, db, utcnow
 
 ROME = ZoneInfo("Europe/Rome")
 # chiave, nome, probabilità media (%): sempre più rare
@@ -223,10 +223,19 @@ def next_daily_at():
 
 
 def ensure_daily(user):
-    """La bustina del giorno: compare la prima volta che l'utente apre l'album (o l'app) quel giorno."""
+    """La bustina del giorno: compare la prima volta che l'utente apre l'app quel giorno. La prima volta in
+    assoluto arriva anche una bustina di benvenuto, una sola per persona."""
+    added = False
+    welcome = f"welcome:{user.id}"
+    if not Pack.query.filter_by(source=welcome).first():
+        db.session.add(Pack(user_id=user.id, reason="gift", note="Bustina di benvenuto: in regalo per iniziare l'album",
+                            source=welcome))
+        added = True
     source = f"daily:{user.id}:{today_rome()}"
     if not Pack.query.filter_by(source=source).first():
         db.session.add(Pack(user_id=user.id, reason="daily", note="Bustina del giorno", source=source))
+        added = True
+    if added:
         db.session.commit()
 
 
@@ -290,6 +299,54 @@ def open_pack(pack):
     return cards
 
 
+EXCHANGE_COST = 10  # doppioni della stessa rarità per sbloccare una figurina nuova di quella rarità
+
+
+def _exchange_state(user_id, players):
+    """Per ogni rarità: doppioni (copie oltre la prima) e figurine ancora da trovare."""
+    ids = {p.id for p in players}
+    rows = [s for s in UserSticker.query.filter_by(user_id=user_id) if s.player_id in ids]
+    out = []
+    for r in range(len(RARITIES)):
+        have = {s.player_id for s in rows if s.rarity == r and s.count > 0}
+        out.append({"rarity": r, "dupes": sum(max(0, s.count - 1) for s in rows if s.rarity == r),
+                    "missing": len(ids - have)})
+    return out
+
+
+def exchange(user, rarity):
+    """Scambia EXCHANGE_COST doppioni di una rarità con una figurina di quella rarità che manca (a caso).
+    Si tolgono prima le copie dei giocatori con più doppioni; di ognuno resta sempre almeno una copia."""
+    if rarity not in range(len(RARITIES)):
+        raise ValueError("Rarità non valida")
+    players = collectable_players()
+    state = _exchange_state(user.id, players)[rarity]
+    label = RARITIES[rarity][1].lower()
+    if state["missing"] == 0:
+        raise ValueError(f"Hai già tutte le figurine {label}: niente da sbloccare")
+    if state["dupes"] < EXCHANGE_COST:
+        raise ValueError(f"Servono {EXCHANGE_COST} doppioni {label}: ne hai {state['dupes']}")
+    ids = {p.id for p in players}
+    rows = [s for s in UserSticker.query.filter_by(user_id=user.id, rarity=rarity) if s.player_id in ids]
+    to_spend = EXCHANGE_COST
+    while to_spend:
+        top = max((s for s in rows if s.count > 1), key=lambda s: s.count)
+        top.count -= 1
+        to_spend -= 1
+    have = {s.player_id for s in rows if s.count > 0}
+    player = _rng.choice([p for p in players if p.id not in have])
+    row = next((s for s in rows if s.player_id == player.id), None)
+    if row:
+        row.count = 1
+    else:
+        db.session.add(UserSticker(user_id=user.id, player_id=player.id, rarity=rarity, count=1))
+    card = {"player_id": player.id, "rarity": rarity, "new": True}
+    # traccia dello scambio (per l'obiettivo e lo storico): come una bustina già aperta, che però non conta tra le bustine
+    db.session.add(Pack(user_id=user.id, reason="swap", note=f"Scambio di {EXCHANGE_COST} doppioni {label}",
+                        opened_at=utcnow(), contents_json=json.dumps([card])))
+    return card
+
+
 def collection(user):
     """Album dell'utente: giocatori, figurine trovate e bustine da aprire."""
     players = collectable_players()
@@ -309,6 +366,8 @@ def collection(user):
         "pack_size": PACK_SIZE,
         "slot_odds": SLOT_ODDS,
         "next_daily_at": next_daily_at(),
+        "exchange": _exchange_state(user.id, players),
+        "exchange_cost": EXCHANGE_COST,
     }
 
 
@@ -322,8 +381,10 @@ def counters():
     for s in rows:
         if s.player_id in players:
             by_user.setdefault(s.user_id, set()).add((s.player_id, s.rarity))
-    opened = dict(db.session.query(Pack.user_id, db.func.count()).filter(Pack.opened_at.isnot(None)).group_by(Pack.user_id))
-    for uid in set(by_user) | set(opened):
+    opened = dict(db.session.query(Pack.user_id, db.func.count())
+                  .filter(Pack.opened_at.isnot(None), Pack.reason != "swap").group_by(Pack.user_id))
+    swaps = dict(db.session.query(Pack.user_id, db.func.count()).filter(Pack.reason == "swap").group_by(Pack.user_id))
+    for uid in set(by_user) | set(opened) | set(swaps):
         have = by_user.get(uid, set())
         per_player = {}
         for pid, r in have:
@@ -337,5 +398,121 @@ def counters():
             "stk_commons_pct": (100 * sum(1 for pid in players if (pid, 0) in have) // n) if n else 0,
             "stk_player4": 1 if any(len(rs) == len(RARITIES) for rs in per_player.values()) else 0,
             "stk_pct": (100 * len(have) // total) if total else 0,
+            "stk_swaps": swaps.get(uid, 0),
         }
     return out
+
+
+# ---------- scambi tra compagni ----------
+
+MAX_PENDING_TRADES = 5  # proposte in attesa per utente: niente valanghe
+
+
+def _row(user_id, player_id, rarity):
+    return UserSticker.query.filter_by(user_id=user_id, player_id=player_id, rarity=rarity).first()
+
+
+def _dupes_of(user_id, rarity, players):
+    ids = {p.id for p in players}
+    return [s.player_id for s in UserSticker.query.filter_by(user_id=user_id, rarity=rarity)
+            if s.count >= 2 and s.player_id in ids]
+
+
+def market(user, rarity):
+    """Per proporre uno scambio di una rarità: i miei doppioni, i miei mancanti e i doppioni dei compagni."""
+    players = collectable_players()
+    mine = set(_dupes_of(user.id, rarity, players))
+    have = {s.player_id for s in UserSticker.query.filter_by(user_id=user.id, rarity=rarity) if s.count > 0}
+    others = []
+    for u in User.query.filter(User.id != user.id).order_by(User.name):
+        dupes = _dupes_of(u.id, rarity, players)
+        if dupes:
+            others.append({"user_id": u.id, "name": u.name, "dupes": dupes,
+                           "useful": [pid for pid in dupes if pid not in have]})
+    others.sort(key=lambda o: (-len(o["useful"]), o["name"].lower()))
+    return {"rarity": rarity, "my_dupes": sorted(mine), "missing": sorted({p.id for p in players} - have), "others": others}
+
+
+def propose_trade(user, to_user_id, rarity, give, want):
+    if rarity not in range(len(RARITIES)):
+        raise ValueError("Rarità non valida")
+    other = db.session.get(User, int(to_user_id or 0))
+    if not other or other.id == user.id:
+        raise ValueError("Scegli un compagno")
+    players = {p.id for p in collectable_players()}
+    give, want = int(give or 0), int(want or 0)
+    if give not in players or want not in players:
+        raise ValueError("Figurina non valida")
+    if give == want:
+        raise ValueError("Scegli due giocatori diversi")
+    mine, theirs = _row(user.id, give, rarity), _row(other.id, want, rarity)
+    if not mine or mine.count < 2:
+        raise ValueError("Puoi offrire solo un tuo doppione")
+    if not theirs or theirs.count < 2:
+        raise ValueError(f"{other.name} non ha più quel doppione")
+    pending = Trade.query.filter_by(from_user_id=user.id, status="pending")
+    if pending.count() >= MAX_PENDING_TRADES:
+        raise ValueError(f"Hai già {MAX_PENDING_TRADES} proposte in attesa: aspetta una risposta o ritirane una")
+    if pending.filter_by(to_user_id=other.id, give_player_id=give, want_player_id=want, rarity=rarity).first():
+        raise ValueError("Questa proposta l'hai già fatta")
+    trade = Trade(from_user_id=user.id, to_user_id=other.id, rarity=rarity, give_player_id=give, want_player_id=want)
+    db.session.add(trade)
+    return trade
+
+
+def _move(from_id, to_id, player_id, rarity):
+    src = _row(from_id, player_id, rarity)
+    src.count -= 1
+    dst = _row(to_id, player_id, rarity)
+    if dst:
+        dst.count += 1
+    else:
+        db.session.add(UserSticker(user_id=to_id, player_id=player_id, rarity=rarity, count=1))
+
+
+def answer_trade(user, trade_id, accept):
+    """Chi riceve accetta o rifiuta; chi propone può ritirare (accept=None). Si scambia solo se entrambi hanno
+    ancora il loro doppione, altrimenti la proposta decade."""
+    trade = db.session.get(Trade, int(trade_id or 0))
+    if not trade or user.id not in (trade.from_user_id, trade.to_user_id):
+        raise ValueError("Scambio inesistente")
+    if trade.status != "pending":
+        raise ValueError("Questo scambio è già chiuso")
+    trade.decided_at = utcnow()
+    if accept is None:
+        if user.id != trade.from_user_id:
+            raise ValueError("Solo chi l'ha proposto può ritirarlo")
+        trade.status = "cancelled"
+        return trade
+    if user.id != trade.to_user_id:
+        raise ValueError("Solo chi la riceve può rispondere")
+    if not accept:
+        trade.status = "declined"
+        return trade
+    give = _row(trade.from_user_id, trade.give_player_id, trade.rarity)
+    want = _row(trade.to_user_id, trade.want_player_id, trade.rarity)
+    if not give or give.count < 2 or not want or want.count < 2:
+        trade.status = "cancelled"
+        db.session.commit()
+        raise ValueError("Uno dei due doppioni non c'è più: lo scambio è decaduto")
+    _move(trade.from_user_id, trade.to_user_id, trade.give_player_id, trade.rarity)
+    _move(trade.to_user_id, trade.from_user_id, trade.want_player_id, trade.rarity)
+    trade.status = "accepted"
+    return trade
+
+
+def trade_dict(t, names):
+    return {"id": t.id, "from": {"id": t.from_user_id, "name": t.from_user.name},
+            "to": {"id": t.to_user_id, "name": t.to_user.name}, "rarity": t.rarity,
+            "give": {"id": t.give_player_id, "name": names.get(t.give_player_id, "?")},
+            "want": {"id": t.want_player_id, "name": names.get(t.want_player_id, "?")},
+            "status": t.status, "created_at": t.created_at.isoformat() + "Z"}
+
+
+def trades_of(user):
+    names = {p.id: p.name for p in Player.query}
+    q = Trade.query.filter((Trade.from_user_id == user.id) | (Trade.to_user_id == user.id)).order_by(Trade.id.desc())
+    rows = q.limit(40).all()
+    return {"incoming": [trade_dict(t, names) for t in rows if t.to_user_id == user.id and t.status == "pending"],
+            "outgoing": [trade_dict(t, names) for t in rows if t.from_user_id == user.id and t.status == "pending"],
+            "history": [trade_dict(t, names) for t in rows if t.status != "pending"][:15]}

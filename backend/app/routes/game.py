@@ -23,7 +23,12 @@ def me():
     if features.on("stickers"):
         stickers.ensure_daily(g.user)
         packs = Pack.query.filter_by(user_id=g.user.id, opened_at=None).count()
-    return jsonify(user={**g.user.to_dict(), "packs": packs})
+    trades = 0
+    if features.on("stickers"):
+        from ..models import Trade
+        trades = Trade.query.filter_by(to_user_id=g.user.id, status="pending").count()
+    return jsonify(user={**g.user.to_dict(), "packs": packs, "next_pack_at": stickers.next_daily_at(),
+                         "trades": trades})
 
 
 # ---------- Figurine ----------
@@ -34,6 +39,69 @@ def me():
 def sticker_album():
     stickers.ensure_daily(g.user)
     return jsonify(stickers.collection(g.user))
+
+
+@bp.get("/stickers/trades")
+@login_required
+@features.required("stickers")
+def sticker_trades():
+    try:
+        rarity = int(request.args.get("rarity", 0))
+    except ValueError:
+        rarity = 0
+    rarity = min(max(rarity, 0), len(stickers.RARITIES) - 1)
+    return jsonify(trades=stickers.trades_of(g.user), market=stickers.market(g.user, rarity))
+
+
+@bp.post("/stickers/trades")
+@login_required
+@features.required("stickers")
+def sticker_trade_propose():
+    data = request.get_json(silent=True) or {}
+    try:
+        rarity = int(data.get("rarity"))
+    except (TypeError, ValueError):
+        raise ValueError("Rarità non valida")
+    trade = stickers.propose_trade(g.user, data.get("to_user_id"), rarity, data.get("give"), data.get("want"))
+    db.session.commit()
+    names = {p.id: p.name for p in Player.query.filter(Player.id.in_([trade.give_player_id, trade.want_player_id]))}
+    label = stickers.RARITIES[rarity][1].lower()
+    push.send([trade.to_user_id], "🤝 Proposta di scambio",
+              f"{g.user.name} ti offre {names.get(trade.give_player_id)} ({label}) per il tuo {names.get(trade.want_player_id)}",
+              "/scambi")
+    return jsonify(trades=stickers.trades_of(g.user), market=stickers.market(g.user, rarity)), 201
+
+
+@bp.post("/stickers/trades/<int:trade_id>/<action>")
+@login_required
+@features.required("stickers")
+def sticker_trade_answer(trade_id, action):
+    """accept / decline (chi riceve) · cancel (chi propone)."""
+    if action not in ("accept", "decline", "cancel"):
+        raise ValueError("Azione non valida")
+    trade = stickers.answer_trade(g.user, trade_id, {"accept": True, "decline": False, "cancel": None}[action])
+    db.session.commit()
+    if action == "accept":
+        push.send([trade.from_user_id], "🤝 Scambio accettato", f"{g.user.name} ha accettato il tuo scambio", "/scambi")
+    try:
+        rarity = int(request.args.get("rarity", trade.rarity))
+    except ValueError:
+        rarity = trade.rarity
+    return jsonify(trades=stickers.trades_of(g.user), market=stickers.market(g.user, rarity), status=trade.status)
+
+
+@bp.post("/stickers/exchange")
+@login_required
+@features.required("stickers")
+def sticker_exchange():
+    """10 doppioni di una rarità → una figurina nuova di quella rarità."""
+    try:
+        rarity = int((request.get_json(silent=True) or {}).get("rarity"))
+    except (TypeError, ValueError):
+        raise ValueError("Rarità non valida")
+    card = stickers.exchange(g.user, rarity)
+    db.session.commit()
+    return jsonify(card=card, album=stickers.collection(g.user))
 
 
 @bp.post("/stickers/packs/<int:pack_id>/open")
@@ -465,8 +533,8 @@ def players():
         t["blocks"] += s.blocks
     # ai compagni nome, numero, ruolo e statistiche vere: i titolari presunti li vede solo l'admin
     roster = Player.query.filter(Player.active.is_(True), Player.role != "A").order_by(Player.number, Player.name)
-    return jsonify(players=[{"id": p.id, "name": p.name, "number": p.number, "role": p.role, "season": totals[p.id]}
-                            for p in roster])
+    return jsonify(players=[{"id": p.id, "name": p.name, "number": p.number, "role": p.role, "season": totals[p.id],
+                             "absent": bool(p.absent)} for p in roster])
 
 
 

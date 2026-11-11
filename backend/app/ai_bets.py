@@ -65,7 +65,7 @@ def _context(match):
     cfg = current_app.config
     history = load_history(exclude_match_id=match.id)
     roster = []
-    for p in Player.query.filter_by(active=True).order_by(Player.number, Player.name):
+    for p in Player.query.filter_by(active=True, absent=False).order_by(Player.number, Player.name):
         h = history.get(p.id) or {}
         sets = h.get("sets") or 0
         per_set = (lambda k: round(h.get(k, 0) / sets, 2)) if sets else (lambda k: None)
@@ -124,7 +124,7 @@ def ask_claude(match, count):
 
 def clean(match, bets, count):
     """Controlla le scommesse dell'AI: giocatori esistenti, soglie, probabilità, doppioni, poche libere."""
-    players = {p.name.lower(): p for p in Player.query.filter_by(active=True)}
+    players = {p.name.lower(): p for p in Player.query.filter_by(active=True, absent=False)}
     kept = {o.label.lower() for o in match.options if o.proposed_by_id}  # le proposte dei compagni restano
     out, custom = [], 0
     for b in bets:

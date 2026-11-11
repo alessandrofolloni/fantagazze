@@ -13,17 +13,29 @@
     <div v-if="loading" class="empty">Caricamento…</div>
     <template v-else-if="tab === 'classifiche'">
       <div v-if="!rankings" class="empty">Caricamento…</div>
-      <div v-else-if="!rankings.some((r) => r.items.length)" class="card empty">Servono partite con il referto.</div>
+      <div v-else-if="!rankings.length" class="card empty">Servono partite con il referto.</div>
       <template v-else>
-        <div v-for="r in rankings.filter((x) => x.items.length)" :key="r.key + r.title" class="card rank">
-          <b>{{ r.title }}</b>
-          <router-link v-for="(it, i) in r.items" :key="it.player_id" :to="`/squadra/${it.player_id}`" class="row it">
-            <span class="pos" :class="`p${i + 1}`">{{ i + 1 }}</span>
-            <span class="grow">{{ it.name }}</span>
-            <b>{{ String(it.value).replace('.', ',') }}</b><span v-if="r.unit" class="small muted"> {{ r.unit }}</span>
-          </router-link>
+        <div class="seg-mode">
+          <button :class="{ on: mode === 'total' }" @click="mode = 'total'">Totale</button>
+          <button :class="{ on: mode === 'per_set' }" @click="mode = 'per_set'">A set</button>
         </div>
-        <p class="small muted">Le classifiche "a set" contano chi ha giocato almeno 3 set.</p>
+        <div class="ranks">
+          <div v-for="r in shownRankings" :key="r.key" class="card rank">
+            <div class="row between head">
+              <b>{{ r.title }}{{ !r.percent && mode === 'per_set' ? ' a set' : '' }}</b>
+              <span v-if="!r.more_is_better" class="small muted">meno è meglio</span>
+            </div>
+            <router-link v-for="(it, i) in r[mode]" :key="it.player_id" :to="`/squadra/${it.player_id}`" class="row it">
+              <span class="pos" :class="`p${i + 1}`">{{ i + 1 }}</span>
+              <span class="grow nm">{{ it.name }}</span>
+              <b>{{ fmtValue(it.value, r) }}</b><span v-if="r.unit && !r.percent" class="small muted"> {{ r.unit }}</span>
+            </router-link>
+          </div>
+        </div>
+        <p class="small muted">
+          «A set» conta chi ha giocato almeno 3 set. Le percentuali d'attacco contano chi ha almeno 20 attacchi.
+          Per gli errori vince chi ne fa meno.
+        </p>
       </template>
     </template>
     <template v-else>
@@ -32,7 +44,7 @@
         <div class="num">{{ p.number ?? '–' }}</div>
         <div class="grow">
           <div class="name">{{ p.name }}</div>
-          <div class="small muted">{{ ROLES[p.role] }}</div>
+          <div class="small muted">{{ ROLES[p.role] }}<span v-if="p.absent" class="absent"> · 🩹 assente</span></div>
         </div>
         <div class="stats small">
           <div><b>{{ p.season.points }}</b> pt</div>
@@ -46,12 +58,15 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api, ROLES } from '../api'
 
 const players = ref([])
 const tab = ref('rosa')
 const rankings = ref(null)
+const mode = ref('total')
+const shownRankings = computed(() => (rankings.value || []).filter((r) => r[mode.value]?.length))
+const fmtValue = (v, r) => (r.percent ? `${String(v).replace('.', ',')}%` : String(v).replace('.', ','))
 async function openRankings() {
   tab.value = 'classifiche'
   if (!rankings.value) {
@@ -91,4 +106,12 @@ onMounted(async () => {
 .pos.p1 { background: #f5c518; color: #4a3600; }
 .pos.p2 { background: #c9d1dc; }
 .pos.p3 { background: #d99a5f; }
+.absent { color: var(--red); font-weight: 700; }
+.seg-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--line); padding: 4px; border-radius: 12px; margin-bottom: 12px; }
+.seg-mode button { background: transparent; color: var(--text); padding: 9px; }
+.seg-mode button.on { background: var(--card); box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); }
+.ranks { display: grid; gap: 10px; }
+@media (min-width: 640px) { .ranks { grid-template-columns: 1fr 1fr; } .ranks .rank { margin: 0; } }
+.rank .head { margin-bottom: 4px; }
+.rank .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

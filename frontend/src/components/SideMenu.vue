@@ -17,6 +17,7 @@
         <router-link to="/profilo">👤 Profilo</router-link>
         <router-link v-if="feature('stickers')" to="/figurine">🃏 Album figurine</router-link>
         <router-link v-if="feature('stickers')" to="/bustine">🎴 Bustine<span v-if="store.user.packs" class="count">{{ store.user.packs }}</span></router-link>
+        <router-link v-if="feature('stickers')" to="/scambi">🤝 Scambi<span v-if="store.user.trades" class="count">{{ store.user.trades }}</span></router-link>
         <router-link v-if="feature('bets')" to="/obiettivi">🏅 Obiettivi</router-link>
         <a href="#" @click.prevent="store.showIntro = true">❓ Come funziona</a>
         <router-link v-if="store.rules?.feedback" to="/segnala">✉️ Segnala un problema</router-link>

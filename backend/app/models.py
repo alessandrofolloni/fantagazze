@@ -64,6 +64,8 @@ class Player(db.Model):
     skill = db.Column(db.Integer, default=3, nullable=False)  # 1-5
     usage = db.Column(db.String(12), default="rotazione", nullable=False)
     active = db.Column(db.Boolean, default=True, nullable=False)
+    # assente per un periodo (infortunio, lavoro…): resta in rosa e nelle figurine, ma niente scommesse né scout
+    absent = db.Column(db.Boolean, default=False, nullable=False)
     # figurine: foto caricata dall'admin e avatar disegnato da lei (file in instance/uploads)
     photo = db.Column(db.String(120))
     avatar = db.Column(db.String(120))
@@ -79,6 +81,7 @@ class Player(db.Model):
             "usage": self.usage,
             "starter": self.usage == "titolare",
             "active": self.active,
+            "absent": bool(self.absent),
             "avatar_url": f"/media/{self.avatar}" if self.avatar else None,
         }
 
@@ -440,7 +443,7 @@ class Pack(db.Model):
     """Bustina di figurine: una al giorno, più una per ogni giocata vinta. contents_json dopo l'apertura."""
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
-    reason = db.Column(db.String(10), nullable=False)  # daily | win
+    reason = db.Column(db.String(10), nullable=False)  # daily | win | gift (benvenuto)
     note = db.Column(db.String(200), default="", nullable=False)
     source = db.Column(db.String(40), unique=True)  # "daily:<utente>:<giorno>", "bet:<id>", "multi:<id>": niente doppioni
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
@@ -460,3 +463,20 @@ class UserSticker(db.Model):
     rarity = db.Column(db.Integer, nullable=False)  # 0 bronzo, 1 argento, 2 oro, 3 platino
     count = db.Column(db.Integer, default=1, nullable=False)
     first_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class Trade(db.Model):
+    """Scambio tra due utenti: un doppione per un doppione, della stessa rarità.
+    status: pending (in attesa), accepted, declined (rifiutato), cancelled (ritirato o non più possibile)."""
+    id = db.Column(db.Integer, primary_key=True)
+    from_user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    to_user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    rarity = db.Column(db.Integer, nullable=False)
+    give_player_id = db.Column(db.Integer, db.ForeignKey("player.id"), nullable=False)  # lo dà chi propone
+    want_player_id = db.Column(db.Integer, db.ForeignKey("player.id"), nullable=False)  # lo chiede in cambio
+    status = db.Column(db.String(10), default="pending", nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    decided_at = db.Column(db.DateTime)
+
+    from_user = db.relationship("User", foreign_keys=[from_user_id])
+    to_user = db.relationship("User", foreign_keys=[to_user_id])

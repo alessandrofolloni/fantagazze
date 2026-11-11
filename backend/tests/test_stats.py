@@ -48,11 +48,34 @@ def test_history_recap_badges(client, admin, seeded):
 def test_team_rankings(client, admin, seeded):
     from test_report import _scouted_match
     _scouted_match(client, admin)
-    ranks = {r["title"]: r for r in client.get("/api/team/rankings", headers=admin).json["rankings"]}
-    assert ranks["Miglior marcatore"]["items"][0]["name"] == "Andrea"
-    assert ranks["Punti a set"]["items"][0]["value"] == 25.0
-    errors = ranks["Meno errori a set"]["items"]
+    ranks = {r["key"]: r for r in client.get("/api/team/rankings", headers=admin).json["rankings"]}
+    assert ranks["points"]["total"][0]["name"] == "Andrea"
+    assert ranks["points"]["per_set"][0]["value"] == 25.0
+    assert ranks["aces"]["total"][0]["name"] == "Andrea" and ranks["aces"]["per_set"][0]["value"] == 1.0
+    # errori: vince chi ne fa meno
+    errors = ranks["errors"]["per_set"]
+    assert ranks["errors"]["more_is_better"] is False
     assert errors[0]["value"] == 0 and errors[-1]["value"] >= errors[0]["value"]
+    assert {"attack_errors", "other_errors", "attack"} <= set(ranks)
+    assert "blocks" not in ranks  # nessuno ha fatto muri: classifica vuota, non si mostra
+
+
+def test_manual_sets_played_used_per_set(client, admin, seeded):
+    from test_scout import _ids, _live_match
+    mid = _live_match(client, admin)
+    andrea, simone = _ids("Andrea", "Simone")
+    rows = [{"player_id": andrea, "played": True, "attack": 10, "aces": 6, "blocks": 0, "sets_played": 3},
+            {"player_id": simone, "played": True, "attack": 10, "aces": 4, "blocks": 0, "sets_played": 4}]
+    res = client.put(f"/api/admin/matches/{mid}/result", headers=admin, json={"sets_won": 3, "sets_lost": 1, "stats": rows})
+    assert res.status_code == 200, res.json
+    assert {s["player_id"]: s["sets_played"] for s in res.json["match"]["stats"]}[andrea] == 3
+    bad = [{**rows[0], "sets_played": 7}]
+    assert client.put(f"/api/admin/matches/{mid}/result", headers=admin,
+                      json={"sets_won": 3, "sets_lost": 1, "stats": bad}).status_code == 400
+    client.put(f"/api/admin/matches/{mid}/result", headers=admin, json={"sets_won": 3, "sets_lost": 1, "stats": rows})
+    ranks = {r["key"]: r for r in client.get("/api/team/rankings", headers=admin).json["rankings"]}
+    per_set = {x["name"]: x["value"] for x in ranks["aces"]["per_set"]}
+    assert per_set == {"Andrea": 2.0, "Simone": 1.0}  # 6 ace in 3 set contro 4 ace in 4 set
 
 
 def test_backup_downloads_a_copy(tmp_path):
@@ -80,7 +103,7 @@ def test_twenty_achievements_with_progress(client, admin, seeded):
     mario = register(client, "mario@test.it", "Mario")
     luigi = register(client, "luigi@test.it", "Luigi")
     data = client.get("/api/achievements", headers=mario).json
-    assert len(data["achievements"]) == len(stats.ACHIEVEMENTS) == 28 and data["unlocked"] == 0
+    assert len(data["achievements"]) == len(stats.ACHIEVEMENTS) == 29 and data["unlocked"] == 0
     _day(client, admin, [(mario, 500), (luigi, 100)], win=True)  # quota 9: vinta da entrambi
     data = client.get("/api/achievements", headers=mario).json
     got = {a["key"]: a for a in data["achievements"]}
@@ -89,4 +112,4 @@ def test_twenty_achievements_with_progress(client, admin, seeded):
     assert not got["lucky_20"]["unlocked"] and not got["exact_1"]["unlocked"]
     assert got["bets_25"]["progress"] == 1 and got["bets_25"]["target"] == 25
     assert got["first_win"]["unlocked_by"] == 2 and data["players"] == 3
-    assert len({a["key"] for a in data["achievements"]}) == 28
+    assert len({a["key"] for a in data["achievements"]}) == 29

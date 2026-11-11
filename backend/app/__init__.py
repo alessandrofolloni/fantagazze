@@ -18,7 +18,7 @@ def _add_missing_columns():
                        "raw_probability": "FLOAT"},
         "scout_event": {"from_zone": "INTEGER", "to_zone": "INTEGER", "opp_number": "INTEGER",
                         "fx": "FLOAT", "fy": "FLOAT", "tx": "FLOAT", "ty": "FLOAT"},
-        "player": {"photo": "VARCHAR(120)", "avatar": "VARCHAR(120)"},
+        "player": {"photo": "VARCHAR(120)", "avatar": "VARCHAR(120)", "absent": "BOOLEAN NOT NULL DEFAULT false"},
         "player_stat": {"sets_played": "INTEGER NOT NULL DEFAULT 0", "sets_started": "INTEGER NOT NULL DEFAULT 0",
                         "red_card": "BOOLEAN NOT NULL DEFAULT false", "attack_errors": "INTEGER NOT NULL DEFAULT 0",
                         "other_errors": "INTEGER NOT NULL DEFAULT 0", "blocked": "INTEGER NOT NULL DEFAULT 0",

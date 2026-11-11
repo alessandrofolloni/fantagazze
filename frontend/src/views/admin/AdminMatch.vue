@@ -170,19 +170,19 @@
             </label>
           </div>
           <p class="small muted">
-            Spunta in <b>Giocato</b> chi è entrato in campo e scrivi le azioni di ognuno. <b>Tot</b> e <b>Punti</b> si calcolano da soli:
+            Spunta in <b>Giocato</b> chi è entrato in campo, scrivi in quanti <b>set</b> ha giocato (servono per le medie a set) e le azioni di ognuno. <b>Tot</b> e <b>Punti</b> si calcolano da soli:
             Punti = attacchi punto + ace + muri. Se c'è lo scout arriva già tutto compilato.
           </p>
           <div class="table-wrap">
             <table class="stats">
               <thead>
                 <tr class="groups">
-                  <th /><th /><th />
+                  <th /><th /><th /><th />
                   <th v-for="g in STAT_GROUPS" :key="g.label" :colspan="g.cols.length" class="grp">{{ g.label }}</th>
                   <th colspan="2" class="grp">Cartellini</th>
                 </tr>
                 <tr>
-                  <th>Giocatore</th><th title="È entrato in campo">Giocato</th><th class="calc">Punti</th>
+                  <th>Giocatore</th><th title="È entrato in campo">Giocato</th><th title="Set in cui è entrato in campo">Set</th><th class="calc">Punti</th>
                   <template v-for="g in STAT_GROUPS" :key="g.label">
                     <th v-for="(c, i) in g.cols" :key="c.key" :title="c.label" :class="{ calc: c.sum, first: i === 0 }">{{ c.short }}</th>
                   </template>
@@ -193,6 +193,7 @@
                 <tr v-for="row in result.stats" :key="row.player_id" :class="{ off: !row.played }">
                   <td class="pname">{{ row.name }}</td>
                   <td><input v-model="row.played" type="checkbox" /></td>
+                  <td><input v-model.number="row.sets_played" type="number" min="0" max="5" inputmode="numeric" :disabled="!row.played" class="sets" /></td>
                   <td class="calc">{{ row.played ? pointsOf(row) : '' }}</td>
                   <template v-for="g in STAT_GROUPS" :key="g.label">
                     <td v-for="(c, i) in g.cols" :key="c.key" :class="{ calc: c.sum, first: i === 0 }">
@@ -293,6 +294,7 @@ function apply(data) {
     player_id: p.id,
     name: p.name,
     played: saved[p.id]?.played ?? p.usage === 'titolare',
+    sets_played: saved[p.id]?.sets_played ?? '',
     ...Object.fromEntries(INPUT_KEYS.map((k) => [k, saved[p.id] ? (k === 'attack' ? attackOf(saved[p.id]) : saved[p.id][k] ?? 0) : 0])),
     yellow_card: saved[p.id]?.yellow_card ?? false,
     red_card: saved[p.id]?.red_card ?? false,
@@ -485,6 +487,7 @@ onMounted(async () => {
 .outcome.won { color: var(--green); }
 .outcome.lost { color: var(--red); }
 .stats input[type='number'] { width: 56px; padding: 6px; text-align: center; }
+.stats input.sets { width: 46px; }
 .stats input[type='checkbox'] { width: 20px; height: 20px; }
 .stats td { padding: 4px; }
 .stats .calc { font-weight: 800; text-align: center; background: color-mix(in srgb, var(--line) 45%, transparent); min-width: 44px; }

@@ -68,7 +68,8 @@ def _describe(e, names):
 def _state(match, state=None):
     events = livescore.events_of(match)
     state = state or livescore.replay(events)
-    roster = Player.query.filter((Player.active.is_(True)) | (Player.id.in_(state["stats"].keys())))
+    # in rosa e non assenti (più chi ha già giocato questa partita)
+    roster = Player.query.filter((Player.active.is_(True) & Player.absent.is_(False)) | (Player.id.in_(state["stats"].keys())))
     roster = roster.order_by(Player.number, Player.name).all()
     names = {p.id: p.name for p in roster}
     # formazione proposta per il prossimo set: l'ultima usata, o i titolari indicati dall'admin

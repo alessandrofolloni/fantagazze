@@ -16,7 +16,7 @@
         <PackArt :subtitle="`${album.pack_size} figurine`" :idle="!!available" />
         <span v-if="available > 1" class="stack-n">×{{ available }}</span>
       </div>
-      <p v-if="available" class="why">{{ album.packs[0].reason === 'win' ? '🏆 ' : '📅 ' }}{{ album.packs[0].note }}</p>
+      <p v-if="available" class="why">{{ { win: '🏆 ', gift: '🎁 ' }[album.packs[0].reason] || '📅 ' }}{{ album.packs[0].note }}</p>
 
       <button v-if="available" class="open-btn" @click="open">Apri</button>
       <div v-else class="wait">

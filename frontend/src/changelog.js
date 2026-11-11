@@ -13,13 +13,40 @@ export const RELEASES = [
       },
       {
         icon: '🎁',
-        title: 'Una bustina al giorno, più una per ogni giocata vinta',
-        text: 'Nella pagina Bustine trovi quelle da aprire, a tutto schermo; se non ne hai, il conto alla rovescia per la prossima. In ogni bustina 2 figurine di 2 giocatori diversi: la prima quasi sempre di bronzo o d\'argento, la seconda con più possibilità di oro e platino.',
+        title: 'Bustina di benvenuto, una al giorno e una per ogni giocata vinta',
+        text: 'Per iniziare c\'è una bustina di benvenuto in regalo, oltre a quella del giorno. Nella pagina Bustine trovi quelle da aprire, a tutto schermo; se non ne hai, il conto alla rovescia per la prossima. In ogni bustina 2 figurine di 2 giocatori diversi: la prima quasi sempre di bronzo o d\'argento, la seconda con più possibilità di oro e platino.',
       },
       {
         icon: '🃏',
         title: 'Album e obiettivi della collezione',
         text: 'Nell\'album vedi cosa hai trovato, giocatore per giocatore o per rarità, e i doppioni. Ci sono 8 obiettivi nuovi, fino all\'album completo.',
+      },
+      {
+        icon: '🤝',
+        title: 'Scambi tra compagni',
+        text: 'Nella pagina Scambi offri un tuo doppione a un compagno in cambio di un suo doppione della stessa rarità: lui accetta o rifiuta, e nessuno perde figurine dall\'album. Ti avvisiamo quando arriva una proposta.',
+      },
+      {
+        icon: '🔁',
+        title: 'Scambia i doppioni',
+        text: 'Con 10 doppioni della stessa rarità sblocchi una figurina nuova di quella rarità, a caso tra quelle che ti mancano. C\'è anche un obiettivo per il primo scambio.',
+      },
+      {
+        icon: '📊',
+        title: 'Classifiche complete della squadra',
+        text: 'In Squadra → Classifiche ogni statistica (punti, attacchi, ace, muri, errori, murate…) ha la classifica del totale e quella a set, più % punto ed efficienza in attacco.',
+      },
+      {
+        icon: '🩹',
+        title: 'Giocatori assenti',
+        admin: true,
+        text: 'Chi non gioca per un periodo si segna assente in Giocatori: niente scommesse né scout su di lui, ma resta in rosa e nelle figurine.',
+      },
+      {
+        icon: '🔢',
+        title: 'Set giocati nel referto',
+        admin: true,
+        text: 'Nel referto a mano si scrive in quanti set ha giocato ognuno, così le medie a set sono giuste anche senza scout.',
       },
       {
         icon: '✏️',

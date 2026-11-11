@@ -85,6 +85,8 @@ def _apply_player(player, data):
         player.usage = data["usage"]
     if "active" in data:
         player.active = bool(data["active"])
+    if "absent" in data:
+        player.absent = bool(data["absent"])
 
 
 @bp.get("/players")

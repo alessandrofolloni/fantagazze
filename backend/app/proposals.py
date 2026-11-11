@@ -90,7 +90,7 @@ def _context(match):
     cfg = current_app.config
     history = load_history(exclude_match_id=match.id)
     roster = []
-    for p in Player.query.filter_by(active=True).order_by(Player.number, Player.name):
+    for p in Player.query.filter_by(active=True, absent=False).order_by(Player.number, Player.name):
         h = history.get(p.id) or {}
         sets = h.get("sets") or 0
         roster.append({
@@ -142,7 +142,7 @@ def evaluate(match, text):
     player = None
     if template in PLAYER_TEMPLATES:
         name = (answer.get("player") or "").strip().lower()
-        player = next((p for p in Player.query.filter_by(active=True) if p.name.lower() == name), None)
+        player = next((p for p in Player.query.filter_by(active=True, absent=False) if p.name.lower() == name), None)
         if not player:
             template = "custom"  # giocatore non riconosciuto: la tratto come giocata libera
     kind = TEMPLATES.get(template, {}).get("kind")

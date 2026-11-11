@@ -94,7 +94,7 @@ def test_teammates_see_only_name_and_number(client, admin, seeded):
     from conftest import register
     mario = register(client, "mario@test.it", "Mario")
     players = client.get("/api/players", headers=mario).json["players"]
-    assert players and set(players[0]) == {"id", "name", "number", "role", "season"}  # niente titolari presunti
+    assert players and set(players[0]) == {"id", "name", "number", "role", "season", "absent"}  # niente titolari presunti
     assert client.get("/api/admin/players", headers=mario).status_code == 403
 
 

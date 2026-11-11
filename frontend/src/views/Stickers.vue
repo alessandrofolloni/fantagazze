@@ -26,6 +26,25 @@
         </div>
       </div>
 
+      <!-- scambio: 10 doppioni di una rarità = 1 figurina nuova di quella rarità -->
+      <div v-if="album.exchange" class="card swap">
+        <div class="row between"><b>🔁 Scambia i doppioni</b><span class="small muted">{{ album.exchange_cost }} doppioni = 1 nuova</span></div>
+        <div v-for="e in album.exchange" :key="e.rarity" class="swap-row" :class="`r${e.rarity}`">
+          <span class="lbl"><i />{{ album.rarities[e.rarity].label }}</span>
+          <div class="sbar"><span :style="{ width: `${Math.min(100, (100 * e.dupes) / album.exchange_cost)}%` }" /></div>
+          <span class="small cnt">{{ e.missing ? `${Math.min(e.dupes, album.exchange_cost)}/${album.exchange_cost}` : 'completa' }}</span>
+          <button class="btn-small" :class="canSwap(e) ? 'btn-yellow' : 'btn-light'" :disabled="!canSwap(e) || swapping" @click="doSwap(e)">Scambia</button>
+        </div>
+        <p class="small muted">Ti dà una figurina di quella rarità che ancora non hai, a caso. Di ogni giocatore ti resta sempre almeno una copia.</p>
+      </div>
+
+      <router-link to="/scambi" class="card trades-link row">
+        <span class="ico" aria-hidden="true">🤝</span>
+        <span class="grow"><b>Scambia con i compagni</b><br /><span class="small muted">Un tuo doppione per un loro doppione, stessa rarità</span></span>
+        <span v-if="store.user?.trades" class="badge-n">{{ store.user.trades }}</span>
+        <span aria-hidden="true">›</span>
+      </router-link>
+
       <div class="tabs">
         <button :class="{ active: view === -1 }" @click="view = -1">Giocatori</button>
         <button v-for="(r, i) in album.rarities" :key="r.key" :class="{ active: view === i }" @click="view = i">{{ r.label }}</button>
@@ -48,6 +67,15 @@
       <router-link to="/obiettivi" class="small"><u>Obiettivi della collezione</u></router-link>
     </template>
 
+    <!-- figurina ottenuta con lo scambio -->
+    <div v-if="swapped" class="overlay swap-overlay" @click.self="swapped = null">
+      <div class="swap-reveal">
+        <p class="small">🔁 Scambio riuscito</p>
+        <div class="swap-card"><StickerCard :player="playerById(swapped.player_id)" :rarity="swapped.rarity" is-new /></div>
+        <button class="btn btn-yellow btn-block" @click="swapped = null">Bella!</button>
+      </div>
+    </div>
+
     <!-- le 4 figurine di un giocatore -->
     <div v-if="detail" class="overlay" @click.self="detail = null">
       <div class="sheet">
@@ -65,6 +93,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, store } from '../api'
 import StickerCard from '../components/StickerCard.vue'
+import { checkAchievements } from '../achievements'
 
 const album = ref(null)
 const error = ref('')
@@ -72,6 +101,24 @@ const view = ref(-1)
 const detail = ref(null)
 
 const count = (pid, r) => album.value.owned[`${pid}:${r}`] || 0
+const swapping = ref(false)
+const swapped = ref(null)
+const canSwap = (e) => e.missing > 0 && e.dupes >= album.value.exchange_cost
+const playerById = (id) => album.value.players.find((p) => p.id === id) || { name: '?' }
+async function doSwap(e) {
+  swapping.value = true
+  error.value = ''
+  try {
+    const res = await api('/stickers/exchange', { method: 'POST', body: { rarity: e.rarity } })
+    album.value = res.album
+    swapped.value = res.card
+    checkAchievements(true)
+  } catch (err) {
+    error.value = err.message
+  } finally {
+    swapping.value = false
+  }
+}
 const best = (pid) => [3, 2, 1, 0].find((r) => count(pid, r) > 0) ?? -1
 const ownedOf = (r) => album.value.players.filter((p) => count(p.id, r) > 0).length
 const pct = computed(() => (album.value.total ? Math.round((100 * album.value.distinct) / album.value.total) : 0))
@@ -115,4 +162,19 @@ onMounted(load)
 .four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 @media (min-width: 560px) { .four { grid-template-columns: repeat(4, minmax(0, 1fr)); } .overlay { align-items: center; } .sheet { border-radius: 20px; } }
 @keyframes bob { 50% { transform: translateY(-4px) rotate(-6deg); } }
+.swap-row { display: grid; grid-template-columns: 92px 1fr 52px auto; align-items: center; gap: 8px; margin-top: 10px; }
+.swap-row .lbl { font-weight: 700; font-size: 0.9rem; white-space: nowrap; }
+.swap-row .lbl i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.sbar { height: 8px; background: var(--line); border-radius: 5px; overflow: hidden; }
+.sbar span { display: block; height: 100%; border-radius: 5px; background: #b87333; }
+.swap-row.r1 .sbar span { background: #aeb6bf; } .swap-row.r2 .sbar span { background: #e0a800; }
+.swap-row.r3 .sbar span { background: linear-gradient(90deg, #9fe6ff, #ffc6f0); }
+.cnt { text-align: right; font-variant-numeric: tabular-nums; }
+.swap-overlay { align-items: center; z-index: 60; background: radial-gradient(circle, rgb(60 20 28 / 0.9), rgb(10 6 8 / 0.95)); }
+.swap-reveal { width: min(80vw, 300px); text-align: center; color: #fff; animation: popin 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+.swap-card { margin: 10px 0 16px; }
+@keyframes popin { from { transform: scale(0.5) rotate(-6deg); opacity: 0; } }
+.trades-link { gap: 12px; align-items: center; color: inherit; }
+.trades-link .ico { font-size: 1.8rem; }
+.badge-n { background: #e53935; color: #fff; font-weight: 900; font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; }
 </style>

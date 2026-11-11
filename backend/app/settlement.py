@@ -106,6 +106,11 @@ def save_result(match, sets_won, sets_lost, rows, set_scores=None):
                 raise ValueError("Le statistiche non possono essere negative")
             setattr(stat, field, value if stat.played else 0)
         # numeri che di solito arrivano dallo scout: si scrivono a mano solo se il referto li manda
+        if "sets_played" in row and row.get("sets_played") not in (None, ""):
+            sets = int(row.get("sets_played") or 0)
+            if not 0 <= sets <= 5:
+                raise ValueError("I set giocati vanno da 0 a 5")
+            stat.sets_played = sets if stat.played else 0
         for field in ("attack_errors", "other_errors", "blocked", "attacks_in_play", "serves_in_play"):
             if field in row:
                 value = int(row.get(field) or 0)

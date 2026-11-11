@@ -25,12 +25,6 @@ const finished = (m) => m.sets_won === 3 || m.sets_lost === 3
 
 const items = computed(() => {
   const list = []
-  // per tutti: bustine di figurine da aprire
-  if (feature('stickers') && store.user?.packs) {
-    const n = store.user.packs
-    list.push({ key: 'packs', to: '/bustine', icon: '🎴', tone: 'go', title: `${n} ${n === 1 ? 'bustina' : 'bustine'} da aprire`,
-      detail: 'Figurine dei giocatori: aprila e completa l\'album' })
-  }
   for (const m of scout.value.filter((m) => m.can_scout && !finished(m) && feature('scout'))) {
     list.push({ key: `s${m.id}`, to: `/scout/${m.id}`, icon: '📋', tone: 'live', title: `Scout ${vs(m)}`,
       detail: m.set_scores.length ? `In corso: ${m.set_scores.map((x) => x.join('-')).join(', ')}` : 'La partita è iniziata: apri lo scout' })
