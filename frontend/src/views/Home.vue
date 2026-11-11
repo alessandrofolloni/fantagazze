@@ -1,7 +1,7 @@
 <template>
   <div class="page">
     <div class="team small muted">{{ store.rules?.team_name }} · {{ store.rules?.league_name }}</div>
-    <TodoCard v-if="store.user?.can_scout || store.user?.is_admin" />
+    <TodoCard v-if="store.user?.can_scout || store.user?.is_admin || store.user?.packs" />
     <SetupChecklist v-if="store.user?.is_admin" />
     <InstallHint />
     <NotificationsCard compact />

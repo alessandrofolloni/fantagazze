@@ -2,6 +2,45 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '2.7',
+    date: '2026-11-11',
+    title: 'Figurine e bustine',
+    items: [
+      {
+        icon: '🎴',
+        title: 'Le figurine dei compagni',
+        text: 'Ogni giocatore e l\'allenatore hanno la loro figurina in 4 rarità: bronzo, argento, oro e platino, sempre più difficili da trovare e con cornici e luccichii diversi.',
+      },
+      {
+        icon: '🎁',
+        title: 'Una bustina al giorno, più una per ogni giocata vinta',
+        text: 'Nella pagina Bustine trovi quelle da aprire, a tutto schermo; se non ne hai, il conto alla rovescia per la prossima. In ogni bustina 2 figurine di 2 giocatori diversi: la prima quasi sempre di bronzo o d\'argento, la seconda con più possibilità di oro e platino.',
+      },
+      {
+        icon: '🃏',
+        title: 'Album e obiettivi della collezione',
+        text: 'Nell\'album vedi cosa hai trovato, giocatore per giocatore o per rarità, e i doppioni. Ci sono 8 obiettivi nuovi, fino all\'album completo.',
+      },
+      {
+        icon: '✏️',
+        title: 'Referti correggibili a giornata chiusa',
+        admin: true,
+        text: 'Se mancavano dei dati l\'admin può correggere il referto anche dopo la chiusura: gli esiti si ricalcolano e i punti si sistemano con una «Correzione referto».',
+      },
+      {
+        icon: '📷',
+        title: 'Foto e avatar delle figurine',
+        admin: true,
+        text: 'In Giocatori: foto da ritagliare col dito oppure avatar pronto (per esempio fatto con un\'AI, con il testo da copiare). Senza foto la figurina resta grigia.',
+      },
+      {
+        icon: '✨',
+        title: 'Novità per tutti',
+        text: 'Da ora, quando l\'app si aggiorna, la prima volta che la apri ti diciamo cosa c\'è di nuovo.',
+      },
+    ],
+  },
+  {
     version: '2.6',
     date: '2026-11-11',
     title: 'Battuta automatica e frecce trascinabili',
@@ -239,6 +278,31 @@ export const RELEASES = [
 ]
 
 export const LATEST = RELEASES[0].version
+
+// ---- per tutti gli utenti: popup alla prima apertura dopo un aggiornamento ----
+// le voci con admin: true le vede solo l'admin (nel popup); nella sezione Novità dell'admin ci sono tutte
+const USER_KEY = 'fv_whatsnew_seen'
+const num = (v) => v.split('.').map(Number).reduce((acc, n) => acc * 1000 + n, 0)
+export function unseenForUsers(isAdmin) {
+  let seen
+  try {
+    seen = localStorage.getItem(USER_KEY)
+  } catch {
+    return []
+  }
+  // mai visto il popup su questo telefono: solo l'ultima versione, non tutta la storia
+  const list = seen ? RELEASES.filter((r) => num(r.version) > num(seen)) : RELEASES.slice(0, 1)
+  return list
+    .map((r) => ({ ...r, items: r.items.filter((it) => isAdmin || !it.admin) }))
+    .filter((r) => r.items.length)
+}
+export function markSeenForUsers() {
+  try {
+    localStorage.setItem(USER_KEY, LATEST)
+  } catch {
+    /* ignora */
+  }
+}
 const KEY = 'fv_changelog_seen'
 
 export function hasUnread() {

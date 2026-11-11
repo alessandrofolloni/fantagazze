@@ -64,6 +64,9 @@ class Player(db.Model):
     skill = db.Column(db.Integer, default=3, nullable=False)  # 1-5
     usage = db.Column(db.String(12), default="rotazione", nullable=False)
     active = db.Column(db.Boolean, default=True, nullable=False)
+    # figurine: foto caricata dall'admin e avatar disegnato da lei (file in instance/uploads)
+    photo = db.Column(db.String(120))
+    avatar = db.Column(db.String(120))
 
     def to_dict(self):
         return {
@@ -76,6 +79,7 @@ class Player(db.Model):
             "usage": self.usage,
             "starter": self.usage == "titolare",
             "active": self.active,
+            "avatar_url": f"/media/{self.avatar}" if self.avatar else None,
         }
 
 
@@ -430,3 +434,29 @@ class Feedback(db.Model):
     emailed = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
+
+
+class Pack(db.Model):
+    """Bustina di figurine: una al giorno, più una per ogni giocata vinta. contents_json dopo l'apertura."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    reason = db.Column(db.String(10), nullable=False)  # daily | win
+    note = db.Column(db.String(200), default="", nullable=False)
+    source = db.Column(db.String(40), unique=True)  # "daily:<utente>:<giorno>", "bet:<id>", "multi:<id>": niente doppioni
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    opened_at = db.Column(db.DateTime)
+    contents_json = db.Column(db.Text)
+
+    def to_dict(self):
+        return {"id": self.id, "reason": self.reason, "note": self.note, "created_at": iso(self.created_at)}
+
+
+class UserSticker(db.Model):
+    """Figurine trovate: per ogni giocatore e rarità quante copie ha l'utente."""
+    __table_args__ = (db.UniqueConstraint("user_id", "player_id", "rarity"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    player_id = db.Column(db.Integer, db.ForeignKey("player.id"), nullable=False)
+    rarity = db.Column(db.Integer, nullable=False)  # 0 bronzo, 1 argento, 2 oro, 3 platino
+    count = db.Column(db.Integer, default=1, nullable=False)
+    first_at = db.Column(db.DateTime, default=utcnow, nullable=False)

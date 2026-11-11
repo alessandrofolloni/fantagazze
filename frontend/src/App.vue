@@ -17,6 +17,7 @@
   <IntroGuide v-if="store.user && store.showIntro" @close="closeIntro" />
   <MultipleSlip v-if="store.user" @placed="onMultiple" />
   <UnlockPopup />
+  <WhatsNew />
   <div v-if="toast" class="toast">{{ toast }}</div>
 
   <router-view />
@@ -41,6 +42,7 @@ import { closeIntro, feature, refreshMe, store, formatPoints } from './api'
 import IntroGuide from './components/IntroGuide.vue'
 import MultipleSlip from './components/MultipleSlip.vue'
 import UnlockPopup from './components/UnlockPopup.vue'
+import WhatsNew from './components/WhatsNew.vue'
 import { checkAchievements } from './achievements'
 import SideMenu from './components/SideMenu.vue'
 

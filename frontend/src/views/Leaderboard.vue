@@ -38,7 +38,7 @@
           <div class="small"><b>{{ r.who }}</b> <span class="muted">{{ r.detail }}</span></div>
         </div>
       </div>
-      <p class="small muted">Accanto ai nomi gli obiettivi più rari sbloccati. <router-link to="/obiettivi"><u>Vedi tutti i 20 obiettivi</u></router-link></p>
+      <p class="small muted">Accanto ai nomi gli obiettivi più rari sbloccati. <router-link to="/obiettivi"><u>Vedi tutti gli obiettivi</u></router-link></p>
     </template>
   </div>
 </template>

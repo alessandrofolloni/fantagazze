@@ -8,8 +8,8 @@ from werkzeug.utils import secure_filename
 from sqlalchemy.exc import IntegrityError
 
 from ..auth import login_required
-from .. import features, ledger, mailer, proposals, push, report, stats
-from ..models import (Bet, BetOption, Feedback, Match, Multiple, MultipleLeg, Player, PlayerStat, Prediction,
+from .. import features, ledger, mailer, proposals, push, report, stats, stickers
+from ..models import (Bet, BetOption, Feedback, Match, Multiple, MultipleLeg, Pack, Player, PlayerStat, Prediction,
                       Proposal, PushSubscription, Transaction, User, db, iso, utcnow)
 from ..settlement import pending_stakes
 
@@ -19,7 +19,33 @@ bp = Blueprint("game", __name__)
 @bp.get("/me")
 @login_required
 def me():
-    return jsonify(user=g.user.to_dict())
+    packs = 0
+    if features.on("stickers"):
+        stickers.ensure_daily(g.user)
+        packs = Pack.query.filter_by(user_id=g.user.id, opened_at=None).count()
+    return jsonify(user={**g.user.to_dict(), "packs": packs})
+
+
+# ---------- Figurine ----------
+
+@bp.get("/stickers")
+@login_required
+@features.required("stickers")
+def sticker_album():
+    stickers.ensure_daily(g.user)
+    return jsonify(stickers.collection(g.user))
+
+
+@bp.post("/stickers/packs/<int:pack_id>/open")
+@login_required
+@features.required("stickers")
+def sticker_open(pack_id):
+    pack = db.session.get(Pack, pack_id)
+    if not pack or pack.user_id != g.user.id:
+        raise ValueError("Bustina inesistente")
+    cards = stickers.open_pack(pack)
+    db.session.commit()
+    return jsonify(cards=cards, album=stickers.collection(g.user))
 
 
 @bp.get("/rules")

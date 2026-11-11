@@ -131,15 +131,24 @@ ACHIEVEMENTS = [
     ("king_3", "🏆", "Dinastia", "Sii il re della giornata 3 volte", "kings", 3),
     ("top", "🥇", "In vetta", "Sii primo in classifica dopo una giornata", "top", 1),
     ("comeback", "🔄", "Rimonta", "Sali di almeno 3 posizioni in una giornata", "climb", 3),
+    # figurine
+    ("stk_first", "🃏", "Collezionista", "Apri la tua prima bustina di figurine", "packs_opened", 1),
+    ("stk_10", "📒", "Album avviato", "Trova 10 figurine diverse", "stk_distinct", 10),
+    ("stk_epic", "🥇", "Occhio fino", "Trova 3 figurine d'oro o di platino", "stk_epic", 3),
+    ("stk_commons", "👥", "Tutta la squadra", "Trova la figurina di bronzo di ogni giocatore", "stk_commons_pct", 100),
+    ("stk_player", "🧩", "Poker", "Trova tutte e 4 le rarità di un giocatore", "stk_player4", 1),
+    ("stk_half", "📚", "Mezzo album", "Completa metà della collezione", "stk_pct", 50),
+    ("stk_legend", "💠", "Platino", "Trova una figurina di platino", "stk_legend", 1),
+    ("stk_all", "🏅", "Album completo", "Completa tutta la collezione", "stk_pct", 100),
 ]
 
 
 # rarità, per colori e popup: bronzo facile, argento, oro, leggendario quasi impossibile
 TIERS = {
-    "bronze": {"first_bet", "first_win", "kamikaze", "bets_25"},
-    "silver": {"lucky_8", "combo", "exact_1", "golden_day", "king", "present_5", "streak_5"},
-    "gold": {"bets_100", "rich", "top", "comeback", "exact_3", "combo_4"},
-    "legendary": {"streak_10", "lucky_20", "king_3"},
+    "bronze": {"first_bet", "first_win", "kamikaze", "bets_25", "stk_first", "stk_10"},
+    "silver": {"lucky_8", "combo", "exact_1", "golden_day", "king", "present_5", "streak_5", "stk_epic", "stk_commons"},
+    "gold": {"bets_100", "rich", "top", "comeback", "exact_3", "combo_4", "stk_player", "stk_half", "stk_legend"},
+    "legendary": {"streak_10", "lucky_20", "king_3", "stk_all"},
 }
 TIER_OF = {key: tier for tier, keys in TIERS.items() for key in keys}
 
@@ -217,8 +226,11 @@ def _counters():
 
 
 def achievements():
-    """Per ogni utente i 20 obiettivi con il progresso. Restituisce {utente: [obiettivi]}."""
+    """Per ogni utente gli obiettivi con il progresso. Restituisce {utente: [obiettivi]}."""
     counters = _counters()
+    from . import stickers
+    for uid, extra in stickers.counters().items():
+        counters.setdefault(uid, Counter()).update(extra)
     out = {}
     for uid in [u.id for u in User.query]:
         cnt = counters.get(uid, Counter())

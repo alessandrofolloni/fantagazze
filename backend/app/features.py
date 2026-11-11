@@ -6,10 +6,11 @@ from flask import jsonify
 
 from .models import Setting, db
 
-DEFAULTS = {"bets": True, "scout": True, "court": False}
+DEFAULTS = {"bets": True, "scout": True, "court": False, "stickers": True}
 OFF = {"bets": "Le scommesse non sono attive in questa squadra",
        "scout": "Lo scout non è attivo in questa squadra",
-       "court": "Il campetto con le direzioni non è attivo in questa squadra"}
+       "court": "Il campetto con le direzioni non è attivo in questa squadra",
+       "stickers": "Le figurine non sono attive in questa squadra"}
 
 
 def get():

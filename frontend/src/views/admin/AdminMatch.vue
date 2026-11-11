@@ -107,7 +107,7 @@
               :class="{ 'btn-danger': armed === `opt${o.id}` }" title="Togli la proposta" @click="removeProposal(o)">
               {{ armed === `opt${o.id}` ? 'Togli?' : '✕' }}
             </button>
-            <span v-if="status === 'settled' || status === 'cancelled'" class="badge" :class="o.outcome">{{ OUTCOME_LABEL[o.outcome] }}</span>
+            <span v-if="(status === 'settled' && !correcting) || status === 'cancelled'" class="badge" :class="o.outcome">{{ OUTCOME_LABEL[o.outcome] }}</span>
             <select v-else-if="final" v-model="overrides[o.id]" class="outcome" :class="overrides[o.id]">
               <option value="pending" disabled>Da decidere</option>
               <option value="won">Vinta</option>
@@ -115,7 +115,7 @@
               <option value="void">Nulla</option>
             </select>
           </div>
-          <div v-if="final && auto[o.id] && overrides[o.id] !== auto[o.id] && status !== 'settled'" class="small muted">
+          <div v-if="final && auto[o.id] && overrides[o.id] !== auto[o.id] && (status !== 'settled' || correcting)" class="small muted">
             calcolato: {{ OUTCOME_LABEL[auto[o.id]] }}
           </div>
         </template>
@@ -128,7 +128,17 @@
       </form>
 
       <!-- REFERTO -->
-      <template v-if="['open', 'locked'].includes(match.status)">
+      <!-- giornata chiusa: il referto si può ancora correggere (per esempio dati mancanti) -->
+      <div v-if="status === 'settled' && !match.is_test" class="card">
+        <template v-if="!correcting">
+          <b>✏️ Correggere il referto?</b>
+          <p class="small muted">Se mancavano dei dati puoi modificarlo anche adesso. Attenzione: se cambiano gli esiti delle scommesse, i punti di chi le aveva giocate vengono corretti.</p>
+          <button class="btn-light btn-block" @click="correcting = true">Correggi il referto</button>
+        </template>
+        <p v-else class="small"><b>Correzione in corso.</b> Modifica il referto qui sotto e salvalo, controlla gli esiti, poi premi «Ricalcola esiti e punti».</p>
+      </div>
+
+      <template v-if="['open', 'locked'].includes(match.status) || correcting">
         <h2>Referto</h2>
         <form class="card" @submit.prevent="saveResult">
           <div class="row wrap field">
@@ -199,7 +209,17 @@
           <button class="btn-block" style="margin-top: 12px">Salva referto e calcola esiti</button>
         </form>
 
-        <div v-if="final" class="card">
+        <div v-if="final && correcting" class="card">
+          <p class="small">
+            Controlla gli esiti delle scommesse qui sopra (puoi cambiarli), poi ricalcola: chi aveva giocato una scommessa
+            che cambia esito riceve o restituisce la differenza, con un movimento «Correzione referto». Il bonus di giornata non cambia.
+          </p>
+          <button class="btn-block btn-yellow" :class="{ 'btn-danger': armed === 'resettle' }" :disabled="undecided > 0" @click="resettle">
+            {{ undecided ? `Decidi ancora ${undecided} esiti` : armed === 'resettle' ? 'Sicuro? Tocca di nuovo' : 'Ricalcola esiti e punti' }}
+          </button>
+          <button class="btn-light btn-block" style="margin-top: 8px" @click="correcting = false; load()">Annulla la correzione</button>
+        </div>
+        <div v-else-if="final" class="card">
           <p class="small">
             Controlla gli esiti qui sopra (puoi correggerli), poi chiudi la giornata: le vincite vengono accreditate e
             chi ha partecipato (giocata, multipla o pronostico) riceve il bonus di {{ store.rules?.match_bonus ?? 100 }} punti.
@@ -251,7 +271,11 @@ function apply(data) {
   startsAt.value = toLocalInput(data.match.starts_at)
   if (data.preview) {
     auto.value = data.preview
-    for (const [id, outcome] of Object.entries(data.preview)) overrides[id] = outcome
+    for (const [id, outcome] of Object.entries(data.preview)) {
+      // giornata chiusa: dove il calcolo non decide (scommesse a mano) resta l'esito di prima
+      const before = data.match.options?.find((o) => String(o.id) === id)?.outcome
+      overrides[id] = outcome === 'pending' && before && before !== 'pending' ? before : outcome
+    }
   }
   if (data.match.sets_won != null) {
     result.sets_won = data.match.sets_won
@@ -337,8 +361,23 @@ const saveResult = () =>
     const complete = sets.every(([a, b]) => a !== '' && b !== '')
     const body = { sets_won: result.sets_won, sets_lost: result.sets_lost, stats: result.stats,
       set_scores: complete ? sets : null, subs: result.subs, timeouts: result.timeouts }
-    apply(await api(`/admin/matches/${props.id}/result`, { method: 'PUT', body }))
-  }, 'Referto salvato: controlla gli esiti e chiudi la giornata')
+    apply(await api(`/admin/matches/${props.id}/result`, { method: 'PUT', body: { ...body, correct_settled: correcting.value } }))
+  }, correcting.value ? 'Referto corretto: controlla gli esiti e ricalcola' : 'Referto salvato: controlla gli esiti e chiudi la giornata')
+
+const correcting = ref(false)
+function resettle() {
+  if (!confirmTwice('resettle', 'Tocca di nuovo per ricalcolare esiti e punti della giornata')) return
+  run(async () => {
+    const data = await api(`/admin/matches/${props.id}/resettle`, { method: 'POST', body: { overrides: { ...overrides } } })
+    apply(data)
+    correcting.value = false
+    await refreshMe()
+    const c = data.changes
+    notice.value = c.options
+      ? `Ricalcolato: ${c.options} ${c.options === 1 ? 'scommessa ha' : 'scommesse hanno'} cambiato esito, ${c.moved} ${c.moved === 1 ? 'correzione' : 'correzioni'} di punti`
+      : 'Ricalcolato: nessun esito è cambiato'
+  })
+}
 
 function removeProposal(o) {
   const text = o.bets_count ? `Tocca di nuovo per togliere la proposta e rimborsare ${o.bets_count} ${o.bets_count === 1 ? 'giocata' : 'giocate'}` : 'Tocca di nuovo per togliere la proposta'

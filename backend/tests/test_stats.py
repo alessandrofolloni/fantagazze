@@ -4,7 +4,7 @@ import sqlite3
 from conftest import register
 from test_extras import _open, _opts, _settle
 
-from app import create_app
+from app import create_app, stats
 from app.config import TestConfig
 from app.models import BetOption, Match, db
 
@@ -80,7 +80,7 @@ def test_twenty_achievements_with_progress(client, admin, seeded):
     mario = register(client, "mario@test.it", "Mario")
     luigi = register(client, "luigi@test.it", "Luigi")
     data = client.get("/api/achievements", headers=mario).json
-    assert len(data["achievements"]) == 20 and data["unlocked"] == 0
+    assert len(data["achievements"]) == len(stats.ACHIEVEMENTS) == 28 and data["unlocked"] == 0
     _day(client, admin, [(mario, 500), (luigi, 100)], win=True)  # quota 9: vinta da entrambi
     data = client.get("/api/achievements", headers=mario).json
     got = {a["key"]: a for a in data["achievements"]}
@@ -89,4 +89,4 @@ def test_twenty_achievements_with_progress(client, admin, seeded):
     assert not got["lucky_20"]["unlocked"] and not got["exact_1"]["unlocked"]
     assert got["bets_25"]["progress"] == 1 and got["bets_25"]["target"] == 25
     assert got["first_win"]["unlocked_by"] == 2 and data["players"] == 3
-    assert len({a["key"] for a in data["achievements"]}) == 20
+    assert len({a["key"] for a in data["achievements"]}) == 28

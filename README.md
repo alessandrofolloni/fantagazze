@@ -112,6 +112,30 @@ Scout, referto a mano, riepilogo e PDF usano le stesse colonne, raggruppate per 
   - nella pagina di una partita aperta o chiusa c'è "📣 Condividi nel gruppo", con il messaggio pronto (apertura, oppure risultato con re, colpo grosso e classifica) da mandare su WhatsApp o copiare;
   - in Utenti c'è "💾 Copia di sicurezza", che scarica tutto il database.
 
+## Figurine
+
+Ogni giocatore e l'allenatore hanno una figurina in 4 rarità, sempre più difficili da trovare: **bronzo**, **argento**, **oro** e **platino**. Le cornici sono di metallo diverso; oro e platino hanno anche bagliori e scintille.
+
+- **Bustine:** una al giorno, che compare alla mezzanotte italiana, più una per ogni giocata vinta (singola o multipla) quando si chiude la giornata. Ogni bustina ha 2 figurine di 2 giocatori diversi: la prima con bronzo 60%, argento 30%, oro 9,5%, platino 0,5%; la seconda con bronzo 55%, argento 25%, oro 15%, platino 5%. Le probabilità stanno in `backend/app/stickers.py` (`SLOT_ODDS`). Nella pagina **Bustine** si aprono a tutto schermo; se non ce ne sono, c'è il conto alla rovescia per la prossima.
+- **Album:** nella pagina **Album figurine** si vede cosa si è trovato, per giocatore o per rarità, con i doppioni.
+- **Obiettivi:** 8 obiettivi in più sulla collezione, dalla prima bustina all'album completo.
+- **Avatar** (Admin → Giocatori):
+  - **📷 Foto:** una foto dal telefono, ritagliata col dito; diventa un ritratto leggermente cartonizzato.
+  - **📦 Carica tutti gli avatar insieme:** si scelgono tutte le immagini in un colpo; ogni file si abbina al giocatore dal nome, cioè il numero di maglia (`14.png`) o il nome come in rosa (`Rossi.png`). Lo sfondo verde (green screen) o a tinta unita viene tolto da solo.
+  - **🎨 Avatar pronto:** un'immagine già fatta, usata così com'è. Il modo migliore è un avatar "da videogioco" fatto con un'AI per immagini (Gemini, ChatGPT…) partendo dalla foto del giocatore e da una foto della maglia; **Copia testo** copia il testo da dare all'AI con il numero già inserito. Prima di caricare la foto di un compagno su un servizio esterno, chiedigli il permesso.
+  - **Scontorno sul Mac:** `strumenti/figurine.py` toglie lo sfondo da una cartella di foto (con la funzione "solleva soggetto" di macOS, gratis), le ritocca e salva i PNG trasparenti da caricare come avatar pronto:
+    `backend/.venv/bin/python strumenti/figurine.py cartella-foto cartella-avatar`
+  - Senza foto la figurina resta grigia.
+- Le figurine si spengono in Admin → Funzioni.
+
+## Correggere un referto a giornata chiusa
+
+Nella pagina admin della partita chiusa c'è **Correggi il referto**. Modifichi e salvi il referto, controlli gli esiti, poi premi **Ricalcola esiti e punti**. Chi aveva giocato una scommessa che cambia esito riceve o restituisce la differenza (movimento «Correzione referto»), lo stesso per multiple e pronostici. Il bonus di giornata e le bustine già date non cambiano.
+
+## Novità per tutti
+
+Quando esce una versione nuova (una voce in cima a `frontend/src/changelog.js`), la prima volta che ognuno riapre l'app compare un riquadro con le novità. Le voci con `admin: true` le vede solo l'admin. Chi si è appena registrato vede la guida iniziale e non anche le novità.
+
 ## Riepilogo partita e PDF
 
 - **Riepilogo:** a scommesse chiuse, nella pagina di ogni partita c'è il riepilogo, che si aggiorna in diretta durante lo scout. Contiene:

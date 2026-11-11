@@ -18,6 +18,7 @@ def _add_missing_columns():
                        "raw_probability": "FLOAT"},
         "scout_event": {"from_zone": "INTEGER", "to_zone": "INTEGER", "opp_number": "INTEGER",
                         "fx": "FLOAT", "fy": "FLOAT", "tx": "FLOAT", "ty": "FLOAT"},
+        "player": {"photo": "VARCHAR(120)", "avatar": "VARCHAR(120)"},
         "player_stat": {"sets_played": "INTEGER NOT NULL DEFAULT 0", "sets_started": "INTEGER NOT NULL DEFAULT 0",
                         "red_card": "BOOLEAN NOT NULL DEFAULT false", "attack_errors": "INTEGER NOT NULL DEFAULT 0",
                         "other_errors": "INTEGER NOT NULL DEFAULT 0", "blocked": "INTEGER NOT NULL DEFAULT 0",
@@ -68,6 +69,14 @@ def create_app(config=Config):
     @app.get("/api/health")
     def health():
         return {"ok": True}
+
+    # immagini caricate: avatar delle figurine (nomi con impronta, quindi non indovinabili e mai vecchi in cache)
+    @app.get("/media/<path:path>")
+    def media(path):
+        if not path.startswith("avatars/"):
+            return jsonify(error="Not found"), 404
+        res = send_from_directory(app.config["UPLOAD_DIR"], path, max_age=31536000)
+        return res
 
     # In produzione Flask serve anche la PWA compilata (frontend/dist).
     dist = Path(app.config["FRONTEND_DIST"])

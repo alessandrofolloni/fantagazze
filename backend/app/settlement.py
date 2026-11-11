@@ -170,6 +170,79 @@ def settle(match, overrides, bonus):
             ledger.move(user, bonus, "bonus", f"Bonus giornata {label}")
     match.status = "settled"
     match.settled_at = utcnow()
+    from . import features, stickers
+    if features.on("stickers"):
+        stickers.grant_for_wins(match)  # una bustina di figurine per ogni giocata vinta
+
+
+def _multiple_result(m):
+    """Esito e vincita di una multipla dai suoi esiti, come in resolve_multiples."""
+    statuses = [leg.status for leg in m.legs]
+    if "lost" in statuses:
+        return "lost", 0
+    if "pending" in statuses:
+        return "pending", 0
+    if all(st == "void" for st in statuses):
+        return "void", m.stake
+    odds = 1.0
+    for leg in m.legs:
+        if leg.status == "won":
+            odds *= leg.odds
+    return "won", round(m.stake * odds)
+
+
+def resettle(match, overrides):
+    """Referto corretto dopo la chiusura: si ricalcolano gli esiti e si sistemano i punti, solo la differenza.
+    Chi aveva vinto e ora perde restituisce la vincita, chi ora vince la riceve; lo stesso per multiple e
+    pronostici. Il bonus di giornata non cambia (chi ha partecipato resta lo stesso). Restituisce i cambiamenti."""
+    if match.status != "settled":
+        raise ValueError("Si ricalcolano solo le giornate già chiuse")
+    if match.sets_won is None or not is_final(match.sets_won, match.sets_lost):
+        raise ValueError("Il risultato deve essere finale (una squadra a 3 set)")
+    computed = preview(match)
+    outcomes = {}
+    for o in match.options:
+        # le scommesse decise a mano (per esempio quelle scritte dall'admin) restano come erano
+        outcomes[o.id] = computed[o.id] if computed[o.id] != "pending" else o.outcome
+    for oid, outcome in (overrides or {}).items():
+        if int(oid) in outcomes and outcome in ("won", "lost", "void"):
+            outcomes[int(oid)] = outcome
+    undecided = [o.label for o in match.options if outcomes[o.id] == "pending"]
+    if undecided:
+        raise ValueError("Esito mancante per: " + "; ".join(undecided))
+
+    changes = {"options": 0, "moved": 0}
+    note = f"Correzione referto vs {match.opponent.name}"
+    for option in match.options:
+        new = outcomes[option.id]
+        if new == option.outcome:
+            continue
+        changes["options"] += 1
+        option.outcome = new
+        for bet in option.bets:
+            payout = bet.potential_win if new == "won" else bet.stake if new == "void" else 0
+            delta = payout - (bet.payout or 0)
+            bet.status, bet.payout = new, payout
+            if delta:
+                ledger.move(bet.user, delta, "correction", f"{note}: {option.label}")
+                changes["moved"] += 1
+        for leg in MultipleLeg.query.filter_by(option_id=option.id):
+            leg.status = new
+            m = leg.multiple
+            status, payout = _multiple_result(m)
+            delta = payout - (m.payout or 0 if m.status != "pending" else 0)
+            m.status, m.payout = status, payout
+            if delta:
+                ledger.move(m.user, delta, "correction", f"{note}: multipla da {len(m.legs)}")
+                changes["moved"] += 1
+    prize = current_app.config["PREDICTION_PRIZE"]
+    for p in Prediction.query.filter_by(match_id=match.id):
+        correct = (p.sets_won, p.sets_lost) == (match.sets_won, match.sets_lost)
+        if correct != bool(p.correct) and prize:
+            ledger.move(p.user, prize if correct else -prize, "correction", f"{note}: pronostico {p.sets_won}-{p.sets_lost}")
+            changes["moved"] += 1
+        p.correct = correct
+    return changes
 
 
 def participants(match):

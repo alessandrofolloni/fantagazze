@@ -19,11 +19,11 @@ def _features(client, admin, **flags):
 
 def test_features_default_and_toggle(client, admin):
     mario = register(client, "mario@test.it", "Mario")
-    assert client.get("/api/rules").json["features"] == {"bets": True, "scout": True, "court": False}
+    assert client.get("/api/rules").json["features"] == {"bets": True, "scout": True, "court": False, "stickers": True}
     assert client.put("/api/admin/features", headers=mario, json={"bets": False}).status_code == 403
-    assert _features(client, admin, court=True) == {"bets": True, "scout": True, "court": True}
+    assert _features(client, admin, court=True) == {"bets": True, "scout": True, "court": True, "stickers": True}
     # il campetto vive dentro lo scout: spento lo scout, è spento anche lui
-    assert _features(client, admin, scout=False) == {"bets": True, "scout": False, "court": False}
+    assert _features(client, admin, scout=False) == {"bets": True, "scout": False, "court": False, "stickers": True}
     assert client.get("/api/scout/matches", headers=admin).status_code == 403
 
 

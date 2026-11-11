@@ -69,7 +69,7 @@ import { useRouter } from 'vue-router'
 import { api, feature, formatDate, formatPoints, logout, refreshMe, store } from '../api'
 import NotificationsCard from '../components/NotificationsCard.vue'
 
-const KIND = { start: 'Punti iniziali', stake: 'Puntata', payout: 'Vincita', refund: 'Rimborso', bonus: 'Bonus', adjust: 'Rettifica', prize: 'Premio pronostico' }
+const KIND = { start: 'Punti iniziali', stake: 'Puntata', payout: 'Vincita', refund: 'Rimborso', bonus: 'Bonus', adjust: 'Rettifica', prize: 'Premio pronostico', correction: 'Correzione referto' }
 const router = useRouter()
 const transactions = ref([])
 const myBadges = ref([])

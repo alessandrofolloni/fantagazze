@@ -1,3 +1,4 @@
+import { LATEST as RELEASE_NOW } from './changelog'
 import { reactive } from 'vue'
 
 const TOKEN_KEY = 'fv_token'
@@ -50,6 +51,12 @@ export function maybeShowIntro() {
   }
 }
 export function closeIntro() {
+  // chi ha appena visto la guida iniziale non ha bisogno anche delle novità di questa versione
+  try {
+    localStorage.setItem('fv_whatsnew_seen', RELEASE_NOW)
+  } catch {
+    /* ignora */
+  }
   store.showIntro = false
   try {
     localStorage.setItem(introKey(store.user), '1')

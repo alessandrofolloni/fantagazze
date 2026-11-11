@@ -30,6 +30,8 @@ const LIST = [
     detail: 'Scommesse a punti, multiple, pronostici, classifica e obiettivi.' },
   { key: 'scout', icon: '📋', title: 'Scout',
     detail: 'Punto per punto durante la partita: punteggio, tabellino e posizioni in campo.' },
+  { key: 'stickers', icon: '🃏', title: 'Figurine',
+    detail: 'Album con le figurine di giocatori e allenatore in 4 rarità: una bustina al giorno e una in più per ogni giocata vinta. Le foto si caricano in Giocatori.' },
   { key: 'court', icon: '🏐', title: 'Campetto con le direzioni (dentro lo Scout)',
     detail: 'Si usa nella schermata dello Scout: dopo ogni attacco o battuta si trascina col dito la freccia, da dove parte a dove arriva la palla. Vale anche per gli attacchi loro, con il numero di chi attacca. Le frecce si vedono nel riepilogo della partita, filtrabili per giocatore e fondamentale, e nel PDF. Serve lo Scout acceso.' },
 ]

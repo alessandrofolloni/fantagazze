@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file
 
-from .. import ai_bets, features, ledger, push, report, settlement
+from .. import ai_bets, features, ledger, push, report, settlement, stickers
 from ..auth import admin_required
 from ..generator import DEFAULT_COUNT, generate_options, load_history, odds_for, usage_estimate
 from ..models import (ROLES, USAGES, Bet, BetOption, Match, Multiple, Opponent, Player, Prediction, Proposal,
@@ -162,6 +162,30 @@ def setup_status():
 def update_player(player_id):
     player = db.get_or_404(Player, player_id)
     _apply_player(player, _body())
+    db.session.commit()
+    return jsonify(player=player.to_dict())
+
+
+# ---------- Figurine: foto, avatar e maglia ----------
+
+@bp.post("/players/<int:player_id>/photo")
+@admin_required
+def player_photo(player_id):
+    """Foto del giocatore, già ritagliata sul mezzo busto: diventa l'avatar della figurina. ready=True: avatar già
+    pronto (per esempio fatto con un'AI esterna con la nostra maglia), usato così com'è."""
+    player = db.get_or_404(Player, player_id)
+    data = _body()
+    image, raw = stickers.decode_image(data.get("image"))
+    stickers.save_avatar(player, image, raw, ready=bool(data.get("ready")))
+    db.session.commit()
+    return jsonify(player=player.to_dict())
+
+
+@bp.delete("/players/<int:player_id>/photo")
+@admin_required
+def player_photo_delete(player_id):
+    player = db.get_or_404(Player, player_id)
+    stickers.remove_avatar(player)
     db.session.commit()
     return jsonify(player=player.to_dict())
 
@@ -430,9 +454,11 @@ def lock(match_id):
 @admin_required
 def save_result(match_id):
     match = db.get_or_404(Match, match_id)
-    if match.status not in ("open", "locked"):
-        raise ValueError("Puoi refertare solo partite pubblicate e non ancora chiuse")
+    if match.status not in ("open", "locked", "settled"):
+        raise ValueError("Puoi refertare solo partite pubblicate")
     data = _body()
+    if match.status == "settled" and not data.get("correct_settled"):
+        raise ValueError("La giornata è già chiusa: conferma la correzione del referto")
     settlement.save_result(match, int(data.get("sets_won", -1)), int(data.get("sets_lost", -1)),
                            data.get("stats") or [], data.get("set_scores") or None)
     for field, high in (("subs", 30), ("timeouts", 10)):  # facoltativi: servono per le scommesse sul coach
@@ -442,6 +468,18 @@ def save_result(match_id):
         match.status = "locked"
     db.session.commit()
     return jsonify(match=_match_admin(match), preview=settlement.preview(match))
+
+
+@bp.post("/matches/<int:match_id>/resettle")
+@admin_required
+def resettle(match_id):
+    """Dopo aver corretto il referto di una giornata chiusa: ricalcola esiti e punti (solo le differenze)."""
+    match = db.get_or_404(Match, match_id)
+    if match.is_test:
+        raise ValueError("È una partita di prova")
+    changes = settlement.resettle(match, _body().get("overrides") or {})
+    db.session.commit()
+    return jsonify(match=_match_admin(match), preview=settlement.preview(match), changes=changes)
 
 
 @bp.post("/matches/<int:match_id>/settle")

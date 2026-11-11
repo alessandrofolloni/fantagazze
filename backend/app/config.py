@@ -68,11 +68,14 @@ class Config:
     PUBLISHED_PER_MATCH = int(os.environ.get("PUBLISHED_PER_MATCH", 3))  # pubblicate per utente e partita
     # ./avvia.sh prova: si entra senza password come admin (solo sul database di prova)
     PROVA = os.environ.get("PROVA") == "1" and "prova" in SQLALCHEMY_DATABASE_URI
+    # immagini caricate (foto, avatar delle figurine, maglia): accanto al database, mai sovrascritte dagli aggiornamenti
+    UPLOAD_DIR = os.environ.get("UPLOAD_DIR", str(BASE_DIR / "instance" / "uploads"))
     FRONTEND_DIST = os.environ.get("FRONTEND_DIST", str(BASE_DIR.parent / "frontend" / "dist"))
 
 
 class TestConfig(Config):
     TESTING = True
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    UPLOAD_DIR = os.environ.get("TEST_UPLOAD_DIR", "/tmp/fantagazze-test-uploads")
     ADMIN_EMAILS = ["admin@test.it"]
     INVITE_CODE = ""

@@ -236,3 +236,38 @@ def test_super_multiple_up_to_ten_legs(client, admin, seeded, app):
     assert post(ids[:5]).json["multiple"]["odds"] == 32
     rules = client.get("/api/rules").json
     assert (rules["multiple_max_legs"], rules["super_multiple_legs"], rules["multiple_max_odds"]) == (10, 5, 500)
+
+
+def test_correct_settled_referto_moves_only_the_difference(client, admin, seeded):
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    win, custom, aces = _opts(mid, "win", "custom", "team_aces_min")
+    client.post("/api/bets", headers=mario, json={"option_id": win.id, "stake": 100})  # vinciamo
+    client.post("/api/bets", headers=luigi, json={"option_id": custom.id, "stake": 100})  # a mano: persa
+    client.post("/api/multiples", headers=mario, json={"option_ids": [win.id, custom.id], "stake": 50})
+    client.put(f"/api/matches/{mid}/prediction", headers=luigi, json={"sets_won": 3, "sets_lost": 1})
+    _settle(client, admin, mid, 3, 1)
+    bal = lambda h: client.get("/api/me", headers=h).json["user"]["balance"]
+    m0, l0 = bal(mario), bal(luigi)
+    # senza conferma la giornata chiusa non si tocca
+    body = {"sets_won": 1, "sets_lost": 3, "stats": [], "set_scores": [[20, 25], [25, 20], [20, 25], [20, 25]]}
+    assert client.put(f"/api/admin/matches/{mid}/result", headers=admin, json=body).status_code == 400
+    res = client.put(f"/api/admin/matches/{mid}/result", headers=admin, json={**body, "correct_settled": True})
+    assert res.status_code == 200, res.json
+    assert db.session.get(Match, mid).status == "settled"
+    # risultato ribaltato e la scommessa a mano ora vinta
+    res = client.post(f"/api/admin/matches/{mid}/resettle", headers=admin,
+                      json={"overrides": {str(custom.id): "won", str(aces.id): "lost"}})
+    assert res.status_code == 200, res.json
+    assert res.json["changes"]["options"] >= 2
+    win_pay, custom_pay = round(100 * win.odds), round(100 * custom.odds)
+    # Mario: restituisce la vincita di "vinciamo"; la multipla resta persa (ora per "vinciamo")
+    assert bal(mario) == m0 - win_pay
+    # Luigi: vince la scommessa a mano, perde il premio del pronostico (non era 3-1)
+    from flask import current_app
+    assert bal(luigi) == l0 + custom_pay - current_app.config["PREDICTION_PRIZE"]
+    # ricalcolare di nuovo senza cambiamenti non sposta niente
+    again = client.post(f"/api/admin/matches/{mid}/resettle", headers=admin,
+                        json={"overrides": {str(custom.id): "won", str(aces.id): "lost"}}).json["changes"]
+    assert again == {"options": 0, "moved": 0} and bal(mario) == m0 - win_pay

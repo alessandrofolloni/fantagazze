@@ -15,6 +15,8 @@
         <router-link v-if="feature('bets')" to="/classifica">🏆 Classifica</router-link>
         <router-link to="/squadra">👥 Squadra</router-link>
         <router-link to="/profilo">👤 Profilo</router-link>
+        <router-link v-if="feature('stickers')" to="/figurine">🃏 Album figurine</router-link>
+        <router-link v-if="feature('stickers')" to="/bustine">🎴 Bustine<span v-if="store.user.packs" class="count">{{ store.user.packs }}</span></router-link>
         <router-link v-if="feature('bets')" to="/obiettivi">🏅 Obiettivi</router-link>
         <a href="#" @click.prevent="store.showIntro = true">❓ Come funziona</a>
         <router-link v-if="store.rules?.feedback" to="/segnala">✉️ Segnala un problema</router-link>
@@ -99,4 +101,5 @@ nav a.router-link-active:not([href='/']), nav a.active { background: var(--line)
 .slide-enter-active, .slide-leave-active { transition: transform 0.22s ease; }
 .slide-enter-from, .slide-leave-to { transform: translateX(-100%); }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); margin-left: 6px; vertical-align: middle; }
+.count { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--yellow); color: #3a1016; font-size: 0.75rem; font-weight: 800; text-align: center; }
 </style>

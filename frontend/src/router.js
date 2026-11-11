@@ -14,6 +14,8 @@ const routes = [
   { path: '/squadra/:id', component: () => import('./views/PlayerDetail.vue'), props: true },
   { path: '/profilo', component: () => import('./views/Profile.vue') },
   { path: '/obiettivi', component: () => import('./views/Achievements.vue') },
+  { path: '/figurine', component: () => import('./views/Stickers.vue') },
+  { path: '/bustine', component: () => import('./views/Packs.vue') },
   { path: '/segnala', component: () => import('./views/Feedback.vue') },
   { path: '/scout', component: () => import('./views/ScoutMatches.vue'), meta: { scorer: true } },
   { path: '/scout/:id', component: () => import('./views/ScoutMatch.vue'), props: true, meta: { scorer: true } },
@@ -48,6 +50,7 @@ router.beforeEach(async (to) => {
   if (to.meta.admin && !store.user?.is_admin) return '/'
   if (to.meta.scorer && !(store.user?.can_scout && feature('scout'))) return '/'
   if (['/scommesse', '/classifica', '/obiettivi'].includes(to.path) && !feature('bets')) return '/'
+  if (['/figurine', '/bustine'].includes(to.path) && !feature('stickers')) return '/'
   return true
 })
 
