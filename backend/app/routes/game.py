@@ -72,6 +72,20 @@ def sticker_trades():
     return jsonify(trades=stickers.trades_of(g.user), market=stickers.market(g.user, rarity))
 
 
+@bp.post("/stickers/wishes")
+@login_required
+@features.required("stickers")
+def sticker_wish():
+    """Cuore su una figurina che cerchi (o toglilo): i compagni la vedono negli scambi."""
+    data = request.get_json(silent=True) or {}
+    try:
+        on = stickers.toggle_wish(g.user, int(data.get("player_id")), int(data.get("rarity")))
+    except (TypeError, ValueError) as e:
+        raise ValueError(str(e) if str(e) and "invalid literal" not in str(e) and "int()" not in str(e) else "Figurina non valida")
+    db.session.commit()
+    return jsonify(on=on, wishes=stickers.wishes_of(g.user.id))
+
+
 @bp.post("/stickers/trades")
 @login_required
 @features.required("stickers")
@@ -102,6 +116,8 @@ def sticker_trade_answer(trade_id, action):
     db.session.commit()
     if action == "accept":
         push.send([trade.from_user_id], "🤝 Scambio accettato", f"{g.user.name} ha accettato il tuo scambio", "/scambi")
+        for uid in (trade.from_user_id, trade.to_user_id):
+            stickers.refresh_bets(uid)  # la figurina nuova può alzare le loro quote
     try:
         rarity = int(request.args.get("rarity", trade.rarity))
     except ValueError:
@@ -120,6 +136,7 @@ def sticker_exchange():
         raise ValueError("Rarità non valida")
     card = stickers.exchange(g.user, rarity)
     db.session.commit()
+    stickers.refresh_bets(g.user.id)
     return jsonify(card=card, album=stickers.collection(g.user))
 
 
@@ -140,6 +157,7 @@ def sticker_open(pack_id):
     pack.opened_at = None  # la segna aperta open_pack, insieme al contenuto
     cards = stickers.open_pack(pack)
     db.session.commit()
+    stickers.refresh_bets(g.user.id)  # una figurina nuova alza le quote delle giocate già fatte (e ti avvisa)
     return jsonify(cards=cards, album=stickers.collection(g.user))
 
 
@@ -179,15 +197,15 @@ def match_detail(match_id):
         return jsonify(error="Partita non ancora pubblicata"), 404
     reveal = not match.accepting_bets  # chi ha giocato cosa si vede solo a scommesse chiuse
     options = []
-    best = stickers.best_rarities(g.user.id) if features.on("stickers") else {}
+    levels = stickers.boost_levels(g.user.id) if features.on("stickers") else {}
     for option in match.options:
         data = option.to_dict()
-        rarity, odds = stickers.boost_for(g.user.id, option, best)
+        rarity, pct, odds, special = stickers.boost_for(g.user.id, option, levels)
         if rarity is not None:  # la mia figurina del giocatore: quota maggiorata solo per me
-            data["boost"] = {"rarity": rarity, "pct": stickers.BOOST_PCT[rarity], "odds": odds}
+            data["boost"] = {"rarity": rarity, "pct": pct, "odds": odds, "special": special}
         mine = next((b for b in option.bets if b.user_id == g.user.id), None)
         data["my_bet"] = {"stake": mine.stake, "odds": mine.odds, "potential_win": mine.potential_win,
-                          "status": mine.status, "payout": mine.payout, "boost": mine.boost} if mine else None
+                          "status": mine.status, "payout": mine.payout, "boost": mine.boost, "boost_pct": mine.boost_pct} if mine else None
         data["bets_count"] = len(option.bets)
         if reveal:
             data["bettors"] = [{"name": b.user.name, "stake": b.stake} for b in option.bets]
@@ -259,6 +277,10 @@ def place_bet():
     min_stake = current_app.config["MIN_STAKE"]
     if stake < min_stake:
         return jsonify(error=f"La puntata minima è {min_stake} punti"), 400
+    in_multiple = (MultipleLeg.query.join(Multiple, MultipleLeg.multiple_id == Multiple.id)
+                   .filter(Multiple.user_id == g.user.id, Multiple.status == "pending", MultipleLeg.option_id == option.id).first())
+    if in_multiple:
+        return jsonify(error="Questa scommessa è già in una tua multipla: non si gioca anche da sola"), 400
 
     # Scalo il saldo con un'unica UPDATE condizionata: niente saldo negativo con richieste in parallelo.
     updated = User.query.filter(User.id == g.user.id, User.balance >= stake).update(
@@ -266,8 +288,8 @@ def place_bet():
     if not updated:
         db.session.rollback()
         return jsonify(error="Punti insufficienti"), 400
-    boost, odds = stickers.boost_for(g.user.id, option)  # figurina del giocatore: quota maggiorata
-    bet = Bet(user_id=g.user.id, option_id=option.id, stake=stake, odds=odds, boost=boost)
+    boost, pct, odds, _ = stickers.boost_for(g.user.id, option)  # figurina del giocatore: quota maggiorata
+    bet = Bet(user_id=g.user.id, option_id=option.id, stake=stake, odds=odds, boost=boost, boost_pct=pct if boost is not None else None)
     db.session.add(bet)
     db.session.add(Transaction(user_id=g.user.id, amount=-stake, kind="stake", note=f"Puntata: {option.label}"))
     try:
@@ -307,7 +329,8 @@ def change_bet(bet_id):
         _take_stake(delta, note)
     elif delta < 0:
         ledger.move(g.user, -delta, "refund", note)
-    bet.boost, odds = stickers.boost_for(g.user.id, bet.option)
+    bet.boost, pct, odds, _ = stickers.boost_for(g.user.id, bet.option)
+    bet.boost_pct = pct if bet.boost is not None else None
     bet.stake, bet.odds = stake, odds
     db.session.commit()
     db.session.refresh(g.user)
@@ -386,13 +409,19 @@ def place_multiple():
     pairs = [(o.template, o.player_id) for o in options if o.player_id]
     if len(pairs) != len(set(pairs)):
         raise ValueError("Due scommesse dello stesso tipo sullo stesso giocatore non vanno insieme")
+    # una quota già giocata da sola non va anche in multipla (si prenderebbe due volte lo stesso risultato)
+    already = Bet.query.filter(Bet.user_id == g.user.id, Bet.option_id.in_(ids), Bet.status == "pending").first()
+    if already:
+        raise ValueError(f"«{already.option.label}» l'hai già giocata da sola: non può stare anche in una multipla")
+    levels = stickers.boost_levels(g.user.id)
+    leg_odds = [stickers.boost_for(g.user.id, o, levels)[2] for o in options]  # con il bonus delle tue figurine
     odds = 1.0
-    for o in options:
-        odds *= o.odds
+    for v in leg_odds:
+        odds *= v
     odds = round(min(odds, cfg["MULTIPLE_MAX_ODDS"]), 2)
     _take_stake(stake, f"Multipla da {len(options)} scommesse")
     multiple = Multiple(user_id=g.user.id, stake=stake, odds=odds,
-                        legs=[MultipleLeg(option_id=o.id, odds=o.odds) for o in options])
+                        legs=[MultipleLeg(option_id=o.id, odds=v) for o, v in zip(options, leg_odds)])
     db.session.add(multiple)
     db.session.commit()
     db.session.refresh(g.user)

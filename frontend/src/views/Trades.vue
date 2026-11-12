@@ -39,8 +39,9 @@
         <b>1 · Tu dai</b>
         <p v-if="!data.market.my_dupes.length" class="small muted">Non hai doppioni {{ RARITY[rarity].toLowerCase() }} da offrire.</p>
         <div v-else class="strip">
-          <button v-for="pid in data.market.my_dupes" :key="pid" class="pick" :class="{ on: give === pid }" @click="give = pid">
+          <button v-for="pid in data.market.my_dupes" :key="pid" class="pick" :class="{ on: give === pid, useful: !!data.market.wanted_by[pid] }" @click="give = pid">
             <StickerCard :player="playerOf(pid)" :rarity="rarity" :count="ownedCount(pid)" small />
+            <span v-if="data.market.wanted_by[pid]" class="need">♥ {{ data.market.wanted_by[pid].join(', ') }}</span>
           </button>
         </div>
       </div>
@@ -49,6 +50,7 @@
         <p v-if="!data.market.others.length" class="small muted">Nessun compagno ha doppioni {{ RARITY[rarity].toLowerCase() }} in questo momento.</p>
         <div v-for="o in data.market.others" :key="o.user_id" class="mate">
           <div class="small"><b>{{ o.name }}</b> <span class="muted">· {{ o.useful.length ? `${o.useful.length} che ti mancano` : 'nessuna che ti manca' }}</span></div>
+          <div v-if="o.wants.length" class="small wish">♥ Cerca: {{ o.wants.map((p) => playerOf(p).name).join(', ') }}<template v-if="o.wants_from_me.length"> · <b>ce l'hai tu!</b></template></div>
           <div class="small" :class="o.useful_for_them.length ? 'ok' : 'muted'">
             {{ o.useful_for_them.length ? `🎁 Hai ${o.useful_for_them.length} ${o.useful_for_them.length === 1 ? 'doppione che gli manca' : 'doppioni che gli mancano'}` : 'Non hai doppioni che gli mancano' }}
           </div>
@@ -157,6 +159,7 @@ onMounted(load)
 
 <style scoped>
 .warn { color: #b3261e; font-weight: 600; }
+.wish { color: #b0204a; font-weight: 600; }
 .ok { color: #1b7a3a; font-weight: 600; }
 h2 { margin: 18px 0 8px; }
 .seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }

@@ -65,7 +65,7 @@ def test_daily_pack_open_and_rarities(client, admin, seeded):
     res = client.post(f"/api/stickers/packs/{pid}/open", headers=mario).json
     assert len(res["cards"]) == stickers.PACK_SIZE
     assert [c["rarity"] for c in res["cards"]] == sorted(c["rarity"] for c in res["cards"])
-    assert stickers.PACK_SIZE == 2 and len({c["player_id"] for c in res["cards"]}) == 2  # 2 giocatori diversi
+    assert stickers.PACK_SIZE == 3 and len({c["player_id"] for c in res["cards"]}) == 3  # 3 giocatori diversi
     assert sum(res["album"]["owned"].values()) == 2 * stickers.PACK_SIZE and res["album"]["packs"] == []
     assert client.post(f"/api/stickers/packs/{pid}/open", headers=mario).status_code == 400  # già aperta
     # le rarità calano: su tante estrazioni le comuni sono di più delle rare, e così via
@@ -77,7 +77,7 @@ def test_daily_pack_open_and_rarities(client, admin, seeded):
     first = sum(stickers.draw_rarity(stickers.SLOT_ODDS[0]) >= 2 for _ in range(6000))
     second = sum(stickers.draw_rarity(stickers.SLOT_ODDS[1]) >= 2 for _ in range(6000))
     assert second > 1.5 * first
-    assert stickers.SLOT_ODDS == [(60, 30, 9.5, 0.5), (55, 25, 15, 5)]
+    assert stickers.SLOT_ODDS == [(60, 30, 9.5, 0.5), (55, 28, 14, 3), (50, 28, 16, 6)]
     ach = {a["key"]: a for a in client.get("/api/achievements", headers=mario).json["achievements"]}
     assert ach["stk_first"]["unlocked"] and not ach["stk_all"]["unlocked"]
 
@@ -236,7 +236,7 @@ def test_admin_gifts_packs_and_public_profile(client, admin, seeded):
     client.post(f"/api/stickers/packs/{pack.id}/open", headers=mario)
     prof = client.get(f"/api/users/{m}/profile", headers=luigi).json
     assert prof["user"] == {"id": m, "name": "Mario"} and prof["is_me"] is False
-    assert prof["album"]["distinct"] == 2 and "email" not in str(prof)
+    assert prof["album"]["distinct"] == 3 and "email" not in str(prof)
     assert any(a["name"] == "Collezionista" for a in prof["achievements"])
 
 
@@ -253,7 +253,7 @@ def test_sticker_boosts_odds_on_that_player(client, admin, seeded):
                         UserSticker(user_id=m, player_id=p.id, rarity=2, count=1)])
     db.session.commit()
     detail = {o["id"]: o for o in client.get(f"/api/matches/{mid}", headers=mario).json["options"]}
-    assert detail[opt.id]["boost"] == {"rarity": 2, "pct": 15, "odds": 2.3}  # conta la più rara: oro
+    assert detail[opt.id]["boost"] == {"rarity": 2, "pct": 15, "odds": 2.3, "special": False}  # conta la più rara: oro
     assert "boost" not in detail[other.id]
     assert "boost" not in {o["id"]: o for o in client.get(f"/api/matches/{mid}", headers=admin).json["options"]}[opt.id]
     bet = client.post("/api/bets", headers=mario, json={"option_id": opt.id, "stake": 100}).json["bet"]
@@ -369,10 +369,11 @@ def test_team_of_the_week(client, admin, seeded):
     client.put(f"/api/admin/expansions/{totw['id']}", headers=admin, json={"drop_pct": 100})
     pack = client.get("/api/stickers", headers=mario).json["packs"][0]
     cards = client.post(f"/api/stickers/packs/{pack['id']}/open", headers=mario).json["cards"]
-    assert len(cards) == 3 and cards[-1]["special"]["theme"] == "totw"
+    assert len(cards) == 4 and cards[-1]["special"]["theme"] == "totw"
     # una carta speciale vale come un oro sulle quote (se non ha di meglio)
     uid = next(u["id"] for u in client.get("/api/admin/users", headers=admin).json["users"] if u["email"] == "mario@test.it")
-    assert stickers.best_rarities(uid)[cards[-1]["player_id"]] >= 2
+    level = stickers.boost_levels(uid)[cards[-1]["player_id"]]
+    assert level[2] is True and level[1] >= 10  # carta speciale: almeno bronzo + 5%
     # la partita dopo inizia: non si trova più; l'admin lo può forzare
     nxt = _open(client, admin)
     assert stickers.totw_open(db.session.get(Expansion, totw["id"]))
@@ -484,3 +485,116 @@ def test_jersey_green_background_removed(client, admin, seeded):
     assert saved.getpixel((5, 5))[3] == 0  # angolo: sfondo tolto
     r, g, b, a = saved.getpixel((360, 480))  # centro: la maglia resta
     assert a == 255 and r > 150 and g < 60
+
+
+def test_special_card_adds_five_points_and_open_bets_follow_new_stickers(client, admin, seeded):
+    """Carta speciale = bonus della figurina normale più rara + 5%. Una figurina trovata dopo la giocata alza la quota
+    di singole e multiple ancora aperte, con una notifica. Una quota giocata da sola non va anche in multipla."""
+    from datetime import date, timedelta
+
+    from conftest import register
+    from test_extras import _open
+
+    from app import push, stickers
+    from app.models import (Bet, BetOption, Expansion, ExpansionCard, Multiple, Player, User, UserExpansionCard, UserSticker, db)
+    mario = register(client, "mario@test.it", "Mario")
+    mid = _open(client, admin)
+    me = User.query.filter_by(name="Mario").one()
+    opts = BetOption.query.filter(BetOption.match_id == mid, BetOption.player_id.isnot(None)).all()
+    a = opts[0]
+    b = next(o for o in opts if o.player_id != a.player_id)
+    c = next(o for o in opts if o.player_id not in (a.player_id, b.player_id))
+
+    # nessuna figurina: quota normale; poi giocata singola su a e multipla con b e c
+    res = client.post("/api/bets", headers=mario, json={"option_id": a.id, "stake": 100})
+    assert res.status_code == 201 and res.json["bet"]["odds"] == a.odds
+    # già giocata da sola: non può stare in una multipla (e nemmeno al contrario)
+    assert client.post("/api/multiples", headers=mario, json={"option_ids": [a.id, b.id], "stake": 50}).status_code == 400
+    res = client.post("/api/multiples", headers=mario, json={"option_ids": [b.id, c.id], "stake": 50})
+    assert res.status_code == 201, res.json
+    mult_before = res.json["multiple"]["odds"]
+    assert client.post("/api/bets", headers=mario, json={"option_id": b.id, "stake": 50}).status_code == 400
+
+    # trovo la figurina oro di a e la bronzo di b: le quote aperte salgono, una notifica per l'utente
+    sent = []
+    import app.push as pushmod
+    orig = pushmod.send
+    pushmod.send = lambda ids, title, body, url="/": sent.append((ids, title, body)) or 0
+    try:
+        db.session.add(UserSticker(user_id=me.id, player_id=a.player_id, rarity=2, count=1))
+        db.session.add(UserSticker(user_id=me.id, player_id=b.player_id, rarity=0, count=1))
+        db.session.commit()
+        assert stickers.refresh_bets(me.id) == 2
+    finally:
+        pushmod.send = orig
+    assert Bet.query.filter_by(user_id=me.id).one().odds == round(a.odds * 1.15, 2)
+    assert Multiple.query.filter_by(user_id=me.id).one().odds > mult_before
+    assert sent and "figurina" in sent[0][1] and sent[0][0] == [me.id]
+    assert stickers.refresh_bets(me.id) == 0  # niente di nuovo: niente notifiche in più
+
+    # carta speciale: +5% sopra la figurina normale più rara (oro 15% → 20%); senza figurine normali vale come un bronzo (5+5)
+    exp = Expansion(name="Prova", theme="speciale", starts_on=date.today() - timedelta(days=1),
+                    ends_on=date.today() + timedelta(days=1), packs_per_day=1, cards_per_pack=1, kind="limited")
+    db.session.add(exp)
+    db.session.flush()
+    for pid in (a.player_id, c.player_id):
+        card = ExpansionCard(expansion_id=exp.id, player_id=pid)
+        db.session.add(card)
+        db.session.flush()
+        db.session.add(UserExpansionCard(user_id=me.id, card_id=card.id, count=1))
+    db.session.commit()
+    levels = stickers.boost_levels(me.id)
+    assert levels[a.player_id][1] == 20 and levels[a.player_id][2] is True
+    assert levels[c.player_id][1] == 10
+    assert levels[b.player_id][1] == 5  # solo bronzo normale
+
+
+def test_admin_configures_pack_contents(client, admin, seeded):
+    """L'admin sceglie quante carte ha la bustina e con che probabilità esce ogni rarità, carta per carta."""
+    from conftest import register
+    mario = register(client, "mario@test.it", "Mario")
+    base = client.get("/api/admin/pack-config", headers=admin).json
+    assert base["cards"] == 3 and len(base["odds"]) == 3 and base["max_cards"] == 6
+    # solo l'admin; ogni carta deve fare 100
+    assert client.put("/api/admin/pack-config", headers=mario, json={"cards": 1, "odds": [[25, 25, 25, 25]]}).status_code == 403
+    bad = client.put("/api/admin/pack-config", headers=admin, json={"cards": 2, "odds": [[50, 30, 10, 5], [100, 0, 0, 0]]})
+    assert bad.status_code == 400 and "fare 100" in bad.json["error"]
+    assert client.put("/api/admin/pack-config", headers=admin, json={"cards": 2, "odds": [[100, 0, 0, 0]]}).status_code == 400
+    assert client.put("/api/admin/pack-config", headers=admin, json={"cards": 9, "odds": [[100, 0, 0, 0]] * 9}).status_code == 400
+    ok = client.put("/api/admin/pack-config", headers=admin, json={"cards": 4, "odds": [[0, 0, 0, 100]] * 4})
+    assert ok.status_code == 200 and ok.json["cards"] == 4
+    album = client.get("/api/stickers", headers=mario).json
+    assert album["pack_size"] == 4 and album["slot_odds"] == [[0, 0, 0, 100]] * 4
+    assert album["rarities"][3]["chance"] == 100  # le probabilità mostrate sono quelle vere
+    pid = next(p["id"] for p in album["packs"])
+    cards = client.post(f"/api/stickers/packs/{pid}/open", headers=mario).json["cards"]
+    assert len([c for c in cards if "slot" in c]) == 4 and all(c["rarity"] == 3 for c in cards if "slot" in c)
+    # valori di base
+    back = client.put("/api/admin/pack-config", headers=admin, json={"reset": True}).json
+    assert back["cards"] == 3 and back["odds"] == base["odds"]
+
+
+def test_wishes_show_up_in_trades(client, admin, seeded):
+    """Il cuore sulle figurine che cerchi: i compagni lo vedono negli scambi e sanno cosa ti serve."""
+    from conftest import register
+
+    from app.models import User, UserSticker, db
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    me = User.query.filter_by(name="Mario").one()
+    lu = User.query.filter_by(name="Luigi").one()
+    pid = client.get("/api/stickers", headers=mario).json["players"][0]["id"]
+    # Mario ha due bronzo di quel giocatore (un doppione); Luigi non ce l'ha e lo cerca
+    db.session.add(UserSticker(user_id=me.id, player_id=pid, rarity=0, count=2))
+    db.session.commit()
+    res = client.post("/api/stickers/wishes", headers=luigi, json={"player_id": pid, "rarity": 0})
+    assert res.json["on"] is True and res.json["wishes"] == [{"player_id": pid, "rarity": 0}]
+    market = client.get("/api/stickers/trades?rarity=0", headers=mario).json["market"]
+    row = next(o for o in market["others"] if o["name"] == "Luigi")
+    assert row["wants"] == [pid] and row["wants_from_me"] == [pid] and market["wanted_by"][str(pid)] == ["Luigi"]
+    # chi ha già la figurina non la cerca; il cuore si toglie con un secondo tocco; c'è un tetto
+    assert client.post("/api/stickers/wishes", headers=mario, json={"player_id": pid, "rarity": 0}).status_code == 400
+    assert client.post("/api/stickers/wishes", headers=luigi, json={"player_id": pid, "rarity": 0}).json["on"] is False
+    assert client.post("/api/stickers/wishes", headers=luigi, json={"player_id": 99999, "rarity": 0}).status_code == 400
+    assert client.post("/api/stickers/wishes", headers=luigi, json={"player_id": pid, "rarity": 9}).status_code == 400
+    assert lu.id and client.get("/api/stickers", headers=luigi).json["wishes"] == []

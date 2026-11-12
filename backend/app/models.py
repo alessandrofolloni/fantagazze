@@ -289,6 +289,9 @@ class BetOption(db.Model):
         return data
 
 
+BOOST_PCT_OLD = [5, 10, 15, 25]  # per le giocate fatte prima che si salvasse la percentuale
+
+
 class Bet(db.Model):
     __table_args__ = (db.UniqueConstraint("user_id", "option_id"),)
 
@@ -298,6 +301,7 @@ class Bet(db.Model):
     stake = db.Column(db.Integer, nullable=False)
     odds = db.Column(db.Float, nullable=False)  # quota al momento della giocata (con l'eventuale bonus figurina)
     boost = db.Column(db.Integer)  # rarità della figurina che ha maggiorato la quota (0 bronzo … 3 platino)
+    boost_pct = db.Column(db.Integer)  # percentuale di bonus applicata (con una carta speciale sono 5 punti in più)
     status = db.Column(db.String(8), default="pending", nullable=False)
     payout = db.Column(db.Integer, default=0, nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
@@ -316,7 +320,7 @@ class Bet(db.Model):
             "match": self.option.match.to_dict(),
             "stake": self.stake,
             "odds": self.odds,
-            "boost": self.boost,
+            "boost": self.boost, "boost_pct": self.boost_pct if self.boost_pct is not None else (BOOST_PCT_OLD[self.boost] if self.boost is not None else None),
             "potential_win": self.potential_win,
             "status": self.status,
             "payout": self.payout,
@@ -475,6 +479,16 @@ class Pack(db.Model):
     def to_dict(self):
         return {"id": self.id, "reason": self.reason, "note": self.note, "created_at": iso(self.created_at),
                 "expansion_id": self.expansion_id}
+
+
+class Wish(db.Model):
+    """Figurina che l'utente cerca (il cuore nell'album): i compagni la vedono quando propongono uno scambio."""
+    __table_args__ = (db.UniqueConstraint("user_id", "player_id", "rarity"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    player_id = db.Column(db.Integer, db.ForeignKey("player.id"), nullable=False)
+    rarity = db.Column(db.Integer, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 
 class UserSticker(db.Model):

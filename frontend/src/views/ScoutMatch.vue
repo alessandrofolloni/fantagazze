@@ -16,7 +16,9 @@
       </div>
 
       <!-- campetto: si capisce subito se è acceso, e dove si accende -->
-      <span v-if="s.court_enabled" class="court-chip">🏐 Campetto acceso: dopo attacchi e battute trascini la freccia</span>
+      <button v-if="s.court_enabled" type="button" class="court-chip" :class="{ off: !arrowsOn }" @click="toggleArrows">
+        🏹 Frecce {{ arrowsOn ? 'accese: dopo attacchi e battute trascini la freccia' : 'spente: i punti si segnano senza freccia (tocca per riaccenderle)' }}
+      </button>
       <router-link v-else-if="store.user.is_admin" to="/admin/funzioni" class="court-chip off">🏐 Campetto spento · accendilo in Admin → Funzioni</router-link>
 
       <div class="layout">
@@ -693,7 +695,7 @@ function touch(kind, playerId, quality) {
 function rally(playerId) {
   const body = { kind: 'rally', detail: action.value, player_id: playerId }
   if (opt.value.scout_quality && rallyQ.value) body.quality = rallyQ.value
-  if (s.value.court_enabled) {
+  if (courtOn.value) {
     courtBody.value = body
     sheet.value = 'court'
     return
@@ -732,8 +734,27 @@ function confirmEnd() {
   pendingEnd = null
 }
 // attacchi su cui, con il campetto acceso, si chiede la freccia: nostri (punto, errore, murata) e loro
+// la freccia si chiede se il campetto è acceso dall'admin e lo scout non l'ha spenta con il suo interruttore (utile
+// quando il gioco è veloce): la scelta resta sul telefono
+const ARROWS_KEY = 'fv_scout_arrows'
+const arrowsOn = ref((() => {
+  try {
+    return localStorage.getItem(ARROWS_KEY) !== '0'
+  } catch {
+    return true
+  }
+})())
+const courtOn = computed(() => !!s.value?.court_enabled && arrowsOn.value)
+function toggleArrows() {
+  arrowsOn.value = !arrowsOn.value
+  try {
+    localStorage.setItem(ARROWS_KEY, arrowsOn.value ? '1' : '0')
+  } catch {
+    /* il telefono non salva: vale per questa partita */
+  }
+}
 function wantsCourt(b) {
-  if (!s.value.court_enabled) return false
+  if (!courtOn.value) return false
   if (b.kind === 'point_us') return ['attack', 'ace'].includes(b.detail)
   if (b.kind === 'point_them') return b.detail === 'opp_point' || (['attack_error', 'blocked', 'serve_error'].includes(b.detail) && b.player_id)
   return false
@@ -877,7 +898,7 @@ onUnmounted(() => {
 }
 .toast-enter-active, .toast-leave-active { transition: opacity 0.2s, transform 0.2s; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translate(-50%, 10px); }
-.court-chip { display: inline-block; margin: 0 0 10px; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--green-bg); color: var(--green); }
+.court-chip { border: 0; cursor: pointer; text-align: left; display: inline-block; margin: 0 0 10px; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--green-bg); color: var(--green); }
 .court-chip.off { background: var(--line); color: var(--muted); }
 .pt { height: 96px; font-size: 1.5rem; font-weight: 800; border-radius: var(--radius); }
 .pt.us { background: var(--green); }

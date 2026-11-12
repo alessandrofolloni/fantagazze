@@ -2,6 +2,54 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '3.3',
+    date: '2026-11-13',
+    title: 'Figurine più generose e quote che si aggiornano',
+    items: [
+      {
+        icon: '🃏',
+        title: 'Bustine con 3 figurine e probabilità visibili',
+        text: 'Ogni bustina ha ora 3 figurine di giocatori diversi. Tocca «ℹ️ Probabilità» sulla bustina per vedere cosa può uscire, comprese le carte speciali e le maglie diamante.',
+      },
+      {
+        icon: '🎛️',
+        title: 'Bustine configurabili dall\'admin',
+        text: 'In Admin → Funzioni dell\'app → «Contenuto delle bustine» scegli quante carte ha una bustina (da 1 a 6) e con che probabilità esce ogni rarità, carta per carta. «Valori di base» ripristina tutto.',
+        admin: true,
+      },
+      {
+        icon: '⭐',
+        title: 'Carte speciali: +5% in più',
+        text: 'Una carta speciale (Team of the Week, edizioni) dà il bonus della tua figurina normale più rara di quel giocatore più il 5%: con l\'argento sono 10% + 5% = 15%. Senza figurine normali vale come un bronzo più 5%.',
+      },
+      {
+        icon: '📈',
+        title: 'Le quote seguono le figurine nuove',
+        text: 'Se trovi una figurina dopo aver giocato, le quote delle tue giocate ancora aperte (anche le multiple) salgono da sole e ricevi una notifica.',
+      },
+      {
+        icon: '🚫',
+        title: 'Una quota, o da sola o in multipla',
+        text: 'Una scommessa già giocata da sola non può stare anche in una multipla, e viceversa.',
+      },
+      {
+        icon: '♥',
+        title: 'Figurine cercate',
+        text: 'Nell\'album tocca una figurina che ti manca e premi «♥ Cerco»: i compagni lo vedono negli scambi e sanno cosa ti serve. Nei doppioni, il pulsante per scambiarli sta in evidenza.',
+      },
+      {
+        icon: '🏹',
+        title: 'Frecce dello scout a comando',
+        text: 'Con il campetto acceso, lo scout può spegnere e riaccendere le frecce con un tocco quando il gioco è veloce. Resta sul suo telefono.',
+      },
+      {
+        icon: '👋',
+        title: 'Guida iniziale rifatta',
+        text: 'La guida che vedi al primo accesso è nuova: Home, barra in basso, scommesse, figurine, bonus e scambi. La rivedi da «Come funziona» nel menu.',
+      },
+    ],
+  },
+  {
     version: '3.2',
     date: '2026-11-12',
     title: 'Le mie statistiche, account e privacy',

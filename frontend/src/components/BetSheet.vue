@@ -10,7 +10,7 @@
         <div class="odds" :class="{ boosted: option.boost }">{{ formatOdds(odds) }}</div>
       </div>
       <div v-if="option.boost" class="boost small" :class="`r${option.boost.rarity}`">
-        🃏 Hai la figurina {{ option.boost.rarity === 2 ? 'oro o speciale' : RARITY[option.boost.rarity] }} del giocatore: quota {{ formatOdds(option.odds) }} → <b>{{ formatOdds(option.boost.odds) }}</b> (+{{ option.boost.pct }}%)
+        🃏 Hai la figurina {{ option.boost.special ? `speciale (${RARITY[option.boost.rarity].toLowerCase()} + 5%)` : RARITY[option.boost.rarity].toLowerCase() }} del giocatore: quota {{ formatOdds(option.odds) }} → <b>{{ formatOdds(option.boost.odds) }}</b> (+{{ option.boost.pct }}%)
       </div>
 
       <div v-if="error" class="error" style="margin-top: 12px">{{ error }}</div>

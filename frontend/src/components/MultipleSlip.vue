@@ -17,7 +17,7 @@
         </p>
         <div v-for="o in store.slip" :key="o.id" class="leg row">
           <span class="grow small">{{ o.label }}</span>
-          <span class="odds small-odds">{{ formatOdds(o.odds) }}</span>
+          <span class="odds small-odds">{{ formatOdds(o.boost?.odds ?? o.odds) }}</span>
           <button type="button" class="btn-light btn-small" title="Togli" @click="remove(o)">✕</button>
         </div>
         <p v-if="store.slip.length < 2" class="small warn">Aggiungi almeno un'altra scommessa: tocca una scommessa e poi «Aggiungi alla multipla».</p>
@@ -49,7 +49,7 @@ const superFrom = computed(() => store.rules?.super_multiple_legs ?? 5)
 const superMulti = computed(() => isSuper(store.slip.length))
 const balance = computed(() => store.user?.balance ?? 0)
 const minStake = computed(() => store.rules?.min_stake ?? 10)
-const total = computed(() => Math.min(maxOdds.value, store.slip.reduce((acc, o) => acc * o.odds, 1)))
+const total = computed(() => Math.min(maxOdds.value, store.slip.reduce((acc, o) => acc * (o.boost?.odds ?? o.odds), 1)))
 const valid = computed(() => store.slip.length >= 2 && Number.isInteger(stake.value) && stake.value >= minStake.value && stake.value <= balance.value)
 const potential = computed(() => (valid.value ? Math.round(stake.value * total.value) : 0))
 

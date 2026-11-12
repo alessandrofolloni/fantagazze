@@ -130,14 +130,16 @@ def test_bonus_only_for_who_took_part(client, admin, seeded):
 def test_admin_fixes_odds_after_publish_and_refunds(client, admin, seeded):
     mid = _open(client, admin)
     mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
     win3, other, extra = _opts(mid, "win_3_0", "team_aces_min", "custom")
     win3.odds = 19.0
     db.session.commit()
+    # Mario gioca la singola, Luigi la multipla (la stessa quota non va in singola e in multipla insieme)
     assert client.post("/api/bets", headers=mario, json={"option_id": win3.id, "stake": 100}).status_code == 201
-    assert client.post("/api/multiples", headers=mario,
+    assert client.post("/api/multiples", headers=luigi,
                        json={"option_ids": [win3.id, other.id], "stake": 100}).status_code == 201
     assert client.post("/api/bets", headers=mario, json={"option_id": extra.id, "stake": 50}).status_code == 201
-    assert client.get("/api/me", headers=mario).json["user"]["balance"] == 750
+    assert client.get("/api/me", headers=mario).json["user"]["balance"] == 850
 
     res = client.put(f"/api/admin/options/{win3.id}", headers=admin, json={"odds": 8, "label": "non cambia"})
     assert res.status_code == 200, res.json
@@ -145,6 +147,7 @@ def test_admin_fixes_odds_after_publish_and_refunds(client, admin, seeded):
     assert res.json["option"]["label"] != "non cambia"  # dopo la pubblicazione si cambia solo la quota
     # rimborsate singola e multipla, la giocata sull'altra scommessa resta
     assert client.get("/api/me", headers=mario).json["user"]["balance"] == 950
+    assert client.get("/api/me", headers=luigi).json["user"]["balance"] == 1000
     assert Multiple.query.count() == 0
     # si può rigiocare alla quota nuova
     bet = client.post("/api/bets", headers=mario, json={"option_id": win3.id, "stake": 100}).json

@@ -27,6 +27,34 @@
         </div>
       </div>
 
+      <!-- doppioni pronti per lo scambio: ben visibile, senza cercarlo in fondo -->
+      <div v-if="swappable.length" class="card swap-now">
+        <b>🔁 Hai doppioni da scambiare!</b>
+        <div v-for="e in swappable" :key="e.rarity" class="row between swap-line" :class="`r${e.rarity}`">
+          <span class="small">{{ e.dupes }} doppioni {{ album.rarities[e.rarity].label.toLowerCase() }} → una figurina nuova</span>
+          <button class="btn-yellow btn-small" :disabled="swapping" @click="doSwap(e)">Scambia {{ album.exchange_cost }}</button>
+        </div>
+        <span class="small muted">Oppure proponili a un compagno in <router-link to="/scambi" class="link">Scambi</router-link>.</span>
+      </div>
+
+      <!-- Team of the Week: subito sotto i progressi, per non cercarlo in fondo -->
+      <details v-if="album.totw" class="card exp fold th-totw" :open="album.totw.open.length > 0 || album.totw.found > 0">
+        <summary class="row between">
+          <b>🌟 Team of the Week</b>
+          <span class="small">{{ album.totw.found }} {{ album.totw.found === 1 ? 'trovata' : 'trovate' }}</span>
+        </summary>
+        <div class="small exp-when">{{ album.totw.open.length
+          ? `Questa settimana: ${album.totw.open.map((id) => playerById(id).name).join(' e ')}, nelle bustine normali (${album.totw.drop_pct}% a bustina)${album.totw.until_label ? ` fino all'inizio della partita ${album.totw.until_label}` : ''}.`
+          : 'I migliori di ogni partita. Ogni settimana nuove carte nelle bustine normali, fino alla partita dopo.' }}</div>
+        <div class="grid exp-grid">
+          <div v-for="c in album.totw.cards" :key="c.id" class="cell">
+            <StickerCard :player="playerById(c.player_id)" :rarity="3" :owned="c.count > 0" :count="c.count" small
+              :special="{ theme: 'totw', name: c.name, title: c.title, image_url: c.image_url, nth: c.nth }" />
+            <span class="totw-cap"><b>{{ c.match }}</b><span>{{ fmtShort(c.match_at) }} · {{ c.nth === 1 ? '1ª volta' : `${c.nth}ª volta` }}</span></span>
+          </div>
+        </div>
+      </details>
+
       <div class="tabs">
         <button :class="{ active: view === -1 }" @click="view = -1">Giocatori</button>
         <button v-for="(r, i) in album.rarities" :key="r.key" :class="{ active: view === i }" @click="view = i">{{ r.label }}</button>
@@ -87,22 +115,6 @@
       </details>
 
       <!-- Team of the Week: un solo raccoglitore con le carte di tutte le settimane -->
-      <details v-if="album.totw" class="card exp fold th-totw" :open="album.totw.open.length > 0">
-        <summary class="row between">
-          <b>🌟 Team of the Week</b>
-          <span class="small">{{ album.totw.found }} {{ album.totw.found === 1 ? 'trovata' : 'trovate' }}</span>
-        </summary>
-        <div class="small exp-when">{{ album.totw.open.length
-          ? `Questa settimana: ${album.totw.open.map((id) => playerById(id).name).join(' e ')}, nelle bustine normali (${album.totw.drop_pct}% a bustina)${album.totw.until_label ? ` fino all'inizio della partita ${album.totw.until_label}` : ''}.`
-          : 'I migliori di ogni partita. Ogni settimana nuove carte nelle bustine normali, fino alla partita dopo.' }}</div>
-        <div class="grid exp-grid">
-          <div v-for="c in album.totw.cards" :key="c.id" class="cell">
-            <StickerCard :player="playerById(c.player_id)" :rarity="3" :owned="c.count > 0" :count="c.count" small
-              :special="{ theme: 'totw', name: c.name, title: c.title, image_url: c.image_url, nth: c.nth }" />
-            <span class="totw-cap"><b>{{ c.match }}</b><span>{{ fmtShort(c.match_at) }} · {{ c.nth === 1 ? '1ª volta' : `${c.nth}ª volta` }}</span></span>
-          </div>
-        </div>
-      </details>
 
       <!-- espansioni a tempo limitato -->
       <template v-for="e in album.expansions || []" :key="e.id">
@@ -139,8 +151,14 @@
       <div class="sheet">
         <div class="row between"><h2 class="tight">{{ detail.name }}</h2><button class="btn-light btn-small" @click="detail = null">Chiudi</button></div>
         <div class="four">
-          <StickerCard v-for="r in 4" :key="r" :player="detail" :rarity="r - 1" :owned="count(detail.id, r - 1) > 0" :count="count(detail.id, r - 1)" />
+          <div v-for="r in 4" :key="r" class="four-cell">
+            <StickerCard :player="detail" :rarity="r - 1" :owned="count(detail.id, r - 1) > 0" :count="count(detail.id, r - 1)" />
+            <button v-if="!count(detail.id, r - 1)" class="heart" :class="{ on: wished(detail.id, r - 1) }" @click="toggleWish(detail.id, r - 1)">
+              {{ wished(detail.id, r - 1) ? '♥ La cerco' : '♡ Cerco' }}
+            </button>
+          </div>
         </div>
+        <p class="small muted">Con ♥ segni le figurine che cerchi: i compagni lo vedono negli scambi (al massimo 12).</p>
       </div>
     </div>
 
@@ -160,6 +178,16 @@ const album = ref(null)
 const error = ref('')
 const view = ref(-1)
 const detail = ref(null)
+const swappable = computed(() => (album.value?.exchange || []).filter((e) => canSwap(e)))
+const wished = (pid, r) => !!album.value?.wishes?.some((w) => w.player_id === pid && w.rarity === r)
+async function toggleWish(pid, r) {
+  error.value = ''
+  try {
+    album.value.wishes = (await api('/stickers/wishes', { method: 'POST', body: { player_id: pid, rarity: r } })).wishes
+  } catch (e) {
+    error.value = e.message
+  }
+}
 
 const count = (pid, r) => album.value.owned[`${pid}:${r}`] || 0
 const fmtDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })
@@ -234,6 +262,11 @@ onMounted(load)
 .overlay { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 0.5); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 640px; max-height: 90vh; overflow-y: auto; background: var(--card); border-radius: 20px 20px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
 .tight { margin: 0; }
+.swap-now { border: 2px solid var(--yellow); }
+.swap-line { margin-top: 6px; gap: 8px; }
+.four-cell { display: flex; flex-direction: column; gap: 6px; }
+.heart { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 5px 8px; font-weight: 700; font-size: 0.8rem; }
+.heart.on { background: #ffe3ea; border-color: #e0557a; color: #b0204a; }
 .four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 @media (min-width: 560px) { .four { grid-template-columns: repeat(4, minmax(0, 1fr)); } .overlay { align-items: center; } .sheet { border-radius: 20px; } }
 @keyframes bob { 50% { transform: translateY(-4px) rotate(-6deg); } }

@@ -27,13 +27,36 @@
           </div>
           <p class="small muted">24 = una al giorno, dalla mezzanotte. Minimo {{ packMin }} ore. Le bustine per le giocate vinte non cambiano.</p>
         </form>
+
+        <h2>Contenuto delle bustine</h2>
+        <form class="card" @submit.prevent="savePackConfig">
+          <label for="cards">Carte per bustina</label>
+          <input id="cards" v-model.number="cfg.cards" type="number" min="1" :max="cfg.max" required @change="resize" />
+          <p class="small muted">Per ogni carta, la probabilità (in %) di ogni rarità: le quattro devono fare 100.</p>
+          <table class="small cfg">
+            <thead><tr><th /><th v-for="r in cfg.rarities" :key="r">{{ r }}</th><th>Totale</th></tr></thead>
+            <tbody>
+              <tr v-for="(o, i) in cfg.odds" :key="i">
+                <td>{{ i + 1 }}ª</td>
+                <td v-for="(v, j) in o" :key="j"><input v-model.number="o[j]" type="number" min="0" max="100" step="0.1" /></td>
+                <td :class="{ bad: Math.abs(sum(o) - 100) > 0.01 }">{{ Math.round(sum(o) * 100) / 100 }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="row">
+            <button class="btn-small" :disabled="saving">Salva</button>
+            <button type="button" class="btn-light btn-small" @click="resetPackConfig">Valori di base</button>
+          </div>
+          <p class="small muted">Chi apre una bustina può vedere queste probabilità con «ℹ️ Probabilità». Le carte speciali (Team of the Week,
+            edizioni, maglie diamante) hanno la loro percentuale nelle Espansioni.</p>
+        </form>
       </template>
     </template>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { api, store } from '../../api'
 import AdminNav from '../../components/AdminNav.vue'
 
@@ -79,6 +102,34 @@ async function toggle(key, value) {
   }
 }
 
+const cfg = reactive({ cards: 3, max: 6, odds: [], rarities: [], default: [] })
+const sum = (o) => o.reduce((a, b) => a + (Number(b) || 0), 0)
+function resize() {
+  const n = Math.min(cfg.max, Math.max(1, Number(cfg.cards) || 1))
+  cfg.cards = n
+  while (cfg.odds.length < n) cfg.odds.push([...(cfg.default[cfg.odds.length] || cfg.default[cfg.default.length - 1])])
+  cfg.odds.length = n
+}
+async function loadPackConfig() {
+  Object.assign(cfg, await api('/admin/pack-config'))
+}
+async function savePackConfig() {
+  error.value = notice.value = ''
+  try {
+    Object.assign(cfg, await api('/admin/pack-config', { method: 'PUT', body: { cards: cfg.cards, odds: cfg.odds } }))
+    notice.value = 'Contenuto delle bustine salvato'
+  } catch (e) {
+    error.value = e.message
+  }
+}
+async function resetPackConfig() {
+  try {
+    Object.assign(cfg, await api('/admin/pack-config', { method: 'PUT', body: { reset: true } }))
+    notice.value = 'Valori di base ripristinati'
+  } catch (e) {
+    error.value = e.message
+  }
+}
 const packHours = ref(24)
 const packMin = ref(6)
 async function savePacks() {
@@ -98,6 +149,7 @@ onMounted(async () => {
     const packs = await api('/admin/packs')
     packHours.value = packs.hours
     packMin.value = packs.min
+    await loadPackConfig()
   } catch (e) {
     error.value = e.message
   }
@@ -105,6 +157,10 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.cfg { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.cfg th, .cfg td { padding: 3px; text-align: center; }
+.cfg input { width: 100%; min-width: 48px; padding: 6px 4px; text-align: center; }
+.cfg .bad { color: var(--red); font-weight: 800; }
 .feature { align-items: center; cursor: pointer; }
 .feature.off { opacity: 0.5; }
 .ico { font-size: 1.4rem; }

@@ -14,17 +14,19 @@ from flask import current_app
 from PIL import Image, ImageOps
 
 from . import moderation
-from .models import (Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Setting, Trade, User,
+from .models import (Wish, Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Setting, Trade, User,
                      UserExpansionCard, UserJersey, UserSticker, db, utcnow)
 
 ROME = ZoneInfo("Europe/Rome")
 # chiave, nome, probabilità media (%): sempre più rare
 RARITIES = [("bronzo", "Bronzo", 57.5), ("argento", "Argento", 27.5), ("oro", "Oro", 12.25), ("platino", "Platino", 2.75)]
-# ogni bustina: 2 figurine di 2 giocatori diversi, ognuna con le sue probabilità (bronzo, argento, oro, platino):
-# la prima quasi sempre bronzo o argento, la seconda con più possibilità di oro e platino.
-# Le medie qui sopra sono la media delle due.
-SLOT_ODDS = [(60, 30, 9.5, 0.5), (55, 25, 15, 5)]
-PACK_SIZE = len(SLOT_ODDS)
+# ogni bustina ha N figurine (di base 3) di giocatori diversi, ognuna con le sue probabilità (bronzo, argento, oro,
+# platino): la prima quasi sempre bronzo o argento, le ultime con più possibilità di oro e platino. L'admin cambia
+# numero di carte e probabilità di ogni carta (vedi pack_config).
+DEFAULT_SLOT_ODDS = [(60, 30, 9.5, 0.5), (55, 28, 14, 3), (50, 28, 16, 6)]
+SLOT_ODDS = DEFAULT_SLOT_ODDS  # per i valori di base
+PACK_SIZE = len(DEFAULT_SLOT_ODDS)
+MAX_PACK_CARDS = 6
 MAX_UPLOAD = 6 * 1024 * 1024  # foto già ridotta dal telefono: qualche centinaio di KB
 _rng = random.SystemRandom()
 Image.MAX_IMAGE_PIXELS = 40_000_000  # niente immagini enormi fatte apposta per bloccare il server
@@ -314,6 +316,63 @@ def collectable_players():
     return Player.query.filter(Player.active.is_(True)).order_by(Player.number, Player.name).all()
 
 
+def pack_config():
+    """Contenuto delle bustine normali della squadra: {"cards": N, "odds": [(bronzo, argento, oro, platino) per carta]}."""
+    row = db.session.get(Setting, "pack_config")
+    if row:
+        try:
+            data = json.loads(row.value)
+            odds = [tuple(float(x) for x in o) for o in data["odds"]]
+            if 1 <= len(odds) <= MAX_PACK_CARDS and all(len(o) == 4 for o in odds):
+                return {"cards": len(odds), "odds": odds}
+        except (ValueError, KeyError, TypeError):
+            pass
+    return {"cards": len(DEFAULT_SLOT_ODDS), "odds": [tuple(o) for o in DEFAULT_SLOT_ODDS]}
+
+
+def set_pack_config(cards, odds):
+    """Salva numero di carte e probabilità di ognuna (quattro numeri che fanno 100). `odds` vuoto: valori di base."""
+    row = db.session.get(Setting, "pack_config") or Setting(key="pack_config", value="")
+    if odds is None:
+        if row.value:
+            db.session.delete(row)
+        db.session.commit()
+        return pack_config()
+    if not 1 <= cards <= MAX_PACK_CARDS:
+        raise ValueError(f"Le carte per bustina vanno da 1 a {MAX_PACK_CARDS}")
+    if len(odds) != cards:
+        raise ValueError("Servono le probabilità di ogni carta")
+    clean = []
+    for n, o in enumerate(odds, 1):
+        try:
+            values = [float(x) for x in o]
+        except (TypeError, ValueError):
+            raise ValueError(f"Carta {n}: le probabilità devono essere numeri")
+        if len(values) != 4 or any(v < 0 for v in values):
+            raise ValueError(f"Carta {n}: servono quattro numeri (bronzo, argento, oro, platino) da 0 in su")
+        if abs(sum(values) - 100) > 0.01:
+            raise ValueError(f"Carta {n}: le quattro probabilità devono fare 100 (ora fanno {round(sum(values), 2)})")
+        clean.append(values)
+    row.value = json.dumps({"odds": clean})
+    db.session.add(row)
+    db.session.commit()
+    return pack_config()
+
+
+def rarity_chances():
+    """Probabilità media di ogni rarità in una bustina (media delle carte)."""
+    odds = pack_config()["odds"]
+    return [sum(o[i] for o in odds) / len(odds) for i in range(len(RARITIES))]
+
+
+def special_odds():
+    """Cosa può uscire in più nelle bustine normali, con la probabilità: carte speciali e maglie diamante."""
+    out = [{"name": e.name, "pct": e.drop_pct, "kind": "totw" if e.kind == "totw" else "edizione"} for e in drop_pool()]
+    if jersey_images():
+        out.append({"name": "Maglia diamante", "pct": round(JERSEY_DROP_PCT, 2), "kind": "diamante"})
+    return out
+
+
 def draw_rarity(odds=None):
     weights = odds or [w for _, _, w in RARITIES]
     roll = _rng.uniform(0, sum(weights))
@@ -336,8 +395,9 @@ def open_pack(pack):
         raise ValueError("La rosa è vuota: non ci sono figurine da trovare")
     owned = {(s.player_id, s.rarity): s for s in UserSticker.query.filter_by(user_id=pack.user_id)}
     cards = []
-    picked = _rng.sample(players, min(len(players), PACK_SIZE))
-    for slot, odds in enumerate(SLOT_ODDS[:len(picked)]):
+    slots = pack_config()["odds"]
+    picked = _rng.sample(players, min(len(players), len(slots)))
+    for slot, odds in enumerate(slots[:len(picked)]):
         player = picked[slot]
         rarity = draw_rarity(odds)
         row = owned.get((player.id, rarity))
@@ -423,18 +483,20 @@ def collection(user):
     return {
         "players": [{"id": p.id, "name": p.name, "number": p.number, "role": p.role,
                      "avatar_url": f"/media/{p.avatar}" if p.avatar else None} for p in players],
-        "rarities": [{"key": k, "label": label, "chance": w} for k, label, w in RARITIES],
+        "rarities": [{"key": k, "label": label, "chance": c} for (k, label, _), c in zip(RARITIES, rarity_chances())],
         "owned": owned,
         "distinct": distinct,
         "total": total,
         "packs": [p.to_dict() for p in packs],
-        "pack_size": PACK_SIZE,
-        "slot_odds": SLOT_ODDS,
+        "pack_size": pack_config()["cards"],
+        "slot_odds": pack_config()["odds"],
+        "special_odds": special_odds(),
         "next_daily_at": next_daily_at(),
         "expansions": expansions_for(user),
         "totw": totw_binder(user),
         "jerseys": jerseys_of(user.id),
         "exchange": _exchange_state(user.id, players),
+        "wishes": wishes_of(user.id),
         "exchange_cost": EXCHANGE_COST,
     }
 
@@ -544,22 +606,56 @@ def _dupes_of(user_id, rarity, players):
             if s.count >= 2 and s.player_id in ids]
 
 
+MAX_WISHES = 12  # figurine cercate per utente
+
+
+def wishes_of(user_id):
+    return [{"player_id": w.player_id, "rarity": w.rarity} for w in Wish.query.filter_by(user_id=user_id).order_by(Wish.id)]
+
+
+def toggle_wish(user, player_id, rarity):
+    """Cuore sulla figurina che cerchi (di nuovo per toglierlo). Solo figurine che ancora non hai."""
+    if rarity not in range(len(RARITIES)) or player_id not in {p.id for p in collectable_players()}:
+        raise ValueError("Figurina non valida")
+    row = Wish.query.filter_by(user_id=user.id, player_id=player_id, rarity=rarity).first()
+    if row:
+        db.session.delete(row)
+        return False
+    if _row(user.id, player_id, rarity) and _row(user.id, player_id, rarity).count > 0:
+        raise ValueError("Questa figurina ce l'hai già")
+    if Wish.query.filter_by(user_id=user.id).count() >= MAX_WISHES:
+        raise ValueError(f"Puoi cercarne al massimo {MAX_WISHES}: togline una")
+    db.session.add(Wish(user_id=user.id, player_id=player_id, rarity=rarity))
+    return True
+
+
 def market(user, rarity):
-    """Per proporre uno scambio di una rarità: i miei doppioni, i miei mancanti e i doppioni dei compagni."""
+    """Per proporre uno scambio di una rarità: i miei doppioni, i miei mancanti e i doppioni dei compagni.
+    Di ogni compagno anche cosa cerca (il cuore) e quali dei miei doppioni gli servono."""
     players = collectable_players()
     mine = set(_dupes_of(user.id, rarity, players))
     have = {s.player_id for s in UserSticker.query.filter_by(user_id=user.id, rarity=rarity) if s.count > 0}
+    wanted = {}
+    for w in Wish.query.filter(Wish.rarity == rarity):
+        wanted.setdefault(w.user_id, set()).add(w.player_id)
     others = []
     for u in User.query.filter(User.id != user.id).order_by(User.name):
         dupes = _dupes_of(u.id, rarity, players)
-        if dupes:
+        wants = sorted(wanted.get(u.id, set()))
+        if dupes or (set(wants) & mine):
             their = {s.player_id for s in UserSticker.query.filter_by(user_id=u.id, rarity=rarity) if s.count > 0}
             others.append({"user_id": u.id, "name": u.name, "dupes": dupes, "has": sorted(their),
                            "useful": [pid for pid in dupes if pid not in have],
                            # i miei doppioni che a lui mancano: scambio utile anche per lui
-                           "useful_for_them": [pid for pid in sorted(mine) if pid not in their]})
-    others.sort(key=lambda o: (-len(o["useful"]), o["name"].lower()))
-    return {"rarity": rarity, "my_dupes": sorted(mine), "missing": sorted({p.id for p in players} - have), "others": others}
+                           "useful_for_them": [pid for pid in sorted(mine) if pid not in their],
+                           "wants": wants, "wants_from_me": [pid for pid in wants if pid in mine]})
+    others.sort(key=lambda o: (-len(o["useful"]) - len(o["wants_from_me"]), o["name"].lower()))
+    wanted_by = {}  # quali dei miei doppioni cercano i compagni
+    for o in others:
+        for pid in o["wants_from_me"]:
+            wanted_by.setdefault(pid, []).append(o["name"])
+    return {"rarity": rarity, "my_dupes": sorted(mine), "missing": sorted({p.id for p in players} - have),
+            "others": others, "wanted_by": {str(k): v for k, v in wanted_by.items()}}
 
 
 def propose_trade(user, to_user_id, rarity, give, want):
@@ -652,26 +748,32 @@ def trades_of(user):
 
 
 # ---------- bonus sulle scommesse ----------
-# chi ha la figurina di un giocatore gioca le scommesse su di lui con la quota maggiorata (conta la più rara)
-SPECIAL_BOOST_RARITY = 2  # carte speciali: bonus come l'oro
+# chi ha la figurina di un giocatore gioca le scommesse su di lui con la quota maggiorata (conta la più rara).
+# Le carte speciali (espansioni, Team of the Week) danno +5 punti percentuali in più della figurina normale più rara
+# che hai di quel giocatore (senza figurine normali, come se avessi il bronzo).
 BOOST_PCT = [5, 10, 15, 25]  # bronzo, argento, oro, platino
+SPECIAL_EXTRA_PCT = 5
 
 
-def best_rarities(user_id):
-    """{giocatore: rarità più alta posseduta} per l'utente."""
-    out = {}
+def boost_levels(user_id):
+    """{giocatore: (rarità, percentuale di bonus, c'è una carta speciale)} per l'utente."""
+    base, special = {}, set()
     for s in UserSticker.query.filter(UserSticker.user_id == user_id, UserSticker.count > 0):
-        out[s.player_id] = max(out.get(s.player_id, -1), s.rarity)
-    # le carte delle edizioni speciali (espansioni, Team of the Week) valgono come un oro
+        base[s.player_id] = max(base.get(s.player_id, -1), s.rarity)
     for (pid,) in db.session.query(ExpansionCard.player_id).join(
             UserExpansionCard, UserExpansionCard.card_id == ExpansionCard.id).filter(
             UserExpansionCard.user_id == user_id, UserExpansionCard.count > 0):
-        out[pid] = max(out.get(pid, -1), SPECIAL_BOOST_RARITY)
+        special.add(pid)
+    out = {}
+    for pid in set(base) | special:
+        rarity = max(base.get(pid, -1), 0 if pid in special else -1)
+        pct = BOOST_PCT[rarity] + (SPECIAL_EXTRA_PCT if pid in special else 0)
+        out[pid] = (rarity, pct, pid in special)
     return out
 
 
-def boosted(odds, rarity):
-    return round(odds * (1 + BOOST_PCT[rarity] / 100), 2)
+def boosted(odds, pct):
+    return round(odds * (1 + pct / 100), 2)
 
 
 def bet_player_id(option):
@@ -685,17 +787,58 @@ def bet_player_id(option):
     return None
 
 
-def boost_for(user_id, option, best=None):
-    """(rarità, quota maggiorata) se l'utente ha una figurina del giocatore della scommessa, altrimenti (None, quota)."""
+def boost_for(user_id, option, levels=None):
+    """(rarità, % di bonus, quota maggiorata, speciale) se l'utente ha una figurina del giocatore della scommessa,
+    altrimenti (None, 0, quota, False)."""
     from . import features
     pid = bet_player_id(option)
     if not pid or not features.on("stickers"):
-        return None, option.odds
-    best = best_rarities(user_id) if best is None else best
-    rarity = best.get(pid)
-    if rarity is None or rarity < 0:
-        return None, option.odds
-    return rarity, boosted(option.odds, rarity)
+        return None, 0, option.odds, False
+    levels = boost_levels(user_id) if levels is None else levels
+    if pid not in levels:
+        return None, 0, option.odds, False
+    rarity, pct, special = levels[pid]
+    return rarity, pct, boosted(option.odds, pct), special
+
+
+def refresh_bets(user_id):
+    """Una figurina nuova può maggiorare le giocate già fatte, finché la partita non è iniziata: le quote si
+    aggiornano (singole e multiple) e chi le ha giocate riceve una notifica."""
+    from . import push
+    from .models import Bet, Multiple
+    levels = boost_levels(user_id)
+    changed = []
+    for bet in Bet.query.filter_by(user_id=user_id, status="pending"):
+        if not bet.option.match.accepting_bets:
+            continue
+        rarity, pct, odds, _ = boost_for(user_id, bet.option, levels)
+        if odds != bet.odds or bet.boost != rarity:
+            changed.append((bet.option.label, bet.odds, odds))
+            bet.boost, bet.boost_pct, bet.odds = rarity, pct, odds
+    for m in Multiple.query.filter_by(user_id=user_id, status="pending"):
+        if not all(leg.option.match.accepting_bets for leg in m.legs):
+            continue
+        new = [boost_for(user_id, leg.option, levels)[2] for leg in m.legs]
+        total = round(min(_product(new), current_app.config["MULTIPLE_MAX_ODDS"]), 2)
+        if total != m.odds:
+            changed.append((f"Multipla da {len(m.legs)} scommesse", m.odds, total))
+            for leg, odds in zip(m.legs, new):
+                leg.odds = odds
+            m.odds = total
+    if changed:
+        db.session.commit()
+        label, old, new = changed[0]
+        more = f" (e altre {len(changed) - 1})" if len(changed) > 1 else ""
+        push.send([user_id], "🃏 La tua figurina alza le quote",
+                  f"{label}: da {old:.2f} a {new:.2f}{more}".replace(".", ","), "/scommesse")
+    return len(changed)
+
+
+def _product(values):
+    out = 1.0
+    for v in values:
+        out *= v
+    return out
 
 
 # ---------- espansioni a tempo limitato ----------

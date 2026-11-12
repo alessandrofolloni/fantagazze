@@ -175,7 +175,7 @@ def delete_player(player_id):
     """Elimina un giocatore dalla squadra per sempre: spariscono le sue statistiche, le sue figurine e gli scambi che
     lo riguardano. Le giocate ancora aperte sulle sue scommesse vengono rimborsate. Le azioni dello scout restano
     (il punteggio non cambia), senza il nome. Per chi ha solo smesso di giocare basta 'Togli dalla rosa'."""
-    from ..models import ExpansionCard, PlayerStat, ScoutEvent, Trade, UserExpansionCard, UserSticker
+    from ..models import ExpansionCard, PlayerStat, ScoutEvent, Trade, UserExpansionCard, UserSticker, Wish
     player = db.get_or_404(Player, player_id)
     options = BetOption.query.filter_by(player_id=player.id).all()
     settlement.drop_multiples_with(options, f"Multipla annullata: tolto {player.name} dalla squadra")
@@ -192,6 +192,7 @@ def delete_player(player_id):
         ExpansionCard.query.filter(ExpansionCard.id.in_(cards)).delete(synchronize_session=False)
     PlayerStat.query.filter_by(player_id=player.id).delete()
     UserSticker.query.filter_by(player_id=player.id).delete()
+    Wish.query.filter_by(player_id=player.id).delete()
     User.query.filter_by(player_id=player.id).update({User.player_id: None})
     Trade.query.filter((Trade.give_player_id == player.id) | (Trade.want_player_id == player.id)).delete(synchronize_session=False)
     ScoutEvent.query.filter_by(player_id=player.id).update({ScoutEvent.player_id: None})
@@ -898,6 +899,26 @@ def update_pack_settings():
     """Ogni quante ore arriva la bustina regalata (minimo 6)."""
     stickers.set_pack_hours(_body().get("hours"))
     return pack_settings()
+
+
+@bp.get("/pack-config")
+@admin_required
+def pack_config_get():
+    cfg = stickers.pack_config()
+    return jsonify(cards=cfg["cards"], odds=cfg["odds"], default=[list(o) for o in stickers.DEFAULT_SLOT_ODDS],
+                   max_cards=stickers.MAX_PACK_CARDS, rarities=[label for _, label, _ in stickers.RARITIES])
+
+
+@bp.put("/pack-config")
+@admin_required
+def pack_config_set():
+    """Quante carte ha una bustina e con che probabilità esce ogni rarità, carta per carta. `reset: true` torna ai valori di base."""
+    data = _body()
+    if data.get("reset"):
+        stickers.set_pack_config(0, None)
+    else:
+        stickers.set_pack_config(int(data.get("cards") or 0), data.get("odds") or [])
+    return pack_config_get()
 
 
 @bp.get("/backup")
