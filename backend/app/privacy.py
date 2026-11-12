@@ -32,7 +32,7 @@ def facts():
                            "why": "preparare le scommesse e valutare le giocate proposte"})
     return {"version": PRIVACY_VERSION, "name": c.get("PRIVACY_NAME") or "", "email": c.get("PRIVACY_EMAIL") or "",
             "address": c.get("PRIVACY_ADDRESS") or "", "configured": bool(c.get("PRIVACY_NAME") and c.get("PRIVACY_EMAIL")),
-            "processors": processors, "ai": bool(c.get("ANTHROPIC_API_KEY"))}
+            "processors": processors, "reset": bool(mailer.enabled_for_users() and c.get("PUBLIC_URL")), "ai": bool(c.get("ANTHROPIC_API_KEY"))}
 
 
 def export_account(user):

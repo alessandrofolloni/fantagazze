@@ -17,7 +17,7 @@
         <input id="password" v-model="password" type="password" autocomplete="current-password" required />
       </div>
       <button class="btn-block" :disabled="loading">{{ loading ? 'Accesso…' : 'Accedi' }}</button>
-      <p class="center small"><router-link to="/password-dimenticata" class="link">Password dimenticata?</router-link></p>
+      <p v-if="canReset" class="center small"><router-link to="/password-dimenticata" class="link">Password dimenticata?</router-link></p>
     </form>
     <p class="center small muted"><router-link to="/privacy" class="link">Privacy</router-link></p>
     <p class="center">Non hai un account? <router-link to="/registrati" class="link">Registrati</router-link></p>
@@ -37,8 +37,11 @@ const password = ref('')
 const error = ref('')
 const loading = ref(false)
 const info = ref(null)
+// il link per la nuova password compare solo se il server può mandare le email
+const canReset = ref(false)
 
 onMounted(async () => {
+  api('/auth/privacy').then((f) => (canReset.value = !!f.reset)).catch(() => {})
   try {
     info.value = await api('/rules')
   } catch {

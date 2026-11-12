@@ -94,6 +94,7 @@ def test_privacy_page_lists_only_services_really_on(client, app):
     facts = client.get("/api/auth/privacy").json
     names = " ".join(p["name"] for p in facts["processors"])
     assert "Anthropic" not in names and "Apple" not in names and not facts["configured"]
+    assert facts["reset"] is False  # senza posta il link per la nuova password non si mostra
     app.config.update(ANTHROPIC_API_KEY="x", PRIVACY_NAME="Società Prova", PRIVACY_EMAIL="privacy@prova.it")
     facts = client.get("/api/auth/privacy").json
     assert "Anthropic" in " ".join(p["name"] for p in facts["processors"]) and facts["configured"]
