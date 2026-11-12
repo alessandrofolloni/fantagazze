@@ -466,11 +466,18 @@ def jerseys_of(user_id):
 
 
 def save_jersey(kind, image, raw):
-    """Foto della maglia: ridotta e salvata con l'impronta nel nome (niente cache vecchia)."""
+    """Foto della maglia: sfondo verde o a tinta unita tolto (come gli avatar pronti), maglia ritagliata e messa al
+    centro, salvata con l'impronta nel nome (niente cache vecchia)."""
     if kind not in JERSEYS:
         raise ValueError("Maglia non valida")
-    img = image.convert("RGBA")
-    img.thumbnail((720, 960))
+    cut, _how = remove_background(image)
+    box = cut.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
+    if box:
+        cut = cut.crop(box)
+    size = (720, 960)
+    inner = ImageOps.contain(cut, (int(size[0] * 0.92), int(size[1] * 0.92)), Image.LANCZOS)
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    img.alpha_composite(inner, ((size[0] - inner.width) // 2, (size[1] - inner.height) // 2))
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
     name = f"jerseys/{kind}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}.png"

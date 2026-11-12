@@ -455,3 +455,19 @@ def test_easter_eggs(client, monkeypatch):
     assert client.post("/api/eggs", headers=mario, json={"key": "night"}).json["found"] == 3
     ach = {a["key"]: a["unlocked"] for a in client.get("/api/achievements", headers=mario).json["achievements"]}
     assert ach["egg_1"] and ach["egg_all"]
+
+
+def test_jersey_green_background_removed(client, admin, seeded):
+    img = Image.new("RGB", (400, 400), (0, 177, 64))  # green screen
+    for x in range(120, 280):  # la "maglia" al centro, rossa
+        for y in range(80, 330):
+            img.putpixel((x, y), (190, 20, 40))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    data = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    url = client.post("/api/admin/jerseys/home", headers=admin, json={"image": data}).json["jerseys"]["home"]["image_url"]
+    saved = Image.open(io.BytesIO(client.get(url).data)).convert("RGBA")
+    assert saved.size == (720, 960)
+    assert saved.getpixel((5, 5))[3] == 0  # angolo: sfondo tolto
+    r, g, b, a = saved.getpixel((360, 480))  # centro: la maglia resta
+    assert a == 255 and r > 150 and g < 60

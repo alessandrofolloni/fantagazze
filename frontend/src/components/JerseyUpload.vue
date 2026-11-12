@@ -2,8 +2,9 @@
   <!-- Foto delle maglie da gioco: diventano le figurine diamante, rarissime nelle bustine -->
   <div class="card">
     <b>💎 Maglie per le figurine diamante</b>
-    <p class="small muted">Carica la foto della maglia di casa e di quella da trasferta (meglio su sfondo semplice). Finché non
-      c'è la foto, quella maglia non esce nelle bustine.</p>
+    <p class="small muted">Carica la foto della maglia di casa e di quella da trasferta. Lo sfondo verde o a tinta unita si toglie
+      da solo (se la maglia è verde, usa uno sfondo magenta); va bene anche un PNG già trasparente. Finché non c'è la foto,
+      quella maglia non esce nelle bustine.</p>
     <div v-if="error" class="error">{{ error }}</div>
     <div class="jerseys">
       <div v-for="(j, kind) in jerseys" :key="kind" class="jersey">
