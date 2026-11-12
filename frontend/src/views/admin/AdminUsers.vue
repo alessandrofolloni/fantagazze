@@ -11,7 +11,7 @@
       <button class="btn-light btn-small" :disabled="downloading" @click="backup">{{ downloading ? 'Preparo…' : 'Scarica' }}</button>
     </div>
     <!-- bustine in regalo -->
-    <form class="card gift" @submit.prevent="gift(null)">
+    <form v-if="store.user?.is_superadmin" class="card gift" @submit.prevent="gift(null)">
       <b>🎁 Regala bustine</b>
       <div class="small muted">A tutti, oppure a una persona con il pulsante «🎁 Bustine» sulla sua riga.</div>
       <div class="row wrap" style="margin-top: 8px">
@@ -27,13 +27,19 @@
           <b>{{ u.name }}</b> <span v-if="u.is_admin" class="badge">admin</span>
           <span v-if="u.is_scorer" class="badge open">scout</span>
           <div class="small muted">{{ u.email }} · {{ u.bets }} giocate</div>
+          <label class="small link-player">Giocatore collegato
+            <select :value="u.player_id ?? ''" @change="linkPlayer(u, $event.target.value)">
+              <option value="">Nessuno</option>
+              <option v-for="p in players" :key="p.id" :value="p.id">{{ p.number != null ? `${p.number} ` : '' }}{{ p.name }}</option>
+            </select>
+          </label>
         </div>
         <div class="big small-big">{{ formatPoints(u.balance) }}</div>
       </div>
       <div class="row wrap" style="margin-top: 10px">
         <button class="btn-light btn-small" @click="resetPassword(u)">Reset password</button>
         <button class="btn-light btn-small" @click="adjusting = adjusting === u.id ? null : u.id">Punti ±</button>
-        <button class="btn-light btn-small" @click="gifting = gifting === u.id ? null : u.id">🎁 Bustine</button>
+        <button v-if="store.user?.is_superadmin" class="btn-light btn-small" @click="gifting = gifting === u.id ? null : u.id">🎁 Bustine</button>
         <button class="btn-light btn-small" @click="toggleScorer(u)">
           {{ u.is_scorer ? 'Togli scout' : 'Abilita scout' }}
         </button>
@@ -65,6 +71,7 @@ import { api, formatPoints, store } from '../../api'
 import AdminNav from '../../components/AdminNav.vue'
 
 const users = ref([])
+const players = ref([])
 const error = ref('')
 const notice = ref('')
 const adjusting = ref(null)
@@ -94,6 +101,7 @@ async function gift(u) {
 
 async function load() {
   users.value = (await api('/admin/users')).users
+  if (!players.value.length) players.value = (await api('/admin/players')).players.filter((p) => p.role !== 'A')
 }
 
 async function run(fn) {
@@ -135,6 +143,12 @@ function remove(u) {
   })
 }
 
+const linkPlayer = (u, value) =>
+  run(async () => {
+    await api(`/admin/users/${u.id}/player`, { method: 'POST', body: { player_id: value || null } })
+    notice.value = value ? `${u.name} ora vede le statistiche del suo giocatore nel Profilo` : `${u.name} non è più collegato a un giocatore`
+  })
+
 const toggleAdmin = (u) => run(() => api(`/admin/users/${u.id}/admin`, { method: 'POST', body: { is_admin: !u.is_admin } }))
 
 const toggleScorer = (u) =>
@@ -168,5 +182,6 @@ onMounted(load)
 
 <style scoped>
 .small-big { font-size: 1.1rem; }
+.link-player { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; max-width: 240px; }
 .backup { border-color: var(--navy-2); }
 </style>

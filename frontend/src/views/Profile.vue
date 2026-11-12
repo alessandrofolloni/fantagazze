@@ -12,6 +12,9 @@
       <router-link v-else-if="store.user?.can_scout" to="/scout" class="btn btn-yellow">Scout</router-link>
     </div>
 
+    <!-- le statistiche del giocatore collegato dall'admin (a chi non è collegato non compare niente) -->
+    <MyStats v-if="store.user?.player_id" :key="store.user.player_id" :player-id="store.user.player_id" />
+
     <!-- per l'admin e per chi fa lo scout: cosa c'è da fare e i primi passi della squadra -->
     <template v-if="store.user?.is_admin || store.user?.can_scout">
       <TodoCard />
@@ -71,6 +74,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, feature, formatDate, formatPoints, logout, refreshMe, store } from '../api'
+import MyStats from '../components/MyStats.vue'
 import NotificationsCard from '../components/NotificationsCard.vue'
 import TodoCard from '../components/TodoCard.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'

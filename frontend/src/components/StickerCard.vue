@@ -14,14 +14,15 @@
         </svg>
         <span v-else class="q">?</span>
         <div v-if="owned" class="band">
-          <b>{{ special?.title || surname }}</b><span>{{ special ? (totw ? special.name.replace('Team of the Week ', '') : special.name) : role }}</span>
+          <b>{{ special?.title || surname }}</b>
+          <span v-if="special" class="edition">{{ totw ? (small ? '★ TOTW' : '★ Team of the Week') : `${THEME_ICON[special.theme] || '✨'} ${special.name}` }}<i
+            v-if="special.nth > 1" class="nth" :title="`Team of the Week per la ${special.nth}ª volta`">{{ special.nth }}</i></span>
+          <span v-else>{{ role }}</span>
         </div>
-        <!-- espansione a tempo: fascia a tema e decorazioni -->
-        <div v-if="special" class="theme-tag">{{ THEME_ICON[special.theme] || '✨' }} {{ totw ? 'Team of the Week' : special.name }}</div>
+        <!-- edizione speciale: il nome sta nella fascia in basso (niente scritte sopra il giocatore) -->
         <template v-if="special && owned && special.theme === 'natale'">
           <i v-for="n in 14" :key="`f${n}`" class="flake" :style="flakeStyle(n)" />
         </template>
-        <span v-if="owned && special?.nth > 1" class="nth" :title="`Team of the Week per la ${special.nth}ª volta`">★{{ special.nth }}</span>
         <span v-if="owned && count > 1" class="dup">×{{ count }}</span>
         <span v-if="isNew" class="new">NUOVA!</span>
         <i v-if="owned && rarity === 3" class="holo" />
@@ -102,7 +103,7 @@ const sparkStyle = (n) => {
     linear-gradient(160deg, #5b2a6e, #7a1f2b 45%, #1d0a2a); }
 .crest { position: absolute; top: 5%; right: 6%; width: 22%; border-radius: 50%; box-shadow: 0 0 0 2px #d9a845; z-index: 2; }
 .big-num {
-  position: absolute; top: 2%; left: 6%; z-index: 2; font-size: 2.6rem; font-weight: 900; line-height: 1;
+  position: absolute; top: 2%; left: 6%; z-index: 0; font-size: 2.6rem; /* dietro il giocatore: non lo copre mai */ font-weight: 900; line-height: 1;
   color: #d9a845; -webkit-text-stroke: 1.5px #2a0a10; text-shadow: 0 2px 0 #2a0a10;
 }
 .r3 .big-num { color: #f2fbff; -webkit-text-stroke-color: #3a2a55; text-shadow: 0 0 8px rgb(180 230 255 / 0.9); }
@@ -153,9 +154,10 @@ const sparkStyle = (n) => {
 @keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(0.3) rotate(0); } 15% { opacity: 1; transform: scale(1) rotate(45deg); } 30% { opacity: 0; transform: scale(0.4) rotate(90deg); } }
 @media (prefers-reduced-motion: reduce) { .frame, .sheen, .spark { animation: none !important; } }
 /* espansioni a tempo: sfondo e alone a tema, sopra la cornice di platino */
-.special .theme-tag { position: absolute; top: 20%; left: 0; right: 0; z-index: 3; text-align: center; font-size: 0.62rem; font-weight: 900;
-  letter-spacing: 0.06em; text-transform: uppercase; color: #fff; padding: 2px 0; background: rgb(0 0 0 / 0.35); }
-.small.special .theme-tag { font-size: 0.5rem; }
+/* nome dell'edizione nella fascia: maiuscoletto spaziato, in tinta con il tema */
+.band .edition { display: block; max-width: 100%; margin-top: 1px; font-size: 0.56rem; font-weight: 800; letter-spacing: 0.14em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #7a1f2b; }
+.small .band .edition { display: block; font-size: 0.42rem; letter-spacing: 0.08em; }
 .th-natale .bg { background: radial-gradient(circle at 70% 20%, rgb(255 255 255 / 0.25), transparent 45%),
   repeating-linear-gradient(135deg, rgb(255 255 255 / 0.08) 0 10px, transparent 10px 26px), linear-gradient(160deg, #1f6b3a, #b3122a 70%, #6d0a17); }
 .th-natale .frame { --glow: rgb(255 80 80 / 0.7); }
@@ -185,13 +187,15 @@ const sparkStyle = (n) => {
 .th-totw .bg { background: radial-gradient(circle at 50% 30%, rgb(255 255 255 / 0.22), transparent 55%),
   repeating-linear-gradient(135deg, rgb(255 255 255 / 0.05) 0 6px, transparent 6px 18px), linear-gradient(165deg, #1b1b1b, #000 60%, #2a2a2a); }
 .th-totw .big-num { color: #fff; -webkit-text-stroke-color: #000; }
-.th-totw .band { background: linear-gradient(#111, #000); }
-.th-totw .band b { color: #fff; } .th-totw .band span { color: #d9a845; }
+.th-totw .band { background: linear-gradient(180deg, #1c1c1c, #000); border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(217 168 69 / 0.55), 0 3px 8px rgb(0 0 0 / 0.5); }
+.th-totw .band b { color: #fff; letter-spacing: 0.06em; }
+.th-totw .band .edition { background: linear-gradient(90deg, #b8862b, #ffe9a8 45%, #d9a845 70%, #fff3c4); -webkit-background-clip: text;
+  background-clip: text; color: transparent; }
 .th-totw.sticker .ribbon { color: var(--text); }
-.nth { position: absolute; top: 31%; right: 6%; z-index: 5; min-width: 1.6em; height: 1.6em; padding: 0 0.45em; border-radius: 999px;
-  display: grid; place-items: center; font-weight: 900; font-size: 0.85rem; color: #d9a845; background: #000;
-  border: 2px solid #fff; box-shadow: 0 0 8px rgb(255 255 255 / 0.6); }
-.small .nth { font-size: 0.62rem; border-width: 1.5px; }
+.band .nth { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-left: 0.5em; padding: 0 0.3em;
+  border-radius: 999px; font-style: normal; font-weight: 900; letter-spacing: 0; vertical-align: middle;
+  background: linear-gradient(135deg, #ffe9a8, #d9a845); color: #000; -webkit-text-fill-color: #000; }
 .th-speciale .bg { background: linear-gradient(160deg, #3a1d6e, #7a1f2b 60%, #d9a845); }
 .flake { position: absolute; top: -6%; z-index: 4; width: 5px; height: 5px; border-radius: 50%; background: #fff; opacity: 0.85;
   pointer-events: none; animation: snow 4s linear infinite; }

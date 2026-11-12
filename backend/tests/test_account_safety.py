@@ -148,3 +148,30 @@ def test_database_backup_keeps_only_the_latest(tmp_path):
         con.close()
         db.session.remove()
         db.drop_all()
+
+
+def test_old_database_gets_the_new_user_columns(tmp_path):
+    """Un database già online, senza le colonne nate dopo, si aggiorna da solo all'avvio (altrimenti: errore 500)."""
+    import sqlite3
+
+    from app import create_app
+
+    class OnDisk(TestConfig):
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'vecchio.db'}"
+
+    con = sqlite3.connect(tmp_path / "vecchio.db")
+    con.execute("""CREATE TABLE "user" (id INTEGER PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE, name VARCHAR(80) NOT NULL,
+                   password_hash VARCHAR(255) NOT NULL, is_admin BOOLEAN NOT NULL DEFAULT 0, is_scorer BOOLEAN NOT NULL DEFAULT 0,
+                   balance INTEGER NOT NULL DEFAULT 0, created_at DATETIME NOT NULL)""")  # com'era online prima di questi aggiornamenti
+    con.commit()
+    con.close()
+    app = create_app(OnDisk)  # l'avvio aggiunge le colonne mancanti
+    with app.app_context():
+        columns = {r[1] for r in sqlite3.connect(tmp_path / "vecchio.db").execute('PRAGMA table_info("user")')}
+        assert {"player_id", "token_version", "privacy_accepted_at", "privacy_version"} <= columns
+        client = app.test_client()
+        token = client.post("/api/auth/register", json={"email": "a@b.it", "name": "Anna", "password": "password123",
+                                                         "accept_privacy": True}).json["token"]
+        assert client.get("/api/me", headers={"Authorization": f"Bearer {token}"}).json["user"]["player_id"] is None
+        db.session.remove()
+        db.drop_all()

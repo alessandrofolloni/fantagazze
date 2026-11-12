@@ -11,7 +11,8 @@ from .models import User, db
 def _add_missing_columns():
     """create_all non aggiunge colonne a tabelle esistenti: qui le colonne nate dopo la prima versione."""
     added = {
-        "user": {"is_scorer": "BOOLEAN NOT NULL DEFAULT false"},
+        "user": {"is_scorer": "BOOLEAN NOT NULL DEFAULT false", "player_id": "INTEGER REFERENCES player(id)", "token_version": "INTEGER NOT NULL DEFAULT 0",
+                 "privacy_accepted_at": "DATETIME", "privacy_version": "VARCHAR(10)"},
         "bet": {"boost": "INTEGER"},
         "pack": {"expansion_id": "INTEGER"},
         "expansion": {"packs_per_day": "INTEGER NOT NULL DEFAULT 1", "cards_per_pack": "INTEGER NOT NULL DEFAULT 1",

@@ -50,6 +50,18 @@ def admin_required(fn):
     return wrapper
 
 
+def superadmin_required(fn):
+    """Solo il proprietario dell'app (email in ADMIN_EMAILS), non gli altri admin."""
+    @wraps(fn)
+    @login_required
+    def wrapper(*args, **kwargs):
+        if not g.user.is_superadmin:
+            return jsonify(error="Solo il proprietario dell'app può farlo"), 403
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
 def scorer_required(fn):
     @wraps(fn)
     @login_required

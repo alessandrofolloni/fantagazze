@@ -7,7 +7,7 @@ from pathlib import Path
 from flask import Blueprint, current_app, g, jsonify, request, send_file
 
 from .. import ai_bets, features, ledger, push, report, settlement, stickers
-from ..auth import admin_required
+from ..auth import admin_required, superadmin_required
 from ..generator import DEFAULT_COUNT, generate_options, load_history, odds_for, usage_estimate
 from ..models import (ROLES, USAGES, Bet, BetOption, Match, Multiple, Opponent, Player, Prediction, Proposal,
                       PushSubscription, ScoutEvent, Transaction, User, db, utcnow)
@@ -191,6 +191,7 @@ def delete_player(player_id):
         ExpansionCard.query.filter(ExpansionCard.id.in_(cards)).delete(synchronize_session=False)
     PlayerStat.query.filter_by(player_id=player.id).delete()
     UserSticker.query.filter_by(player_id=player.id).delete()
+    User.query.filter_by(player_id=player.id).update({User.player_id: None})
     Trade.query.filter((Trade.give_player_id == player.id) | (Trade.want_player_id == player.id)).delete(synchronize_session=False)
     ScoutEvent.query.filter_by(player_id=player.id).update({ScoutEvent.player_id: None})
     Proposal.query.filter_by(player_id=player.id).update({Proposal.player_id: None})
@@ -773,7 +774,7 @@ def delete_expansion_card(exp_id, card_id):
 
 
 @bp.post("/stickers/gift")
-@admin_required
+@superadmin_required
 def sticker_gift():
     """Bustine in regalo: a uno o più account (user_ids) o a tutti (all=True), count bustine a testa."""
     from ..models import Pack
@@ -860,6 +861,26 @@ def toggle_admin(user_id):
 def toggle_scorer(user_id):
     user = db.get_or_404(User, user_id)
     user.is_scorer = bool(_body().get("is_scorer"))
+    db.session.commit()
+    return jsonify(user=user.to_dict())
+
+
+@bp.post("/users/<int:user_id>/player")
+@admin_required
+def link_player(user_id):
+    """Collega l'utente alla sua scheda della rosa (o la scollega con null). Un giocatore ha un solo utente."""
+    user = db.get_or_404(User, user_id)
+    value = _body().get("player_id")
+    if value in (None, ""):
+        user.player_id = None
+    else:
+        player = db.get_or_404(Player, int(value))
+        if player.role == "A":
+            raise ValueError("L'allenatore non ha le statistiche da giocatore")
+        taken = User.query.filter(User.player_id == player.id, User.id != user.id).first()
+        if taken:
+            raise ValueError(f"La scheda di {player.name} è già collegata a {taken.name}")
+        user.player_id = player.id
     db.session.commit()
     return jsonify(user=user.to_dict())
 

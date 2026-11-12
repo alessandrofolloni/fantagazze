@@ -2,6 +2,102 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '3.2',
+    date: '2026-11-12',
+    title: 'Le mie statistiche, account e privacy',
+    items: [
+      {
+        icon: '📊',
+        title: 'Le mie statistiche',
+        text: 'Se l\'admin ti ha collegato al tuo giocatore, nel Profilo trovi le tue statistiche: totali, medie, ultime partite e la scheda completa.',
+      },
+      {
+        icon: '🔗',
+        title: 'Collega un utente al suo giocatore',
+        text: 'In Admin → Utenti, su ogni persona, il menu «Giocatore collegato» sceglie la sua scheda della rosa. Un giocatore può essere collegato a una sola persona; scegliendo «Nessuno» si scollega.',
+        admin: true,
+      },
+      {
+        icon: '🔐',
+        title: 'Account, password e privacy',
+        text: 'Nel Profilo, «Account, password e privacy»: cambi la password, esci da tutti i dispositivi, scarichi i tuoi dati o elimini l\'account. C\'è anche la pagina Privacy; alla registrazione si accetta l\'informativa.',
+      },
+    ],
+  },
+  {
+    version: '3.1',
+    date: '2026-11-12',
+    title: 'Home nuova e figurine più comode',
+    items: [
+      {
+        icon: '🏠',
+        title: 'Home a tessere',
+        text: 'La schermata principale ha le tessere per andare subito dove serve (Fanta, Figurine, Squadra…) e la barra in basso animata. Le partite hanno la loro pagina.',
+      },
+      {
+        icon: '🃏',
+        title: 'Figurine a sezioni',
+        text: 'L\'album si apre subito sulle tue figurine; scambi con i compagni, scambio dei doppioni e altre cose stanno più in basso, in «Altro».',
+      },
+      {
+        icon: '🌟',
+        title: 'Raccoglitore del Team of the Week',
+        text: 'Tutte le carte del Team of the Week, di tutte le settimane, stanno insieme in un solo raccoglitore. Sotto ogni carta la partita e la volta numero quanto per quel giocatore; dalla seconda il numero è anche sulla carta.',
+      },
+      {
+        icon: '🖼️',
+        title: 'Figurine più pulite',
+        text: 'Il numero di maglia sta dietro il giocatore e il nome dell\'edizione nella fascia in basso: niente più scritte sopra l\'avatar. Il passaggio tra le pagine è più fluido.',
+      },
+      {
+        icon: '🤝',
+        title: 'Scambi più chiari',
+        text: 'Prima di proporre uno scambio vedi se il compagno ha già quella figurina (difficile che accetti) e se quella che ricevi ti manca davvero.',
+      },
+      {
+        icon: '🔐',
+        title: 'Il tuo account',
+        text: 'Nel Profilo, in «Account, password e privacy»: cambi la password, esci da tutti i dispositivi, scarichi i tuoi dati o elimini l\'account, e trovi l\'informativa sulla privacy. Quando le email sono attive, con «Password dimenticata?» ti arriva un link per sceglierne una nuova.',
+      },
+      {
+        icon: '🗄️',
+        title: 'Copie notturne del database',
+        admin: true,
+        text: 'Con «flask --app wsgi backup-db» si salva una copia del database (tiene le ultime 14). Va lanciato ogni notte con un\'attività programmata. L\'app controlla anche che la chiave segreta sia abbastanza lunga.',
+      },
+      {
+        icon: '⏱️',
+        title: 'Bustine ogni quante ore',
+        admin: true,
+        text: 'In Admin → Funzioni si sceglie ogni quante ore arriva la bustina in regalo: 24 è una al giorno, il minimo è 6 ore. Le bustine per le giocate vinte non cambiano.',
+      },
+      {
+        icon: '💎',
+        title: 'Maglie con lo sfondo tolto',
+        admin: true,
+        text: 'Le foto delle maglie diamante perdono da sole lo sfondo verde o a tinta unita e la maglia si mette al centro della carta. Se la maglia è verde, usa uno sfondo magenta.',
+      },
+      {
+        icon: '🗑️',
+        title: 'Eliminare un giocatore',
+        admin: true,
+        text: 'In Admin → Giocatori si elimina per sempre un giocatore inserito per sbaglio: spariscono statistiche, figurine e scambi, e le giocate aperte su di lui vengono rimborsate. Per chi ha solo smesso basta «Togli dalla rosa».',
+      },
+      {
+        icon: '🎁',
+        title: 'Bustine in regalo solo dal proprietario',
+        admin: true,
+        text: 'Le bustine extra le regala solo il proprietario dell\'app (l\'email in ADMIN_EMAILS). Gli altri admin non vedono più il pulsante.',
+      },
+      {
+        icon: '📋',
+        title: 'Menu Admin a tendina',
+        admin: true,
+        text: 'Le pagine dell\'admin si scelgono da un menu a tendina, e nel Profilo admin e scout trovano subito cosa c\'è da fare.',
+      },
+    ],
+  },
+  {
     version: '3.0',
     date: '2026-11-12',
     title: 'Maglie diamante, segreti e menu più ordinati',

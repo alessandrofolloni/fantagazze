@@ -284,3 +284,42 @@ def test_admin_deletes_a_player(client, admin, seeded):
     assert db.session.get(Player, victim.id) is None
     assert not BetOption.query.filter_by(player_id=victim.id).count()
     assert client.delete(f"/api/admin/players/{victim.id}", headers=admin).status_code == 404
+
+
+def test_player_link_and_my_stats(client, admin, seeded):
+    """L'admin collega un utente a un giocatore: «Le mie statistiche» legge la sua scheda, mai quella di altri."""
+    from test_flow import SETS_3_1
+
+    from app.models import Player
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    fan = register(client, "fan@test.it", "Fan")
+    mid = _open(client, admin)
+    a, b = Player.query.filter(Player.role != "A").order_by(Player.id).limit(2).all()
+    link = lambda who, pid: client.post(f"/api/admin/users/{who}/player", headers=admin, json={"player_id": pid})
+    me = lambda h: client.get("/api/me", headers=h).json["user"]
+    mario_id, luigi_id = me(mario)["id"], me(luigi)["id"]
+
+    assert link(mario_id, a.id).status_code == 200
+    assert me(mario)["player_id"] == a.id
+    # un giocatore si collega a un solo utente
+    res = link(luigi_id, a.id)
+    assert res.status_code == 400 and "già collegata" in res.json["error"]
+    assert me(luigi)["player_id"] is None and me(fan)["player_id"] is None
+    # solo l'admin collega
+    assert client.post(f"/api/admin/users/{luigi_id}/player", headers=mario, json={"player_id": b.id}).status_code == 403
+
+    client.post(f"/api/admin/matches/{mid}/lock", headers=admin)
+    stats = [{"player_id": a.id, "played": True, "points": 7, "aces": 2}, {"player_id": b.id, "played": True, "points": 1}]
+    res = client.put(f"/api/admin/matches/{mid}/result", headers=admin,
+                     json={"sets_won": 3, "sets_lost": 1, "stats": stats, "set_scores": SETS_3_1, "subs": 2, "timeouts": 1})
+    assert res.status_code == 200, res.json
+    mine = client.get(f"/api/players/{me(mario)['player_id']}", headers=mario).json
+    assert mine["player"]["id"] == a.id and mine["summary"]["totals"]["points"] == 7
+
+    # scollegato, la sezione non c'è più; e il giocatore è di nuovo libero
+    assert link(mario_id, None).status_code == 200 and me(mario)["player_id"] is None
+    assert link(luigi_id, a.id).status_code == 200
+    # eliminando il giocatore il collegamento sparisce, senza errori
+    assert client.delete(f"/api/admin/players/{a.id}", headers=admin).status_code == 200
+    assert me(luigi)["player_id"] is None

@@ -221,6 +221,12 @@ def test_admin_gifts_packs_and_public_profile(client, admin, seeded):
     gifts = Pack.query.filter_by(user_id=m, reason="gift", note="Derby vinto").count()
     assert gifts == 3
     assert client.post("/api/admin/stickers/gift", headers=mario, json={"all": True}).status_code == 403
+    # un altro admin (nominato dall'app) non regala bustine: solo il proprietario (ADMIN_EMAILS)
+    luigi = register(client, "vice@test.it", "Vice")
+    lid = next(u["id"] for u in client.get("/api/admin/users", headers=admin).json["users"] if u["email"] == "vice@test.it")
+    client.post(f"/api/admin/users/{lid}/admin", headers=admin, json={"is_admin": True})
+    assert client.get("/api/me", headers=luigi).json["user"]["is_superadmin"] is False
+    assert client.post("/api/admin/stickers/gift", headers=luigi, json={"all": True}).status_code == 403
     assert client.post("/api/admin/stickers/gift", headers=admin, json={"count": 2}).status_code == 400  # a chi?
     assert client.post("/api/admin/stickers/gift", headers=admin, json={"user_ids": [m], "count": 50}).status_code == 400
     everyone = client.post("/api/admin/stickers/gift", headers=admin, json={"all": True, "count": 1}).json
@@ -353,7 +359,7 @@ def test_team_of_the_week(client, admin, seeded):
     assert totw["status"] == "da_confermare" and [x["player_id"] for x in totw["cards"]] == [a, b]
     assert "15 punti" in totw["cards"][0]["why"] and totw["drop_pct"] == 30
     assert stickers.drop_pool() == []
-    assert not [e for e in client.get("/api/stickers", headers=mario).json["expansions"] if e["kind"] == "totw"]
+    assert client.get("/api/stickers", headers=mario).json["totw"] is None
     # l'admin cambia un giocatore e conferma
     client.delete(f"/api/admin/expansions/{totw['id']}/cards/{totw['cards'][1]['id']}", headers=admin)
     client.post(f"/api/admin/expansions/{totw['id']}/cards", headers=admin, json={"player_id": c})
@@ -383,6 +389,13 @@ def test_team_of_the_week(client, admin, seeded):
     second = client.post("/api/admin/totw", headers=admin, json={"match_id": mid2}).json["expansion"]
     second = client.post(f"/api/admin/expansions/{second['id']}/publish", headers=admin).json["expansion"]
     assert sorted(x["nth"] for x in second["cards"]) == [2, 2]
+    # un solo raccoglitore con le carte di tutte le settimane: quelle trovate e quelle che si trovano ora
+    client.put(f"/api/admin/expansions/{second['id']}", headers=admin, json={"force": "open"})
+    binder = client.get("/api/stickers", headers=mario).json["totw"]
+    assert not [e for e in client.get("/api/stickers", headers=mario).json["expansions"] if e["kind"] == "totw"]
+    week2 = [c for c in binder["cards"] if c["expansion_id"] == second["id"]]
+    assert len(week2) == 2 and all(c["open"] and c["nth"] == 2 and c["match"].startswith("vs ") for c in week2)
+    assert any(c["expansion_id"] == totw["id"] and c["count"] for c in binder["cards"])  # la prima settimana resta
 
 
 def test_coach_sticker_boosts_every_bet_on_the_coach(client, admin, seeded):

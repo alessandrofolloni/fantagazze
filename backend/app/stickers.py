@@ -429,6 +429,7 @@ def collection(user):
         "slot_odds": SLOT_ODDS,
         "next_daily_at": next_daily_at(),
         "expansions": expansions_for(user),
+        "totw": totw_binder(user),
         "jerseys": jerseys_of(user.id),
         "exchange": _exchange_state(user.id, players),
         "exchange_cost": EXCHANGE_COST,
@@ -884,14 +885,38 @@ def expansions_for(user):
     owned = {r.card_id: r.count for r in UserExpansionCard.query.filter_by(user_id=user.id)}
     today = _today()
     exps = Expansion.query.filter(Expansion.starts_on <= today).order_by(Expansion.starts_on.desc()).all()
-    out = []
+    # i Team of the Week stanno tutti insieme nel loro raccoglitore (totw_binder), non qui
+    return [expansion_dict(e, owned) for e in exps if e.kind != "totw" and e.cards
+            and (e.active or any(owned.get(c.id) for c in e.cards))]
+
+
+def totw_binder(user):
+    """Il raccoglitore del Team of the Week: tutte le carte di tutte le settimane, dalla più recente. Per ognuna la
+    partita, la volta numero quanto per quel giocatore e quante copie ha l'utente. Si vedono le carte trovate e
+    quelle che si possono ancora trovare (le chiuse e non trovate no)."""
+    owned = {r.card_id: r.count for r in UserExpansionCard.query.filter_by(user_id=user.id)}
+    exps = Expansion.query.filter(Expansion.kind == "totw", Expansion.confirmed_at.isnot(None)).order_by(
+        Expansion.confirmed_at.desc()).all()
+    cards, open_now = [], []
     for e in exps:
-        has = any(owned.get(c.id) for c in e.cards)
-        # i Team of the Week si vedono finché si trovano, poi solo a chi ne ha trovato uno
-        visible = has or (totw_open(e) if e.kind == "totw" else e.active)
-        if e.cards and visible:
-            out.append(expansion_dict(e, owned))
-    return out
+        is_open = totw_open(e)
+        m = e.match
+        label = f"vs {m.opponent.name}" if m else e.name
+        when = m.starts_at.isoformat() + "Z" if m else None
+        for c in e.cards:
+            count = owned.get(c.id, 0)
+            if is_open:
+                open_now.append(c.player_id)
+            if count or is_open:
+                cards.append({"id": c.id, "expansion_id": e.id, "player_id": c.player_id, "title": c.title,
+                              "image_url": f"/media/{c.image}" if c.image else None, "nth": c.nth or 1,
+                              "count": count, "match": label, "match_at": when, "open": is_open, "name": e.name})
+    if not cards:
+        return None
+    nxt = next((e for e in exps if totw_open(e)), None)
+    until = next_match_after(nxt.match) if nxt and nxt.match and not nxt.force else None
+    return {"cards": cards, "found": sum(1 for c in cards if c["count"]), "open": open_now,
+            "drop_pct": nxt.drop_pct if nxt else 0, "until_label": f"vs {until.opponent.name}" if until else None}
 
 
 def save_expansion_image(card, image, raw):

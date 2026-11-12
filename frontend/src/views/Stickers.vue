@@ -86,6 +86,24 @@
         </div>
       </details>
 
+      <!-- Team of the Week: un solo raccoglitore con le carte di tutte le settimane -->
+      <details v-if="album.totw" class="card exp fold th-totw" :open="album.totw.open.length > 0">
+        <summary class="row between">
+          <b>🌟 Team of the Week</b>
+          <span class="small">{{ album.totw.found }} {{ album.totw.found === 1 ? 'trovata' : 'trovate' }}</span>
+        </summary>
+        <div class="small exp-when">{{ album.totw.open.length
+          ? `Questa settimana: ${album.totw.open.map((id) => playerById(id).name).join(' e ')}, nelle bustine normali (${album.totw.drop_pct}% a bustina)${album.totw.until_label ? ` fino all'inizio della partita ${album.totw.until_label}` : ''}.`
+          : 'I migliori di ogni partita. Ogni settimana nuove carte nelle bustine normali, fino alla partita dopo.' }}</div>
+        <div class="grid exp-grid">
+          <div v-for="c in album.totw.cards" :key="c.id" class="cell">
+            <StickerCard :player="playerById(c.player_id)" :rarity="3" :owned="c.count > 0" :count="c.count" small
+              :special="{ theme: 'totw', name: c.name, title: c.title, image_url: c.image_url, nth: c.nth }" />
+            <span class="totw-cap"><b>{{ c.match }}</b><span>{{ fmtShort(c.match_at) }} · {{ c.nth === 1 ? '1ª volta' : `${c.nth}ª volta` }}</span></span>
+          </div>
+        </div>
+      </details>
+
       <!-- espansioni a tempo limitato -->
       <template v-for="e in album.expansions || []" :key="e.id">
         <details class="card exp fold" :class="`th-${e.theme}`" :open="e.status === 'in_corso'">
@@ -93,10 +111,7 @@
             <b>{{ THEME_ICON[e.theme] || '✨' }} {{ e.name }}</b>
             <span class="small">{{ e.cards.filter((c) => c.count).length }}/{{ e.cards.length }}</span>
           </summary>
-          <div v-if="e.kind === 'totw'" class="small exp-when">{{ e.status === 'in_corso'
-            ? `I migliori della partita: si trovano nelle bustine normali (${e.drop_pct}% a bustina)${e.until_label && !e.force ? ` fino all'inizio della partita ${e.until_label}` : ''}`
-            : 'Non si trovano più' }}</div>
-          <div v-else class="small exp-when">{{ e.status === 'in_corso' ? expWhen(e) : `Conclusa il ${fmtDay(e.ends_on)}: queste carte non si trovano più` }}</div>
+          <div class="small exp-when">{{ e.status === 'in_corso' ? expWhen(e) : `Conclusa il ${fmtDay(e.ends_on)}: queste carte non si trovano più` }}</div>
           <div class="grid exp-grid">
             <div v-for="c in e.cards" :key="c.id" class="cell">
               <StickerCard :player="playerById(c.player_id)" :rarity="3" :owned="c.count > 0" :count="c.count" small
@@ -148,6 +163,7 @@ const detail = ref(null)
 
 const count = (pid, r) => album.value.owned[`${pid}:${r}`] || 0
 const fmtDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })
+const fmtShort = (iso) => (iso ? new Date(iso).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) : '')
 function expWhen(e) {
   const parts = []
   if (e.packs_per_day) parts.push(e.packs_per_day === 1 ? 'una bustina speciale al giorno' : `${e.packs_per_day} bustine speciali al giorno`)
@@ -246,4 +262,7 @@ onMounted(load)
 .exp.th-carnevale { border-color: #ff4fa3; } .exp.th-tots { border-color: #2f8bff; }
 .exp-when { margin: 4px 0 8px; color: var(--muted); }
 .exp-grid { margin-bottom: 0; }
+.totw-cap { display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.15; font-size: 0.72rem; min-width: 0; }
+.totw-cap b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.totw-cap span { color: var(--muted); font-size: 0.66rem; }
 </style>

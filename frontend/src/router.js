@@ -38,10 +38,25 @@ const routes = [
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
+// App.vue chiama pageLeft.resolve() quando la pagina vecchia ha finito di sparire
+export const pageLeft = { resolve: null }
+
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 }),
+  // si torna in cima (o dove si era, con "indietro") solo quando la pagina vecchia è già sparita: niente salti
+  // durante l'animazione. Se non c'è animazione (stessa pagina) si scorre subito.
+  scrollBehavior: (to, from, saved) => {
+    if (to.path === from.path) return saved || false
+    return new Promise((resolve) => {
+      const done = () => resolve(saved || { top: 0 })
+      const timer = setTimeout(done, 200)
+      pageLeft.resolve = () => {
+        clearTimeout(timer)
+        done()
+      }
+    })
+  },
 })
 
 router.beforeEach(async (to) => {

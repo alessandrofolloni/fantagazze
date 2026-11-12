@@ -122,6 +122,7 @@ In Squadra → Classifiche ogni statistica (punti, attacchi punto, ace, muri, at
 ## Bustine in regalo e profili
 
 - In Admin → Utenti si elimina **qualsiasi account** (due tocchi), anche chi ha già giocato: spariscono giocate, multiple, movimenti, pronostici, figurine, bustine e scambi. Le giornate già chiuse non cambiano.
+- In Admin → Utenti ogni persona ha il menu **Giocatore collegato**: l'admin sceglie la sua scheda della rosa (un giocatore può essere collegato a una sola persona, «Nessuno» scollega). Chi è collegato trova nel **Profilo** la sezione **Le mie statistiche**: totali, medie, ultime partite e la scheda completa. A chi non è collegato non compare niente.
 - In Admin → Utenti, **🎁 Regala bustine**: a tutti oppure a una persona (pulsante sulla sua riga), da 1 a 20 a testa, con il motivo. Chi le riceve ha una notifica.
 - In Classifica, toccando un nome si apre il **profilo** del compagno: punti, obiettivi sbloccati e il suo album di figurine (solo da guardare), con il collegamento agli scambi.
 

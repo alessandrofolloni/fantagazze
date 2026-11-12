@@ -35,6 +35,8 @@ class User(db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
     is_scorer = db.Column(db.Boolean, default=False, nullable=False)  # può inserire lo scout
+    # la scheda del giocatore della rosa che è questa persona (la sceglie l'admin): serve a «Le mie statistiche»
+    player_id = db.Column(db.Integer, db.ForeignKey("player.id"))
     balance = db.Column(db.Integer, default=0, nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     # cambia a ogni nuova password: gli accessi fatti prima smettono di valere (vedi auth.make_token)
@@ -57,8 +59,16 @@ class User(db.Model):
             "is_admin": self.is_admin,
             "is_scorer": self.is_scorer,
             "can_scout": self.is_admin or self.is_scorer,
+            "player_id": self.player_id,
+            "is_superadmin": self.is_superadmin,
             "balance": self.balance,
         }
+
+    @property
+    def is_superadmin(self):
+        """Il proprietario dell'app: admin con l'email in ADMIN_EMAILS. Solo lui regala bustine extra."""
+        from flask import current_app
+        return bool(self.is_admin and (self.email or "").lower() in current_app.config["ADMIN_EMAILS"])
 
 
 class Player(db.Model):

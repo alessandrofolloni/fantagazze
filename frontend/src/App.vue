@@ -24,7 +24,7 @@
 
   <!-- le pagine della barra in basso scorrono di lato, nella direzione del tocco -->
   <router-view v-slot="{ Component, route: r }">
-    <Transition :name="navDir">
+    <Transition :name="navDir" mode="out-in" @after-leave="afterLeave">
       <component :is="Component" :key="r.path" />
     </Transition>
   </router-view>
@@ -52,6 +52,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { foundEgg, romeHour } from './eggs'
 import { useRoute, useRouter } from 'vue-router'
+import { pageLeft } from './router'
 import { closeIntro, feature, refreshMe, store, formatPoints } from './api'
 import IntroGuide from './components/IntroGuide.vue'
 import MultipleSlip from './components/MultipleSlip.vue'
@@ -88,6 +89,10 @@ const FANTA = ['/scommesse', '/classifica', '/obiettivi']
 // posizione di ogni sezione nella barra: serve a far scorrere la pagina dalla parte giusta
 const TAB = { '/partite': 0, '/scommesse': 1, '/classifica': 1, '/obiettivi': 1, '/': 2, '/figurine': 3, '/bustine': 3, '/scambi': 3, '/profilo': 4 }
 const navDir = ref('fade')
+function afterLeave() {
+  pageLeft.resolve?.()
+  pageLeft.resolve = null
+}
 router.beforeEach((to, from) => {
   const a = TAB[from.path]
   const b = TAB[to.path]
@@ -249,15 +254,17 @@ const logo = ref('/brand/logo-tondo.png') // stemma della squadra, se c'è
 @media (prefers-color-scheme: dark) {
   .bottom-nav a.active { color: var(--yellow); }
 }
-/* pagine che scorrono */
-.slide-left-enter-active, .slide-left-leave-active, .slide-right-enter-active, .slide-right-leave-active, .fade-enter-active, .fade-leave-active {
-  transition: transform 0.18s ease-out, opacity 0.18s ease-out;
-  will-change: transform, opacity;
+/* cambio pagina: la vecchia sfuma in un lampo, poi la nuova entra scivolando (dal lato del tocco, o dal basso) */
+.slide-left-leave-active, .slide-right-leave-active, .fade-leave-active {
+  transition: opacity 0.09s linear; pointer-events: none;
 }
-.slide-left-leave-active, .slide-right-leave-active, .fade-leave-active { position: absolute; width: 100%; pointer-events: none; }
-.slide-left-enter-from, .slide-right-leave-to { transform: translateX(36px); opacity: 0; }
-.slide-left-leave-to, .slide-right-enter-from { transform: translateX(-36px); opacity: 0; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
+.slide-left-enter-active, .slide-right-enter-active, .fade-enter-active {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease-out;
+}
+.slide-left-leave-to, .slide-right-leave-to, .fade-leave-to { opacity: 0; }
+.slide-left-enter-from { transform: translate3d(22px, 0, 0); opacity: 0; }
+.slide-right-enter-from { transform: translate3d(-22px, 0, 0); opacity: 0; }
+.fade-enter-from { transform: translate3d(0, 8px, 0); opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .slide-left-enter-active, .slide-left-leave-active, .slide-right-enter-active, .slide-right-leave-active, .fade-enter-active, .fade-leave-active, .bottom-nav .orb { transition: none; animation: none; }
 }
