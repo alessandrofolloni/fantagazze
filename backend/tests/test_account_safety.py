@@ -15,7 +15,7 @@ def outbox(monkeypatch, app):
     """Le email non partono davvero: restano qui."""
     sent = []
     monkeypatch.setattr(mailer, "enabled_for_users", lambda: True)
-    monkeypatch.setattr(mailer, "send", lambda to, subject, body, reply_to=None: sent.append((to, subject, body)) or True)
+    monkeypatch.setattr(mailer, "send", lambda to, subject, body, reply_to=None, html=None: sent.append((to, subject, body, html)) or True)
     return sent
 
 
@@ -28,6 +28,8 @@ def test_forgot_password_flow(client, outbox):
     assert client.post("/api/auth/forgot", json={"email": "mario@test.it"}).status_code == 200
     assert outbox[-1][0] == "mario@test.it" and "https://fanta.test/reimposta?token=" in outbox[-1][2]
     token = _token(outbox)
+    html = outbox[-1][3]  # versione grafica: fascia col nome, pulsante con il link, nota in fondo
+    assert "Nuova password" in html and f"token={token}" in html and "<a href=" in html and "ignora questa email" in html
     # nel database c'è solo l'impronta del codice
     assert not PasswordReset.query.filter_by(token_hash=token).count()
     assert client.post("/api/auth/reset", json={"token": token, "password": "corta"}).status_code == 400

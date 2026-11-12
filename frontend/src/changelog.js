@@ -22,6 +22,21 @@ export const RELEASES = [
         title: 'Account, password e privacy',
         text: 'Nel Profilo, «Account, password e privacy»: cambi la password, esci da tutti i dispositivi, scarichi i tuoi dati o elimini l\'account. C\'è anche la pagina Privacy; alla registrazione si accetta l\'informativa.',
       },
+      {
+        icon: '🛡️',
+        title: 'Niente parolacce, niente foto inadatte',
+        text: 'Nomi e giocate con parolacce o offese vengono rifiutati, anche scritti con numeri e simboli. Le foto caricate dall\'admin le controlla l\'intelligenza artificiale, se è attiva.',
+      },
+      {
+        icon: '🎁',
+        title: 'Scambi: utile anche per l\'altro',
+        text: 'Per ogni compagno vedi quanti dei tuoi doppioni gli mancano, oltre a quelli suoi che mancano a te: gli scambi utili a entrambi sono più facili da trovare.',
+      },
+      {
+        icon: '✉️',
+        title: 'Email più belle',
+        text: 'L\'email per cambiare la password ha una grafica curata, con il logo e un pulsante grande.',
+      },
     ],
   },
   {

@@ -28,7 +28,7 @@ def facts():
     if c.get("ANTHROPIC_API_KEY"):
         processors.append({"name": "Anthropic (intelligenza artificiale)",
                            "what": "nomi, numeri e ruoli dei giocatori della rosa, le loro statistiche, i risultati delle partite e il testo "
-                                   "delle giocate che gli utenti propongono (mai email, password o dati dell'account)",
+                                   "delle giocate che gli utenti propongono e le foto che l'admin carica (per controllare che siano adatte); mai email, password o dati dell'account",
                            "why": "preparare le scommesse e valutare le giocate proposte"})
     return {"version": PRIVACY_VERSION, "name": c.get("PRIVACY_NAME") or "", "email": c.get("PRIVACY_EMAIL") or "",
             "address": c.get("PRIVACY_ADDRESS") or "", "configured": bool(c.get("PRIVACY_NAME") and c.get("PRIVACY_EMAIL")),

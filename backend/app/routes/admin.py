@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file
 
-from .. import ai_bets, features, ledger, push, report, settlement, stickers
+from .. import ai_bets, features, moderation, ledger, push, report, settlement, stickers
 from ..auth import admin_required, superadmin_required
 from ..generator import DEFAULT_COUNT, generate_options, load_history, odds_for, usage_estimate
 from ..models import (ROLES, USAGES, Bet, BetOption, Match, Multiple, Opponent, Player, Prediction, Proposal,
@@ -68,6 +68,7 @@ def _apply_player(player, data):
         name = (data["name"] or "").strip()
         if not name:
             raise ValueError("Il nome è obbligatorio")
+        moderation.check_text(name, "Il nome")
         player.name = name
     if "number" in data:
         player.number = _int_range(data["number"], 0, 99, "Numero") if data["number"] not in (None, "") else None

@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from .. import ledger, mailer, privacy, security
+from .. import ledger, mailer, moderation, privacy, security
 from ..auth import login_required, make_token
 from ..models import (Bet, BetOption, EasterEgg, Feedback, Multiple, Pack, PasswordReset, Prediction, Proposal,
                       PushSubscription, ScoutEvent, Trade, Transaction, User, UserExpansionCard, UserJersey,
@@ -59,6 +59,8 @@ def register():
         return jsonify(error="Email non valida"), 400
     if not 2 <= len(name) <= 40:
         return jsonify(error="Il nome deve avere tra 2 e 40 caratteri"), 400
+    if moderation.has_profanity(name):
+        return jsonify(error="Questo nome contiene parole non ammesse: scegline un altro"), 400
     if len(password) < 8:
         return jsonify(error="La password deve avere almeno 8 caratteri"), 400
     if not data.get("accept_privacy"):
@@ -128,9 +130,12 @@ def forgot_password():
                                  expires_at=utcnow() + timedelta(minutes=cfg["RESET_MINUTES"])))
     db.session.commit()
     link = f"{cfg['PUBLIC_URL']}/reimposta?token={token}"
-    mailer.send(user.email, "Nuova password", (
-        f"Ciao {user.name},\n\nhai chiesto di cambiare la password. Apri questo link (vale {cfg['RESET_MINUTES']} minuti "
-        f"e si può usare una volta sola):\n\n{link}\n\nSe non sei stato tu, ignora questa email: la tua password non cambia."))
+    text, html = mailer.render(
+        "Nuova password", [f"Ciao {user.name},", "hai chiesto di cambiare la password. Il link vale "
+                           f"{cfg['RESET_MINUTES']} minuti e si può usare una volta sola."],
+        button=("Scegli la nuova password", link),
+        note="Se non sei stato tu, ignora questa email: la tua password non cambia.")
+    mailer.send(user.email, "Nuova password", text, html=html)
     return answer
 
 

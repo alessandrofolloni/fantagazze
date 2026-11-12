@@ -49,6 +49,9 @@
         <p v-if="!data.market.others.length" class="small muted">Nessun compagno ha doppioni {{ RARITY[rarity].toLowerCase() }} in questo momento.</p>
         <div v-for="o in data.market.others" :key="o.user_id" class="mate">
           <div class="small"><b>{{ o.name }}</b> <span class="muted">· {{ o.useful.length ? `${o.useful.length} che ti mancano` : 'nessuna che ti manca' }}</span></div>
+          <div class="small" :class="o.useful_for_them.length ? 'ok' : 'muted'">
+            {{ o.useful_for_them.length ? `🎁 Hai ${o.useful_for_them.length} ${o.useful_for_them.length === 1 ? 'doppione che gli manca' : 'doppioni che gli mancano'}` : 'Non hai doppioni che gli mancano' }}
+          </div>
           <div v-if="give && o.has.includes(give)" class="small warn">⚠️ {{ o.name }} ha già {{ playerOf(give).name }}: difficile che accetti</div>
           <div v-else-if="give" class="small ok">✅ {{ o.name }} non ha {{ playerOf(give).name }}</div>
           <div class="strip">

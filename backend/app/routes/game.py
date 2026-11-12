@@ -8,7 +8,7 @@ from werkzeug.utils import secure_filename
 from sqlalchemy.exc import IntegrityError
 
 from ..auth import login_required
-from .. import features, ledger, mailer, proposals, push, report, security, stats, stickers
+from .. import features, ledger, mailer, moderation, proposals, push, report, security, stats, stickers
 from ..models import (Bet, BetOption, Feedback, Match, Multiple, MultipleLeg, Pack, Player, PlayerStat, Prediction,
                       Proposal, PushSubscription, ScoutEvent, Transaction, User, db, iso, utcnow)
 from ..settlement import pending_stakes
@@ -658,6 +658,7 @@ def propose(match_id):
     text = " ".join(((request.get_json(silent=True) or {}).get("text") or "").split())
     if not 5 <= len(text) <= 300:
         raise ValueError("Scrivi la giocata in poche parole (al massimo 300 caratteri)")
+    moderation.check_text(text, "La giocata")
     used = Proposal.query.filter_by(match_id=match.id, user_id=g.user.id).count()
     limit = current_app.config["PROPOSALS_PER_MATCH"]
     if used >= limit:

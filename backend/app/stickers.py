@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from flask import current_app
 from PIL import Image, ImageOps
 
+from . import moderation
 from .models import (Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Setting, Trade, User,
                      UserExpansionCard, UserJersey, UserSticker, db, utcnow)
 
@@ -57,7 +58,9 @@ def decode_image(data_url):
         img.load()
     except Exception:
         raise ValueError("Formato immagine non riconosciuto")
-    return ImageOps.exif_transpose(img), raw
+    img = ImageOps.exif_transpose(img)
+    moderation.check_image(img)  # con la chiave dell'AI: niente immagini inadatte
+    return img, raw
 
 
 # ---------- avatar ----------
@@ -552,7 +555,9 @@ def market(user, rarity):
         if dupes:
             their = {s.player_id for s in UserSticker.query.filter_by(user_id=u.id, rarity=rarity) if s.count > 0}
             others.append({"user_id": u.id, "name": u.name, "dupes": dupes, "has": sorted(their),
-                           "useful": [pid for pid in dupes if pid not in have]})
+                           "useful": [pid for pid in dupes if pid not in have],
+                           # i miei doppioni che a lui mancano: scambio utile anche per lui
+                           "useful_for_them": [pid for pid in sorted(mine) if pid not in their]})
     others.sort(key=lambda o: (-len(o["useful"]), o["name"].lower()))
     return {"rarity": rarity, "my_dupes": sorted(mine), "missing": sorted({p.id for p in players} - have), "others": others}
 
