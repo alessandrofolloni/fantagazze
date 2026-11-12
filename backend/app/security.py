@@ -14,6 +14,9 @@ LIMITS = {
     "register": (5, 60 * 60),
     "invite": (15, 60 * 60),
     "feedback": (10, 60 * 60),
+    "forgot": (3, 60 * 60),       # richieste di nuova password per la stessa email (da uno stesso indirizzo)
+    "forgot_ip": (10, 60 * 60),   # …e in tutto da uno stesso indirizzo
+    "reset": (10, 15 * 60),       # prove di codice di reset
 }
 
 

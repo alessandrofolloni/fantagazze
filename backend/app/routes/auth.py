@@ -1,10 +1,15 @@
+import hashlib
 import re
+import secrets
+from datetime import timedelta
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from .. import ledger, security
+from .. import ledger, mailer, privacy, security
 from ..auth import login_required, make_token
-from ..models import User, db
+from ..models import (Bet, BetOption, EasterEgg, Feedback, Multiple, Pack, PasswordReset, Prediction, Proposal,
+                      PushSubscription, ScoutEvent, Trade, Transaction, User, UserExpansionCard, UserJersey,
+                      UserSticker, db, utcnow)
 
 bp = Blueprint("auth", __name__)
 
@@ -56,10 +61,13 @@ def register():
         return jsonify(error="Il nome deve avere tra 2 e 40 caratteri"), 400
     if len(password) < 8:
         return jsonify(error="La password deve avere almeno 8 caratteri"), 400
+    if not data.get("accept_privacy"):
+        return jsonify(error="Per registrarti devi leggere e accettare l'informativa privacy"), 400
     if User.query.filter_by(email=email).first():
         return jsonify(error="Email già registrata"), 409
 
-    user = User(email=email, name=name, is_admin=email in current_app.config["ADMIN_EMAILS"])
+    user = User(email=email, name=name, is_admin=email in current_app.config["ADMIN_EMAILS"],
+                privacy_accepted_at=utcnow(), privacy_version=privacy.PRIVACY_VERSION)
     user.set_password(password)
     db.session.add(user)
     db.session.flush()
@@ -90,5 +98,112 @@ def change_password():
     if len(data.get("new") or "") < 8:
         return jsonify(error="La nuova password deve avere almeno 8 caratteri"), 400
     g.user.set_password(data["new"])
+    g.user.token_version += 1  # gli altri dispositivi devono riaccedere; questo riceve un accesso nuovo
+    PasswordReset.query.filter_by(user_id=g.user.id).delete()
+    db.session.commit()
+    return jsonify(ok=True, token=make_token(g.user))
+
+
+FORGOT_ANSWER = "Se l'email è registrata, ti abbiamo scritto: controlla anche lo spam. Il link vale {m} minuti."
+
+
+@bp.post("/forgot")
+def forgot_password():
+    """Chiede il link per una nuova password. La risposta è sempre la stessa, che l'email esista o no (così non si
+    scopre chi è iscritto), e le richieste sono limitate. Il codice è casuale, vale poco e una volta sola."""
+    email = ((request.get_json(silent=True) or {}).get("email") or "").strip().lower()
+    if security.too_many("forgot_ip") or security.too_many("forgot", email[:100]):
+        return security.blocked_response()
+    cfg = current_app.config
+    answer = jsonify(ok=True, message=FORGOT_ANSWER.format(m=cfg["RESET_MINUTES"]))
+    user = User.query.filter_by(email=email).first() if EMAIL_RE.match(email) else None
+    if not user:
+        return answer
+    if not (mailer.enabled_for_users() and cfg["PUBLIC_URL"]):
+        current_app.logger.error("Reset password richiesto ma posta o PUBLIC_URL non sono configurati in .env")
+        return answer
+    token = secrets.token_urlsafe(32)
+    PasswordReset.query.filter_by(user_id=user.id).delete()  # vale solo l'ultimo link richiesto
+    db.session.add(PasswordReset(user_id=user.id, token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                                 expires_at=utcnow() + timedelta(minutes=cfg["RESET_MINUTES"])))
+    db.session.commit()
+    link = f"{cfg['PUBLIC_URL']}/reimposta?token={token}"
+    mailer.send(user.email, "Nuova password", (
+        f"Ciao {user.name},\n\nhai chiesto di cambiare la password. Apri questo link (vale {cfg['RESET_MINUTES']} minuti "
+        f"e si può usare una volta sola):\n\n{link}\n\nSe non sei stato tu, ignora questa email: la tua password non cambia."))
+    return answer
+
+
+@bp.post("/reset")
+def reset_password():
+    """Imposta la nuova password con il codice ricevuto per email. Il codice si consuma subito; tutti gli accessi
+    fatti prima smettono di valere."""
+    if security.too_many("reset"):
+        return security.blocked_response()
+    data = request.get_json(silent=True) or {}
+    token, password = data.get("token") or "", data.get("password") or ""
+    if len(password) < 8:
+        return jsonify(error="La password deve avere almeno 8 caratteri"), 400
+    row = PasswordReset.query.filter_by(token_hash=hashlib.sha256(token.encode()).hexdigest()).first()
+    if not row or row.used_at or row.expires_at < utcnow():
+        return jsonify(error="Il link non vale più: chiedine uno nuovo"), 400
+    user = db.session.get(User, row.user_id)
+    user.set_password(password)
+    user.token_version += 1
+    PasswordReset.query.filter_by(user_id=user.id).delete()
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+@bp.get("/privacy")
+def privacy_facts():
+    """Per la pagina dell'informativa: chi gestisce l'app e quali servizi esterni usa davvero."""
+    return jsonify(privacy.facts())
+
+
+@bp.post("/logout-all")
+@login_required
+def logout_everywhere():
+    """Esce da tutti i dispositivi (anche se un accesso è stato rubato): questo riceve un accesso nuovo."""
+    g.user.token_version += 1
+    db.session.commit()
+    return jsonify(ok=True, token=make_token(g.user))
+
+
+@bp.get("/export")
+@login_required
+def export_account():
+    """Tutti i tuoi dati personali, da scaricare (diritto di accesso e portabilità)."""
+    return jsonify(privacy.export_account(g.user))
+
+
+@bp.delete("/account")
+@login_required
+def delete_account():
+    """Elimina l'account con tutti i suoi dati (giocate, punti, figurine…). Serve la password."""
+    user = g.user
+    if not user.check_password((request.get_json(silent=True) or {}).get("password") or ""):
+        return jsonify(error="Password errata"), 400
+    if user.is_admin and User.query.filter(User.is_admin.is_(True), User.id != user.id).count() == 0:
+        return jsonify(error="Sei l'unico admin: prima nomina un altro admin"), 400
+    uid = user.id
+    for m in Multiple.query.filter_by(user_id=uid).all():
+        db.session.delete(m)  # le scommesse della multipla vanno via con lei
+    Bet.query.filter_by(user_id=uid).delete()
+    Prediction.query.filter_by(user_id=uid).delete()
+    Transaction.query.filter_by(user_id=uid).delete()
+    Proposal.query.filter_by(user_id=uid).delete()
+    BetOption.query.filter_by(proposed_by_id=uid).update({BetOption.proposed_by_id: None})
+    ScoutEvent.query.filter_by(user_id=uid).update({ScoutEvent.user_id: None})
+    Pack.query.filter_by(user_id=uid).delete()
+    UserSticker.query.filter_by(user_id=uid).delete()
+    UserExpansionCard.query.filter_by(user_id=uid).delete()
+    UserJersey.query.filter_by(user_id=uid).delete()
+    EasterEgg.query.filter_by(user_id=uid).delete()
+    Trade.query.filter((Trade.from_user_id == uid) | (Trade.to_user_id == uid)).delete(synchronize_session=False)
+    Feedback.query.filter_by(user_id=uid).delete()
+    PushSubscription.query.filter_by(user_id=uid).delete()
+    PasswordReset.query.filter_by(user_id=uid).delete()
+    db.session.delete(user)
     db.session.commit()
     return jsonify(ok=True)

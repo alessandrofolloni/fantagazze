@@ -50,6 +50,17 @@ class Config:
     MAIL_PORT = int(os.environ.get("MAIL_PORT", 587))
     MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "")
     MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
+    # Indirizzo pubblico dell'app (per i link nelle email, es. https://miosito.it): senza, le email con link non partono.
+    # Non si ricava dalla richiesta: l'intestazione Host la può falsificare chiunque.
+    PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
+    RESET_MINUTES = int(os.environ.get("RESET_MINUTES", 30))  # quanto vale il link per la nuova password
+    # Informativa privacy: chi gestisce l'app e come contattarlo (obbligatori per mostrarla completa)
+    PRIVACY_NAME = os.environ.get("PRIVACY_NAME", "")
+    PRIVACY_EMAIL = os.environ.get("PRIVACY_EMAIL", "")
+    PRIVACY_ADDRESS = os.environ.get("PRIVACY_ADDRESS", "")
+    PRIVACY_HOSTING = os.environ.get("PRIVACY_HOSTING", "")  # es. "PythonAnywhere (Regno Unito/Unione europea)"
+    BACKUP_DIR = os.environ.get("BACKUP_DIR", "")  # di base backend/instance/backup
+    BACKUP_KEEP = int(os.environ.get("BACKUP_KEEP", 14))  # quante copie notturne tenere
     FEEDBACK_PER_DAY = int(os.environ.get("FEEDBACK_PER_DAY", 5))  # segnalazioni al giorno per utente
     # Notifiche push (chiavi VAPID: le crea ./avvia.sh o installa.sh)
     VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
@@ -81,3 +92,4 @@ class TestConfig(Config):
     UPLOAD_DIR = os.environ.get("TEST_UPLOAD_DIR", "/tmp/fantagazze-test-uploads")
     ADMIN_EMAILS = ["admin@test.it"]
     INVITE_CODE = ""
+    PUBLIC_URL = "https://fanta.test"

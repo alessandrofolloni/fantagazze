@@ -17,7 +17,9 @@
         <input id="password" v-model="password" type="password" autocomplete="current-password" required />
       </div>
       <button class="btn-block" :disabled="loading">{{ loading ? 'Accesso…' : 'Accedi' }}</button>
+      <p class="center small"><router-link to="/password-dimenticata" class="link">Password dimenticata?</router-link></p>
     </form>
+    <p class="center small muted"><router-link to="/privacy" class="link">Privacy</router-link></p>
     <p class="center">Non hai un account? <router-link to="/registrati" class="link">Registrati</router-link></p>
   </div>
 </template>

@@ -19,7 +19,7 @@ def test_login_attempts_are_limited(client, app):
     for _ in range(10):
         assert client.post("/api/auth/login", json={"email": "mario@test.it", "password": "sbagliata"}).status_code == 401
     # dopo 10 prove sbagliate si aspetta, anche con la password giusta
-    res = client.post("/api/auth/login", json={"email": "mario@test.it", "password": "password123"})
+    res = client.post("/api/auth/login", json={"email": "mario@test.it", "password": "password123", "accept_privacy": True})
     assert res.status_code == 429
     # un'altra email dallo stesso indirizzo resta libera
     assert client.post("/api/auth/login", json={"email": "luigi@test.it", "password": "x"}).status_code == 401
@@ -31,7 +31,7 @@ def test_registrations_are_limited(client, app):
     security.reset()
     for i in range(5):
         register(client, f"u{i}@test.it")
-    res = client.post("/api/auth/register", json={"email": "u9@test.it", "name": "Nove", "password": "password123"})
+    res = client.post("/api/auth/register", json={"email": "u9@test.it", "name": "Nove", "password": "password123", "accept_privacy": True})
     assert res.status_code == 429
     security.reset()
 

@@ -4,6 +4,10 @@ import { feature, store, refreshMe, tryProvaLogin } from './api'
 
 const routes = [
   { path: '/login', component: () => import('./views/Login.vue'), meta: { guest: true } },
+  { path: '/password-dimenticata', component: () => import('./views/ForgotPassword.vue'), meta: { guest: true } },
+  { path: '/reimposta', component: () => import('./views/ResetPassword.vue'), meta: { public: true } },
+  { path: '/privacy', component: () => import('./views/Privacy.vue'), meta: { public: true } },
+  { path: '/account', component: () => import('./views/Account.vue') },
   { path: '/registrati', component: () => import('./views/Register.vue'), meta: { guest: true } },
   { path: '/', component: () => import('./views/Home.vue') },
   { path: '/partite', component: () => import('./views/Matches.vue') },
@@ -42,6 +46,7 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   if (!store.token) await tryProvaLogin()
+  if (to.meta.public) return true
   if (to.meta.guest) return store.token ? '/' : true
   if (!store.token) return '/login'
   if (!store.user) {

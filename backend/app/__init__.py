@@ -43,6 +43,10 @@ def _add_missing_columns():
 def create_app(config=Config):
     app = Flask(__name__)
     app.config.from_object(config)
+    key = app.config["SECRET_KEY"]
+    if len(key) < 32 and key != DEV_SECRET and not app.testing:
+        raise RuntimeError("SECRET_KEY troppo corta: servono almeno 32 caratteri casuali "
+                           "(per crearla: python3 -c \"import secrets; print(secrets.token_urlsafe(48))\")")
     if app.config["SECRET_KEY"] == DEV_SECRET and not app.testing:
         # senza chiave segreta chiunque potrebbe fingersi admin: meglio non partire
         raise RuntimeError("SECRET_KEY mancante: controlla che esista backend/.env (lo crea ./avvia.sh)")
@@ -109,6 +113,18 @@ def create_app(config=Config):
     with app.app_context():
         db.create_all()
         _add_missing_columns()
+
+    @app.cli.command("backup-db")
+    @click.option("--dir", "folder", default=None, help="Dove salvare le copie (di base backend/instance/backup)")
+    @click.option("--keep", default=None, type=int, help="Quante copie tenere (di base BACKUP_KEEP, 14)")
+    def backup_db(folder, keep):
+        """Copia di tutto il database (per un'attività programmata, ogni notte). Tiene le ultime copie e cancella le
+        più vecchie. Porta la cartella fuori dal server (altro disco, cloud) con uno strumento tuo: una copia sullo
+        stesso disco non protegge da un guasto."""
+        from .backup import backup_database
+
+        path, removed = backup_database(folder, keep)
+        click.echo(f"Copia salvata: {path} (cancellate {removed} copie vecchie)")
 
     @app.cli.command("make-admin")
     @click.argument("email")

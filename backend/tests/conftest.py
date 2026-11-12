@@ -23,7 +23,8 @@ def client(app):
 
 
 def register(client, email, name="Utente", password="password123"):
-    res = client.post("/api/auth/register", json={"email": email, "name": name, "password": password})
+    res = client.post("/api/auth/register", json={"email": email, "name": name, "password": password,
+                                                   "accept_privacy": True})
     assert res.status_code == 201, res.json
     return {"Authorization": f"Bearer {res.json['token']}"}
 

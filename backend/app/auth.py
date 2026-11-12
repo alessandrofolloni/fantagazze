@@ -8,7 +8,7 @@ from .models import User, db, utcnow
 
 
 def make_token(user):
-    payload = {"sub": str(user.id), "exp": utcnow() + timedelta(days=current_app.config["TOKEN_DAYS"])}
+    payload = {"sub": str(user.id), "tv": user.token_version, "exp": utcnow() + timedelta(days=current_app.config["TOKEN_DAYS"])}
     return jwt.encode(payload, current_app.config["SECRET_KEY"], algorithm="HS256")
 
 
@@ -20,7 +20,11 @@ def _current_user():
         payload = jwt.decode(header[7:], current_app.config["SECRET_KEY"], algorithms=["HS256"])
     except jwt.PyJWTError:
         return None
-    return db.session.get(User, int(payload["sub"]))
+    user = db.session.get(User, int(payload["sub"]))
+    # dopo un cambio o un reset della password i vecchi accessi non valgono più
+    if user and payload.get("tv", 0) != user.token_version:
+        return None
+    return user
 
 
 def login_required(fn):

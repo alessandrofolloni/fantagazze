@@ -57,20 +57,18 @@
     </div>
     </template>
 
-    <h2>Cambia password</h2>
-    <form class="card" @submit.prevent="changePassword">
-      <div v-if="pwMsg" :class="pwOk ? 'success' : 'error'">{{ pwMsg }}</div>
-      <div class="field"><label for="cur">Password attuale</label><input id="cur" v-model="pw.current" type="password" autocomplete="current-password" required /></div>
-      <div class="field"><label for="new">Nuova password</label><input id="new" v-model="pw.new" type="password" autocomplete="new-password" minlength="8" required /></div>
-      <button class="btn-light">Aggiorna password</button>
-    </form>
+    <router-link to="/account" class="card link row ach-link">
+      <span class="ico">🔒</span>
+      <span class="grow"><b>Account, password e privacy</b><span class="small muted detail">Cambia password, scarica i tuoi dati, elimina l'account</span></span>
+      <span aria-hidden="true">›</span>
+    </router-link>
 
     <button class="btn-block btn-danger" @click="doLogout">Esci</button>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, feature, formatDate, formatPoints, logout, refreshMe, store } from '../api'
 import NotificationsCard from '../components/NotificationsCard.vue'
@@ -82,26 +80,11 @@ const router = useRouter()
 const transactions = ref([])
 const myBadges = ref([])
 api('/records').then((r) => (myBadges.value = r.badges[String(store.user?.id)] || [])).catch(() => {})
-const pw = reactive({ current: '', new: '' })
-const pwMsg = ref('')
-const pwOk = ref(false)
 
 onMounted(async () => {
   refreshMe().catch(() => {})
   transactions.value = (await api('/transactions')).transactions
 })
-
-async function changePassword() {
-  try {
-    await api('/auth/password', { method: 'POST', body: pw })
-    pwOk.value = true
-    pwMsg.value = 'Password aggiornata'
-    pw.current = pw.new = ''
-  } catch (e) {
-    pwOk.value = false
-    pwMsg.value = e.message
-  }
-}
 
 function doLogout() {
   logout()

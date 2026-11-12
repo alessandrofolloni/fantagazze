@@ -17,16 +17,16 @@ def test_admin_email_becomes_admin(client, admin):
 def test_duplicate_and_invalid_registration(client):
     register(client, "mario@test.it")
     assert client.post("/api/auth/register", json={"email": "MARIO@test.it", "name": "Mario",
-                                                   "password": "password123"}).status_code == 409
+                                                   "password": "password123", "accept_privacy": True}).status_code == 409
     assert client.post("/api/auth/register", json={"email": "x", "name": "Mario",
-                                                   "password": "password123"}).status_code == 400
+                                                   "password": "password123", "accept_privacy": True}).status_code == 400
     assert client.post("/api/auth/register", json={"email": "a@b.it", "name": "Mario",
-                                                   "password": "corta"}).status_code == 400
+                                                   "password": "corta", "accept_privacy": True}).status_code == 400
 
 
 def test_invite_code(app, client):
     app.config["INVITE_CODE"] = "SQUADRA"
-    body = {"email": "a@b.it", "name": "Mario", "password": "password123"}
+    body = {"email": "a@b.it", "name": "Mario", "password": "password123", "accept_privacy": True}
     assert client.post("/api/auth/register", json=body).status_code == 400
     assert client.post("/api/auth/register", json={**body, "invite_code": "SQUADRA"}).status_code == 201
 
@@ -34,7 +34,7 @@ def test_invite_code(app, client):
 def test_login_and_protection(client):
     register(client, "mario@test.it", password="password123")
     assert client.post("/api/auth/login", json={"email": "mario@test.it", "password": "sbagliata"}).status_code == 401
-    res = client.post("/api/auth/login", json={"email": "Mario@test.it", "password": "password123"})
+    res = client.post("/api/auth/login", json={"email": "Mario@test.it", "password": "password123", "accept_privacy": True})
     assert res.status_code == 200
     headers = {"Authorization": f"Bearer {res.json['token']}"}
     assert client.get("/api/me").status_code == 401
@@ -100,7 +100,7 @@ def test_teammates_see_only_name_and_number(client, admin, seeded):
 
 def test_invite_code_ignores_case_and_spaces(client, app):
     app.config["INVITE_CODE"] = "GAZZEBULLS27"
-    body = {"email": "a@test.it", "name": "Anna", "password": "password123"}
+    body = {"email": "a@test.it", "name": "Anna", "password": "password123", "accept_privacy": True}
     assert client.post("/api/auth/register", json=body).status_code == 400
     assert client.post("/api/auth/register", json={**body, "invite_code": "SBAGLIATO"}).status_code == 400
     assert client.post("/api/auth/register", json={**body, "invite_code": " gazze bulls27 "}).status_code == 201

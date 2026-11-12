@@ -10,9 +10,15 @@ def enabled():
     return bool(c["REPORT_EMAIL"] and c["MAIL_SERVER"] and c["MAIL_USERNAME"] and c["MAIL_PASSWORD"])
 
 
+def enabled_for_users():
+    """Posta pronta per scrivere agli utenti (non serve REPORT_EMAIL, che è solo per le segnalazioni)."""
+    c = current_app.config
+    return bool(c["MAIL_SERVER"] and c["MAIL_USERNAME"] and c["MAIL_PASSWORD"])
+
+
 def send(to, subject, body, reply_to=None):
     """Manda una mail di solo testo. Restituisce True se è partita."""
-    if not enabled():
+    if not enabled_for_users():
         return False
     c = current_app.config
     msg = EmailMessage()

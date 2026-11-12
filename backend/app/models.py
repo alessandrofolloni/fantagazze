@@ -37,6 +37,11 @@ class User(db.Model):
     is_scorer = db.Column(db.Boolean, default=False, nullable=False)  # può inserire lo scout
     balance = db.Column(db.Integer, default=0, nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    # cambia a ogni nuova password: gli accessi fatti prima smettono di valere (vedi auth.make_token)
+    token_version = db.Column(db.Integer, default=0, nullable=False)
+    # informativa privacy accettata alla registrazione (e quale versione)
+    privacy_accepted_at = db.Column(db.DateTime)
+    privacy_version = db.Column(db.String(10))
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -560,3 +565,13 @@ class RateHit(db.Model):
     bucket = db.Column(db.String(200), nullable=False)  # indirizzo e chiave (es. l'email)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
+
+class PasswordReset(db.Model):
+    """Richiesta di nuova password: nel database c'è solo l'impronta (SHA-256) del codice mandato per email, quindi
+    chi legge il database non può usarlo. Vale poco tempo e una volta sola."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), unique=True, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
