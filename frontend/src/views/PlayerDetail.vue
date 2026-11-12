@@ -111,7 +111,8 @@ const AVG_ROWS = [
 ]
 const percentages = computed(() => [
   { label: 'Punti della squadra fatti da lui', value: s.value.team_share },
-  { label: 'Set giocati da titolare', value: s.value.starter_share },
+  // senza formazioni dallo scout non si sa chi è partito titolare: la riga non compare
+  ...(s.value.starter_share == null ? [] : [{ label: 'Set giocati da titolare', value: s.value.starter_share }]),
   { label: 'Dei suoi punti: in attacco', value: s.value.points_mix.attack },
   { label: 'Dei suoi punti: ace', value: s.value.points_mix.aces },
   { label: 'Dei suoi punti: muri', value: s.value.points_mix.blocks },

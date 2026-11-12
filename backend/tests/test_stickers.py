@@ -351,7 +351,7 @@ def test_team_of_the_week(client, admin, seeded):
     data = client.get("/api/admin/expansions", headers=admin).json
     totw = next(e for e in data["expansions"] if e["kind"] == "totw")
     assert totw["status"] == "da_confermare" and [x["player_id"] for x in totw["cards"]] == [a, b]
-    assert "15 punti" in totw["cards"][0]["why"] and totw["drop_pct"] == 10
+    assert "15 punti" in totw["cards"][0]["why"] and totw["drop_pct"] == 30
     assert stickers.drop_pool() == []
     assert not [e for e in client.get("/api/stickers", headers=mario).json["expansions"] if e["kind"] == "totw"]
     # l'admin cambia un giocatore e conferma
@@ -383,3 +383,24 @@ def test_team_of_the_week(client, admin, seeded):
     second = client.post("/api/admin/totw", headers=admin, json={"match_id": mid2}).json["expansion"]
     second = client.post(f"/api/admin/expansions/{second['id']}/publish", headers=admin).json["expansion"]
     assert sorted(x["nth"] for x in second["cards"]) == [2, 2]
+
+
+def test_coach_sticker_boosts_every_bet_on_the_coach(client, admin, seeded):
+    """Le scommesse su cambi e timeout del coach sono "di squadra" (senza giocatore), ma la figurina
+    dell'allenatore le maggiora tutte, come il suo cartellino."""
+    from app.models import BetOption, User
+    from test_extras import _open
+    coach = Player(name="Marcello", role="A", usage="rotazione")
+    db.session.add(coach)
+    db.session.commit()
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    m = User.query.filter_by(email="mario@test.it").one().id
+    opts = [BetOption(match_id=mid, template="coach_subs_min", threshold=4, label="coach cambi", odds=2.0),
+            BetOption(match_id=mid, template="coach_timeouts_max", threshold=2, label="coach timeout", odds=2.0),
+            BetOption(match_id=mid, template="yellow_card", player_id=coach.id, label="coach giallo", odds=2.0),
+            BetOption(match_id=mid, template="win", label="vinciamo", odds=2.0)]
+    db.session.add_all(opts + [UserSticker(user_id=m, player_id=coach.id, rarity=1, count=1)])
+    db.session.commit()
+    detail = {o["id"]: o for o in client.get(f"/api/matches/{mid}", headers=mario).json["options"]}
+    assert [detail[o.id].get("boost", {}).get("odds") for o in opts] == [2.2, 2.2, 2.2, None]

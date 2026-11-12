@@ -559,13 +559,25 @@ def boosted(odds, rarity):
     return round(odds * (1 + BOOST_PCT[rarity] / 100), 2)
 
 
+def bet_player_id(option):
+    """Il giocatore su cui è una scommessa. Quelle sul coach (cambi, timeout) non hanno il giocatore segnato
+    perché sono di squadra: valgono per l'allenatore in rosa."""
+    if option.player_id:
+        return option.player_id
+    if option.template.startswith("coach_"):
+        coach = Player.query.filter_by(role="A", active=True).order_by(Player.id).first()
+        return coach.id if coach else None
+    return None
+
+
 def boost_for(user_id, option, best=None):
     """(rarità, quota maggiorata) se l'utente ha una figurina del giocatore della scommessa, altrimenti (None, quota)."""
     from . import features
-    if not option.player_id or not features.on("stickers"):
+    pid = bet_player_id(option)
+    if not pid or not features.on("stickers"):
         return None, option.odds
     best = best_rarities(user_id) if best is None else best
-    rarity = best.get(option.player_id)
+    rarity = best.get(pid)
     if rarity is None or rarity < 0:
         return None, option.odds
     return rarity, boosted(option.odds, rarity)
@@ -605,7 +617,7 @@ def _give_special(user_id, exp, card):
 # ---------- Team of the Week ----------
 
 TOTW_SIZE = 2  # quanti giocatori nel Team of the Week
-TOTW_DROP_PCT = 10  # % di trovarne una nelle bustine normali
+TOTW_DROP_PCT = 30  # % di trovarne una nelle bustine normali
 
 
 def player_rating(st):

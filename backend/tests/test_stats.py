@@ -113,3 +113,23 @@ def test_twenty_achievements_with_progress(client, admin, seeded):
     assert got["bets_25"]["progress"] == 1 and got["bets_25"]["target"] == 25
     assert got["first_win"]["unlocked_by"] == 2 and data["players"] == 3
     assert len({a["key"] for a in data["achievements"]}) == 29
+
+
+def test_starter_share_only_from_scouted_lineups(client, admin, seeded):
+    """Con il solo referto a mano (che ha i set giocati) non si sa chi è partito titolare: niente percentuale,
+    non uno 0% sbagliato."""
+    from test_extras import _open, _settle
+    from app.models import Player
+    mid = _open(client, admin)
+    andrea = Player.query.filter_by(name="Andrea").one()
+    from app.models import Match
+    from datetime import timedelta
+    from app.models import utcnow
+    db.session.get(Match, mid).starts_at = utcnow() - timedelta(minutes=5)
+    db.session.commit()
+    row = {"player_id": andrea.id, "played": True, "points": 16, "aces": 2, "blocks": 0, "sets_played": 3}
+    res = client.put(f"/api/admin/matches/{mid}/result", headers=admin, json={
+        "sets_won": 3, "sets_lost": 0, "stats": [row], "set_scores": [[25, 20], [25, 20], [25, 20]]})
+    assert res.status_code == 200, res.json
+    summary = client.get(f"/api/players/{andrea.id}", headers=admin).json["summary"]
+    assert summary["sets"] == 3 and summary["starter_share"] is None

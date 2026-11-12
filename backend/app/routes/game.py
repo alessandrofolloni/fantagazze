@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from ..auth import login_required
 from .. import features, ledger, mailer, proposals, push, report, stats, stickers
 from ..models import (Bet, BetOption, Feedback, Match, Multiple, MultipleLeg, Pack, Player, PlayerStat, Prediction,
-                      Proposal, PushSubscription, Transaction, User, db, iso, utcnow)
+                      Proposal, PushSubscription, ScoutEvent, Transaction, User, db, iso, utcnow)
 from ..settlement import pending_stakes
 
 bp = Blueprint("game", __name__)
@@ -575,6 +575,10 @@ def player_detail(player_id):
             .filter(PlayerStat.player_id == player.id, PlayerStat.played.is_(True),
                     Match.status.in_(("open", "locked", "settled")), Match.is_test.is_(False))
             .order_by(Match.starts_at).all())
+    # partite in cui lo scout ha segnato le formazioni: solo lì si sa chi è partito titolare
+    # (il referto a mano ha i set giocati, ma non chi è partito in campo)
+    with_lineups = {mid for (mid,) in db.session.query(ScoutEvent.match_id).filter(
+        ScoutEvent.kind == "lineup", ScoutEvent.match_id.in_([m.id for _, m in rows])).distinct()}
     matches = []
     for s, m in rows:
         if m.public_status not in ("locked", "settled"):
@@ -587,6 +591,7 @@ def player_detail(player_id):
             "won": m.sets_won == 3, "live": m.status != "settled" and not (m.sets_won == 3 or m.sets_lost == 3),
             "team_sets": sets, "team_points": team_points,
             "sets_played": s.sets_played or None, "sets_started": s.sets_started or None,
+            "lineups": m.id in with_lineups,
             "points": s.points, "attack": max(0, s.points - s.aces - s.blocks), "aces": s.aces, "blocks": s.blocks,
             "serve_errors": s.serve_errors, "attack_errors": s.attack_errors or 0, "other_errors": s.other_errors or 0,
             "yellow_card": s.yellow_card, "red_card": s.red_card,
@@ -604,7 +609,7 @@ def _player_summary(matches):
     n = len(matches)
     # set giocati: dallo scout se c'è, altrimenti tutti i set della partita
     sets = sum(m["sets_played"] or m["team_sets"] for m in matches) or None
-    tracked = [m for m in matches if m["sets_played"]]
+    tracked = [m for m in matches if m["sets_played"] and m["lineups"]]
     errors = tot["serve_errors"] + tot["attack_errors"] + tot["other_errors"]
     with_team = [m for m in matches if m["team_points"]]
     pct = lambda a, b: round(100 * a / b) if b else None
