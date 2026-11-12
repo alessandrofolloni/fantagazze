@@ -7,7 +7,10 @@
           <div class="small muted">La tua giocata</div>
           <div class="label">{{ option.label }}</div>
         </div>
-        <div class="odds">{{ formatOdds(option.odds) }}</div>
+        <div class="odds" :class="{ boosted: option.boost }">{{ formatOdds(odds) }}</div>
+      </div>
+      <div v-if="option.boost" class="boost small" :class="`r${option.boost.rarity}`">
+        🃏 Hai la figurina {{ option.boost.rarity === 2 ? 'oro o speciale' : RARITY[option.boost.rarity] }} del giocatore: quota {{ formatOdds(option.odds) }} → <b>{{ formatOdds(option.boost.odds) }}</b> (+{{ option.boost.pct }}%)
       </div>
 
       <div v-if="error" class="error" style="margin-top: 12px">{{ error }}</div>
@@ -62,7 +65,10 @@ const quick = computed(() =>
   ].filter((q) => q.value >= minStake.value && q.value <= balance.value),
 )
 const valid = computed(() => Number.isInteger(stake.value) && stake.value >= minStake.value && stake.value <= balance.value)
-const potential = computed(() => (valid.value ? Math.round(stake.value * props.option.odds) : 0))
+// con la figurina del giocatore la quota è maggiorata (la decide comunque il server)
+const odds = computed(() => props.option.boost?.odds ?? props.option.odds)
+const RARITY = ['di bronzo', "d'argento", "d'oro", 'di platino']
+const potential = computed(() => (valid.value ? Math.round(stake.value * odds.value) : 0))
 
 const slipBlock = computed(() => slipProblem(props.option))
 function addToSlip() {
@@ -109,4 +115,7 @@ async function place() {
 .label { font-weight: 700; font-size: 1.05rem; }
 .quick { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
 .win { margin-bottom: 14px; font-size: 1.05rem; }
+.odds.boosted { background: linear-gradient(110deg, #c9a227, #ffe58a 45%, #d9a845); color: #2a1a00; }
+.boost { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--amber-bg); }
+.boost.r3 { background: linear-gradient(120deg, #e8f7ff, #ffe8f7); color: #1d1d1d; }
 </style>

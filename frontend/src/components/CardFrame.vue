@@ -49,8 +49,34 @@
       </filter>
     </defs>
 
+    <!-- NERO LUCENTE (Team of the Week): laccato nero con un riflesso che scorre e un filo bianco -->
+    <g v-if="black">
+      <linearGradient :id="`${id}-bk`" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#000" /><stop offset=".3" stop-color="#2b2b2b" /><stop offset=".45" stop-color="#050505" />
+        <stop offset=".7" stop-color="#3a3a3a" /><stop offset="1" stop-color="#000" />
+      </linearGradient>
+      <linearGradient :id="`${id}-gl`" x1="0" y1="0" x2="1" y2="0" spreadMethod="reflect">
+        <stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset=".45" stop-color="#fff" stop-opacity="0" />
+        <stop offset=".5" stop-color="#fff" stop-opacity=".75" /><stop offset=".55" stop-color="#fff" stop-opacity="0" />
+        <stop offset="1" stop-color="#fff" stop-opacity="0" />
+        <animateTransform attributeName="gradientTransform" type="translate" from="-1 0" to="1 0" dur="3.4s" repeatCount="indefinite" />
+      </linearGradient>
+      <rect x="2" y="2" width="296" height="416" rx="13" fill="none" stroke="#fff" stroke-width="4" opacity=".35" :filter="`url(#${id}-glow)`">
+        <animate attributeName="opacity" values=".15;.5;.15" dur="2.6s" repeatCount="indefinite" />
+      </rect>
+      <path :d="band(16)" :fill="`url(#${id}-bk)`" fill-rule="evenodd" />
+      <path :d="band(16)" :fill="`url(#${id}-gl)`" fill-rule="evenodd" />
+      <rect x="1.5" y="1.5" width="297" height="417" rx="13" fill="none" stroke="#6b6b6b" stroke-width="1.4" />
+      <rect x="16" y="16" width="268" height="388" rx="6" fill="none" stroke="#fff" stroke-width="1.6" opacity=".85" />
+      <rect x="7" y="7" width="286" height="406" rx="10" fill="none" stroke="#d9a845" stroke-width="1" opacity=".7" />
+      <g v-for="t in CORNERS" :key="t" :transform="t">
+        <polygon points="14,4 24,14 14,24 4,14" fill="#111" stroke="#fff" stroke-width="1.2" />
+        <polygon points="14,8 18,14 14,20 10,14" fill="#fff" opacity=".8" />
+      </g>
+    </g>
+
     <!-- BRONZO: semplice, opaco, un filo inciso -->
-    <g v-if="rarity === 0">
+    <g v-else-if="rarity === 0">
       <path :d="band(10)" :fill="`url(#${id}-bz)`" fill-rule="evenodd" />
       <rect x="4.5" y="4.5" width="291" height="411" rx="11" fill="none" stroke="#3d220f" stroke-width="1" opacity=".55" />
       <rect x="10" y="10" width="280" height="400" rx="6" fill="none" stroke="#e7b585" stroke-width="1" opacity=".6" />
@@ -120,7 +146,7 @@
 </template>
 
 <script setup>
-defineProps({ rarity: { type: Number, default: 0 } })
+defineProps({ rarity: { type: Number, default: 0 }, black: Boolean })
 let counter = 0
 const id = `cf${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
 // angoli: il fregio è disegnato per l'angolo in alto a sinistra e poi specchiato

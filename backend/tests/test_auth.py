@@ -106,7 +106,7 @@ def test_invite_code_ignores_case_and_spaces(client, app):
     assert client.post("/api/auth/register", json={**body, "invite_code": " gazze bulls27 "}).status_code == 201
 
 
-def test_admin_deletes_only_accounts_without_bets(client, admin):
+def test_admin_deletes_accounts(client, admin):
     from conftest import register
     register(client, "sbaglio@test.it", "Sbaglio")
     users = {u["email"]: u for u in client.get("/api/admin/users", headers=admin).json["users"]}
@@ -115,3 +115,20 @@ def test_admin_deletes_only_accounts_without_bets(client, admin):
     assert client.delete(f"/api/admin/users/{wrong['id']}", headers=admin).status_code == 200
     emails = [u["email"] for u in client.get("/api/admin/users", headers=admin).json["users"]]
     assert emails == ["admin@test.it"]
+
+
+def test_admin_deletes_account_with_bets_and_all_data(client, admin, seeded):
+    from conftest import register
+    from test_stats import _day
+    from app.models import Bet, Pack, Transaction, User, db
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    _day(client, admin, [(mario, 100), (luigi, 50)])
+    client.get("/api/stickers", headers=mario)
+    uid = next(u["id"] for u in client.get("/api/admin/users", headers=admin).json["users"] if u["email"] == "mario@test.it")
+    assert client.delete(f"/api/admin/users/{uid}", headers=admin).status_code == 200
+    assert db.session.get(User, uid) is None
+    assert not Bet.query.filter_by(user_id=uid).count() and not Pack.query.filter_by(user_id=uid).count()
+    assert not Transaction.query.filter_by(user_id=uid).count()
+    names = [r["name"] for r in client.get("/api/leaderboard", headers=luigi).json["leaderboard"]]
+    assert "Mario" not in names and "Luigi" in names

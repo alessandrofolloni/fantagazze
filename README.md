@@ -121,6 +121,7 @@ In Squadra → Classifiche ogni statistica (punti, attacchi punto, ace, muri, at
 
 ## Bustine in regalo e profili
 
+- In Admin → Utenti si elimina **qualsiasi account** (due tocchi), anche chi ha già giocato: spariscono giocate, multiple, movimenti, pronostici, figurine, bustine e scambi. Le giornate già chiuse non cambiano.
 - In Admin → Utenti, **🎁 Regala bustine**: a tutti oppure a una persona (pulsante sulla sua riga), da 1 a 20 a testa, con il motivo. Chi le riceve ha una notifica.
 - In Classifica, toccando un nome si apre il **profilo** del compagno: punti, obiettivi sbloccati e il suo album di figurine (solo da guardare), con il collegamento agli scambi.
 
@@ -145,6 +146,30 @@ Ogni giocatore e l'allenatore hanno una figurina in 4 rarità, sempre più diffi
     `backend/.venv/bin/python strumenti/figurine.py cartella-foto cartella-avatar`
   - Senza foto la figurina resta grigia.
 - Le figurine si spengono in Admin → Funzioni.
+
+### Bonus sulle scommesse
+
+Chi ha la figurina di un giocatore vede le scommesse su di lui con la **quota maggiorata**: bronzo +5%, argento +10%, oro +15%, platino +25%. Conta solo la figurina migliore. Le carte delle edizioni speciali e del Team of the Week valgono come un oro (+15%). La quota maggiorata compare già nella pagina della partita e nella schedina, e resta fissata al momento della giocata. Le percentuali stanno in `backend/app/stickers.py` (`BOOST_PCT`).
+
+### Team of the Week
+
+A giornata chiusa l'app propone i **2 migliori della partita** dal referto. Il voto conta i punti fatti, toglie gli errori (attacco 1, battuta, murate prese e altri ½) e aggiunge le ricezioni e difese buone (++ ½, + ¼); il rosso toglie 3. All'admin arriva una notifica: in Admin → **Espansioni**, sezione Team of the Week, vede i due con il perché, può cambiarli scegliendo dalla classifica della partita e poi preme **Pubblica**. Prima della conferma non si trova niente.
+
+- Da pubblicato la carta (cornice **nera lucente**, avatar normale del giocatore) si trova **nelle bustine normali**, in più alle 2 figurine: **10%** a bustina, si cambia per ogni Team of the Week.
+- Si chiude da solo **all'inizio della partita dopo**. Con «Trovabile» l'admin lo può forzare sempre aperto o chiuso, e rimetterlo in automatico.
+- Chi entra nel Team of the Week più volte ha il numero sulla carta (★2, ★3…); la prima volta niente numero.
+- Se si corregge il referto prima della conferma, la proposta si ricalcola. Si può proporre anche a mano da una partita chiusa.
+
+### Espansioni a tempo limitato
+
+In Admin → **Espansioni** si creano edizioni speciali come quelle dei videogiochi. Per ognuna si sceglie:
+
+- **nome**, **tema** (Natale, Carnevale, Pasqua, Team of the Season, Halloween, Estate, Playoff, Speciale) e **date** (fine compresa);
+- **bustine speciali al giorno** (da 0 a 10) e **carte per bustina** (da 1 a 10; le carte di una bustina sono diverse);
+- **% nelle bustine normali**: la possibilità che in una bustina normale esca in più una carta dell'edizione (0 = mai);
+- le **carte**: i giocatori, ognuno con un titolo facoltativo («Babbo Rossi») e un'**immagine speciale**. Lo sfondo verde o a tinta unita si toglie da solo. Senza immagine la carta usa l'avatar normale.
+
+Nel periodo ognuno riceve **in più** le bustine speciali, oltre a quella del giorno. Le carte compaiono nell'album, nella sezione dell'espansione. Finito il periodo non si trovano più, ma chi le ha le tiene. Tutto si cambia anche dopo: date, bustine, carte in più. Una carta già trovata da qualcuno non si toglie. Un'espansione già trovata non si cancella, si **sospende**.
 
 ## Correggere un referto a giornata chiusa
 

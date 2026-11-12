@@ -2,6 +2,45 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '2.9',
+    date: '2026-11-13',
+    title: 'Figurine che fanno vincere di più',
+    items: [
+      {
+        icon: '🎯',
+        title: 'Bonus sulle scommesse',
+        text: 'Se hai la figurina di un giocatore, le scommesse su di lui pagano di più: bronzo +5%, argento +10%, oro +15%, platino +25%. Vale la tua figurina migliore e la quota maggiorata la vedi prima di giocare.',
+      },
+      {
+        icon: '✨',
+        title: 'Espansioni a tempo limitato',
+        text: 'In certi periodi (Natale, Carnevale, Pasqua, Team of the Season…) arrivano in più le bustine speciali, con carte che si trovano solo in quei giorni. Finito il periodo restano nel tuo album.',
+      },
+      {
+        icon: '🌟',
+        title: 'Team of the Week',
+        text: 'Dopo ogni partita i 2 migliori diventano carte nere lucenti: si trovano nelle bustine normali (10% a bustina) fino all\'inizio della partita dopo. Chi ci entra più volte ha il numero sulla carta.',
+      },
+      {
+        icon: '🥇',
+        title: 'Carte speciali come un oro',
+        text: 'Le carte delle edizioni speciali e del Team of the Week danno lo stesso bonus dell\'oro sulle quote: +15%.',
+      },
+      {
+        icon: '🛠️',
+        title: 'Espansioni dal pannello',
+        admin: true,
+        text: 'In Admin → Espansioni: il Team of the Week proposto dal referto da confermare e da aprire o chiudere a mano; per le edizioni nome, tema, date, bustine al giorno, % nelle bustine normali, carte per bustina, carte in più o in meno, titolo e immagine speciale per ogni carta. Tutto si cambia anche dopo.',
+      },
+      {
+        icon: '🗑️',
+        title: 'Eliminare qualsiasi account',
+        admin: true,
+        text: 'In Utenti si elimina anche chi ha già giocato: spariscono giocate, punti, figurine, bustine e scambi. Le giornate chiuse restano com\'erano.',
+      },
+    ],
+  },
+  {
     version: '2.8',
     date: '2026-11-12',
     title: 'Scout più completo e più veloce',

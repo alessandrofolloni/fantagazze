@@ -171,11 +171,15 @@ def match_detail(match_id):
         return jsonify(error="Partita non ancora pubblicata"), 404
     reveal = not match.accepting_bets  # chi ha giocato cosa si vede solo a scommesse chiuse
     options = []
+    best = stickers.best_rarities(g.user.id) if features.on("stickers") else {}
     for option in match.options:
         data = option.to_dict()
+        rarity, odds = stickers.boost_for(g.user.id, option, best)
+        if rarity is not None:  # la mia figurina del giocatore: quota maggiorata solo per me
+            data["boost"] = {"rarity": rarity, "pct": stickers.BOOST_PCT[rarity], "odds": odds}
         mine = next((b for b in option.bets if b.user_id == g.user.id), None)
         data["my_bet"] = {"stake": mine.stake, "odds": mine.odds, "potential_win": mine.potential_win,
-                          "status": mine.status, "payout": mine.payout} if mine else None
+                          "status": mine.status, "payout": mine.payout, "boost": mine.boost} if mine else None
         data["bets_count"] = len(option.bets)
         if reveal:
             data["bettors"] = [{"name": b.user.name, "stake": b.stake} for b in option.bets]
@@ -254,7 +258,8 @@ def place_bet():
     if not updated:
         db.session.rollback()
         return jsonify(error="Punti insufficienti"), 400
-    bet = Bet(user_id=g.user.id, option_id=option.id, stake=stake, odds=option.odds)
+    boost, odds = stickers.boost_for(g.user.id, option)  # figurina del giocatore: quota maggiorata
+    bet = Bet(user_id=g.user.id, option_id=option.id, stake=stake, odds=odds, boost=boost)
     db.session.add(bet)
     db.session.add(Transaction(user_id=g.user.id, amount=-stake, kind="stake", note=f"Puntata: {option.label}"))
     try:
@@ -294,7 +299,8 @@ def change_bet(bet_id):
         _take_stake(delta, note)
     elif delta < 0:
         ledger.move(g.user, -delta, "refund", note)
-    bet.stake, bet.odds = stake, bet.option.odds
+    bet.boost, odds = stickers.boost_for(g.user.id, bet.option)
+    bet.stake, bet.odds = stake, odds
     db.session.commit()
     db.session.refresh(g.user)
     return jsonify(bet=bet.to_dict(), balance=g.user.balance)

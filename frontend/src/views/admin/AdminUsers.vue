@@ -37,9 +37,9 @@
         <button class="btn-light btn-small" @click="toggleScorer(u)">
           {{ u.is_scorer ? 'Togli scout' : 'Abilita scout' }}
         </button>
-        <button v-if="u.id !== store.user.id && !u.bets" class="btn-light btn-small"
+        <button v-if="u.id !== store.user.id" class="btn-light btn-small"
           :class="{ 'btn-danger': armed === u.id }" @click="remove(u)">
-          {{ armed === u.id ? 'Tocca ancora per eliminare' : 'Elimina' }}
+          {{ armed === u.id ? (u.bets ? `Sicuro? Cancella anche ${u.bets} giocate e tutti i suoi dati` : 'Tocca ancora per eliminare') : 'Elimina' }}
         </button>
         <button v-if="u.id !== store.user.id" class="btn-light btn-small" @click="toggleAdmin(u)">
           {{ u.is_admin ? 'Togli admin' : 'Rendi admin' }}

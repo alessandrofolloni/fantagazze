@@ -13,10 +13,10 @@
         <b>{{ available }}</b> {{ available === 1 ? 'bustina da aprire' : 'bustine da aprire' }}
       </div>
       <div class="pack" :class="{ off: !available }" @click="available && open()">
-        <PackArt :subtitle="`${album.pack_size} figurine`" :idle="!!available" />
+        <PackArt :subtitle="nextTheme ? 'Edizione limitata' : `${album.pack_size} figurine`" :theme="nextTheme" :idle="!!available" />
         <span v-if="available > 1" class="stack-n">×{{ available }}</span>
       </div>
-      <p v-if="available" class="why">{{ { win: '🏆 ', gift: '🎁 ' }[album.packs[0].reason] || '📅 ' }}{{ album.packs[0].note }}</p>
+      <p v-if="available" class="why">{{ { win: '🏆 ', gift: '🎁 ', exp: '✨ ' }[album.packs[0].reason] || '📅 ' }}{{ album.packs[0].note }}</p>
 
       <button v-if="available" class="open-btn" @click="open">Apri</button>
       <div v-else class="wait">
@@ -28,7 +28,7 @@
     </template>
 
     <PackOpener v-if="opening" :key="opening.id" :pack="opening" :players="album.players" :size="album.pack_size"
-      :more="available" @opened="onOpened" @again="open" @close="opening = null" />
+      :more="available" :theme="themeOf(opening)" @opened="onOpened" @again="open" @close="opening = null" />
   </div>
 </template>
 
@@ -44,6 +44,9 @@ const error = ref('')
 const opening = ref(null)
 const now = ref(Date.now())
 const available = computed(() => album.value?.packs.length || 0)
+// bustine speciali delle espansioni: grafica a tema
+const themeOf = (pack) => (pack?.expansion_id ? album.value?.expansions?.find((e) => e.id === pack.expansion_id)?.theme || 'speciale' : '')
+const nextTheme = computed(() => themeOf(album.value?.packs[0]))
 
 const countdown = computed(() => {
   const ms = Math.max(0, new Date(album.value?.next_daily_at || 0) - now.value)

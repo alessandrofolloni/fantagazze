@@ -1,6 +1,6 @@
 <template>
   <!-- La bustina: scudo dorato con riflessi, stemma e fascia scura con il nome, come i pacchetti dei videogiochi. -->
-  <div class="pack-art" :class="{ idle }">
+  <div class="pack-art" :class="[{ idle }, theme ? `th-${theme}` : '']">
     <div class="shield">
       <div class="metal" />
       <i class="shine" />
@@ -12,6 +12,7 @@
 
 <script setup>
 defineProps({
+  theme: { type: String, default: '' }, // bustina speciale di un'espansione
   title: { type: String, default: 'FantaGazze' },
   subtitle: { type: String, default: 'Figurine' },
   idle: Boolean,
@@ -50,4 +51,12 @@ defineProps({
 @keyframes float { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-12px) rotate(1.5deg); } }
 @keyframes shine { 0% { background-position: 160% 0; } 55%, 100% { background-position: -60% 0; } }
 @media (prefers-reduced-motion: reduce) { .pack-art, .shine { animation: none !important; } }
+.th-natale .metal { background: repeating-linear-gradient(125deg, rgb(255 255 255 / 0.12) 0 14px, transparent 14px 34px), linear-gradient(110deg, #8a0f1f, #e0313f 30%, #1f7a3d 65%, #0f4d25); }
+.th-halloween .metal { background: linear-gradient(110deg, #3a1450, #ff7a00 45%, #6a2c91); }
+.th-pasqua .metal { background: linear-gradient(110deg, #ffc6e0, #c7f0ff 50%, #fff3b0); }
+.th-estate .metal { background: linear-gradient(110deg, #ff9a3c, #ffe066 40%, #2bb3d9); }
+.th-playoff .metal { background: linear-gradient(110deg, #111, #d9a845 50%, #111); }
+.th-carnevale .metal { background: linear-gradient(110deg, #5b1aa8, #ff4fa3 35%, #ffd23a 60%, #1d7fd6); }
+.th-tots .metal { background: repeating-linear-gradient(125deg, rgb(255 255 255 / 0.1) 0 12px, transparent 12px 30px), linear-gradient(110deg, #06133a, #2f8bff 45%, #bfe3ff 55%, #0d3b8c); }
+.th-speciale .metal { background: linear-gradient(110deg, #3a1d6e, #d9a845 50%, #7a1f2b); }
 </style>

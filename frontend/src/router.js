@@ -27,6 +27,7 @@ const routes = [
   { path: '/admin/giocatori', component: () => import('./views/admin/AdminPlayers.vue'), meta: { admin: true } },
   { path: '/admin/avversari', component: () => import('./views/admin/AdminOpponents.vue'), meta: { admin: true } },
   { path: '/admin/utenti', component: () => import('./views/admin/AdminUsers.vue'), meta: { admin: true } },
+  { path: '/admin/espansioni', component: () => import('./views/admin/AdminExpansions.vue'), meta: { admin: true } },
   { path: '/admin/funzioni', component: () => import('./views/admin/AdminFeatures.vue'), meta: { admin: true } },
   { path: '/admin/novita', component: () => import('./views/admin/AdminChangelog.vue'), meta: { admin: true } },
   { path: '/:pathMatch(.*)*', redirect: '/' },

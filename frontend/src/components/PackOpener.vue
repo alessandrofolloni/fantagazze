@@ -7,7 +7,7 @@
     <!-- bustina -->
     <div v-if="stage === 'charge' || stage === 'burst'" class="pack-stage">
       <div class="pack-holder" :class="stage">
-        <PackArt :subtitle="`${size} figurine`" />
+        <PackArt :subtitle="pack.expansion_id ? 'Edizione limitata' : `${size} figurine`" :theme="theme" />
         <div class="crack" />
       </div>
       <div v-if="stage === 'burst'" class="flash" />
@@ -21,7 +21,7 @@
           :style="{ zIndex: 100 - i, '--fan': `${(i - shown) * 4}deg`, '--delay': `${i * 70}ms` }">
           <div class="flipper">
             <div class="back" :class="`aura${c.rarity}`"><img src="/brand/logo-tondo.png" alt="" /></div>
-            <div class="front"><StickerCard :player="playerOf(c.player_id)" :rarity="c.rarity" :is-new="c.new" /></div>
+            <div class="front"><StickerCard :player="playerOf(c.player_id)" :rarity="c.rarity" :is-new="c.new" :special="c.special" /></div>
           </div>
         </div>
       </div>
@@ -29,7 +29,7 @@
         <i v-for="n in 26" :key="n" class="confetto" :style="confetto(n)" />
       </div>
       <p class="label">
-        <template v-if="current"><b :class="`t${current.rarity}`">{{ RARITY[current.rarity] }}</b>{{ current.new ? ' · nuova!' : ' · doppione' }}</template>
+        <template v-if="current"><b :class="`t${current.rarity}`">{{ current.special ? (current.special.theme === 'totw' ? 'Team of the Week' : 'Edizione limitata') : RARITY[current.rarity] }}</b>{{ current.new ? ' · nuova!' : ' · doppione' }}</template>
       </p>
       <p class="hint">{{ shown < cards.length ? `Tocca per la prossima · ${shown}/${cards.length}` : 'Tocca per vederle tutte' }}</p>
     </div>
@@ -39,7 +39,7 @@
       <h2>La tua bustina</h2>
       <div class="grid" :style="{ gridTemplateColumns: `repeat(${Math.min(3, cards.length)}, minmax(0, 1fr))`, maxWidth: cards.length < 3 ? '360px' : '' }">
         <div v-for="(c, i) in cards" :key="i" class="pop" :style="{ animationDelay: `${i * 90}ms` }">
-          <StickerCard :player="playerOf(c.player_id)" :rarity="c.rarity" :is-new="c.new" small />
+          <StickerCard :player="playerOf(c.player_id)" :rarity="c.rarity" :is-new="c.new" :special="c.special" small />
         </div>
       </div>
       <p class="sum">{{ newCount }} {{ newCount === 1 ? 'nuova' : 'nuove' }} · {{ cards.length - newCount }} {{ cards.length - newCount === 1 ? 'doppione' : 'doppioni' }}</p>
@@ -57,7 +57,8 @@ import { api } from '../api'
 import PackArt from './PackArt.vue'
 import StickerCard from './StickerCard.vue'
 
-const props = defineProps({ pack: Object, players: Array, more: Number, size: { type: Number, default: 5 } })
+const props = defineProps({ pack: Object, players: Array, more: Number, size: { type: Number, default: 5 },
+  theme: { type: String, default: '' } })
 const emit = defineEmits(['opened', 'close', 'again'])
 const RARITY = ['Bronzo', 'Argento', 'Oro', 'Platino']
 const stage = ref('charge')

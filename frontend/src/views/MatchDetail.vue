@@ -93,7 +93,8 @@
           </div>
           <div class="right">
             <span v-if="o.outcome !== 'pending'" class="badge" :class="o.outcome">{{ OUTCOME_LABEL[o.outcome] }}</span>
-            <div class="odds" :class="{ taken: o.my_bet }">{{ formatOdds(o.odds) }}</div>
+            <div class="odds" :class="{ taken: o.my_bet, boosted: o.boost && !o.my_bet }">{{ formatOdds(o.my_bet ? o.my_bet.odds : o.boost?.odds ?? o.odds) }}</div>
+            <div v-if="o.boost && !o.my_bet" class="boost-tag" title="Bonus della tua figurina">🃏 +{{ o.boost.pct }}%</div>
           </div>
         </button>
       </div>
@@ -209,4 +210,6 @@ onUnmounted(() => clearInterval(timer))
 .right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .edit-link { display: block; margin: 4px 2px 14px; color: var(--navy-2); font-weight: 600; text-decoration: underline; }
 .stats-card { gap: 8px; align-items: center; border-color: var(--yellow); }
+.odds.boosted { background: linear-gradient(110deg, #c9a227, #ffe58a 45%, #d9a845); color: #2a1a00; }
+.boost-tag { font-size: 0.68rem; font-weight: 800; color: #a37a00; text-align: center; margin-top: 2px; }
 </style>

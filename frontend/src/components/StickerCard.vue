@@ -2,35 +2,42 @@
   <!-- Figurina stile album dei calciatori: cornice di metallo secondo la rarità (bronzo, argento, oro, platino),
        sfondo con i colori della squadra, numero grande, stemma, giocatore e fascia con il nome.
        Senza avatar: sagoma grigia. Non trovata: retro scuro con il punto di domanda. -->
-  <div class="sticker" :class="[`r${rarity}`, { missing: !owned, small }]">
+  <div class="sticker" :class="[`r${rarity}`, { missing: !owned, small }, special ? `special th-${special.theme}` : '']">
     <div class="frame">
       <div class="art">
         <div class="bg" />
         <img class="crest" src="/brand/logo-tondo.png" alt="" />
         <span v-if="owned && player.number != null" class="big-num">{{ player.number }}</span>
-        <img v-if="owned && player.avatar_url" class="who" :src="player.avatar_url" :alt="player.name" loading="lazy" />
+        <img v-if="owned && (special?.image_url || player.avatar_url)" class="who" :src="special?.image_url || player.avatar_url" :alt="player.name" loading="lazy" />
         <svg v-else-if="owned" viewBox="0 0 100 120" class="ghost" aria-hidden="true">
           <circle cx="50" cy="40" r="21" /><path d="M10 120 C12 84 30 72 50 72 C70 72 88 84 90 120 Z" />
         </svg>
         <span v-else class="q">?</span>
         <div v-if="owned" class="band">
-          <b>{{ surname }}</b><span>{{ role }}</span>
+          <b>{{ special?.title || surname }}</b><span>{{ special ? (totw ? special.name.replace('Team of the Week ', '') : special.name) : role }}</span>
         </div>
+        <!-- espansione a tempo: fascia a tema e decorazioni -->
+        <div v-if="special" class="theme-tag">{{ THEME_ICON[special.theme] || '✨' }} {{ totw ? 'Team of the Week' : special.name }}</div>
+        <template v-if="special && owned && special.theme === 'natale'">
+          <i v-for="n in 14" :key="`f${n}`" class="flake" :style="flakeStyle(n)" />
+        </template>
+        <span v-if="owned && special?.nth > 1" class="nth" :title="`Team of the Week per la ${special.nth}ª volta`">★{{ special.nth }}</span>
         <span v-if="owned && count > 1" class="dup">×{{ count }}</span>
         <span v-if="isNew" class="new">NUOVA!</span>
         <i v-if="owned && rarity === 3" class="holo" />
       </div>
-      <CardFrame :rarity="rarity" />
+      <CardFrame :rarity="rarity" :black="special?.theme === 'totw'" />
       <i v-if="owned && rarity >= 1" class="sheen" />
       <template v-if="owned && rarity >= 2">
         <i v-for="n in rarity === 3 ? 7 : 4" :key="n" class="spark" :style="sparkStyle(n)" />
       </template>
     </div>
-    <div class="ribbon">{{ RARITY[rarity] }}</div>
+    <div class="ribbon">{{ special ? (special.theme === 'totw' ? 'Team of the Week' : 'Edizione limitata') : RARITY[rarity] }}</div>
   </div>
 </template>
 
 <script setup>
+import { THEME_ICON } from '../themes'
 import { computed } from 'vue'
 import { ROLES } from '../api'
 import CardFrame from './CardFrame.vue'
@@ -42,8 +49,12 @@ const props = defineProps({
   count: { type: Number, default: 1 },
   isNew: Boolean,
   small: Boolean,
+  // carta di un'espansione a tempo: { theme, name, title, image_url }
+  special: { type: Object, default: null },
 })
+const flakeStyle = (n) => ({ left: `${(n * 37) % 100}%`, animationDelay: `${(n * 0.41) % 4}s`, animationDuration: `${3 + (n % 4)}s` })
 const RARITY = ['Bronzo', 'Argento', 'Oro', 'Platino']
+const totw = computed(() => props.special?.theme === 'totw')
 const surname = computed(() => props.player.name || '')
 const role = computed(() => (props.player.role === 'A' ? 'Allenatore' : ROLES[props.player.role] || ''))
 // scintille in punti fissi della cornice, ognuna con il suo ritmo
@@ -141,4 +152,41 @@ const sparkStyle = (n) => {
 @keyframes sheen { 0% { background-position: 160% 0; } 55%, 100% { background-position: -60% 0; } }
 @keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(0.3) rotate(0); } 15% { opacity: 1; transform: scale(1) rotate(45deg); } 30% { opacity: 0; transform: scale(0.4) rotate(90deg); } }
 @media (prefers-reduced-motion: reduce) { .frame, .sheen, .spark { animation: none !important; } }
+/* espansioni a tempo: sfondo e alone a tema, sopra la cornice di platino */
+.special .theme-tag { position: absolute; top: 20%; left: 0; right: 0; z-index: 3; text-align: center; font-size: 0.62rem; font-weight: 900;
+  letter-spacing: 0.06em; text-transform: uppercase; color: #fff; padding: 2px 0; background: rgb(0 0 0 / 0.35); }
+.small.special .theme-tag { font-size: 0.5rem; }
+.th-natale .bg { background: radial-gradient(circle at 70% 20%, rgb(255 255 255 / 0.25), transparent 45%),
+  repeating-linear-gradient(135deg, rgb(255 255 255 / 0.08) 0 10px, transparent 10px 26px), linear-gradient(160deg, #1f6b3a, #b3122a 70%, #6d0a17); }
+.th-natale .frame { --glow: rgb(255 80 80 / 0.7); }
+.th-halloween .bg { background: radial-gradient(circle at 50% 30%, rgb(255 170 40 / 0.45), transparent 50%), linear-gradient(160deg, #2a0f3d, #6a2c91 50%, #ff7a00); }
+.th-halloween .frame { --glow: rgb(255 140 0 / 0.75); }
+.th-pasqua .bg { background: linear-gradient(160deg, #ffd6e8, #c7f0ff 50%, #fff3b0); }
+.th-pasqua .frame { --glow: rgb(255 182 220 / 0.8); }
+.th-estate .bg { background: radial-gradient(circle at 80% 15%, #fff3a0, transparent 30%), linear-gradient(170deg, #ff9a3c, #ffcf5c 35%, #2bb3d9 65%, #0c6fa8); }
+.th-estate .frame { --glow: rgb(255 190 60 / 0.75); }
+.th-playoff .bg { background: repeating-linear-gradient(120deg, rgb(217 168 69 / 0.15) 0 8px, transparent 8px 22px), linear-gradient(160deg, #1a1a1a, #3a2a10 60%, #0d0d0d); }
+.th-playoff .frame { --glow: rgb(217 168 69 / 0.8); }
+.th-carnevale .bg { background: radial-gradient(circle at 20% 25%, #ff4fa3 0 6%, transparent 7%), radial-gradient(circle at 75% 40%, #3ad1ff 0 5%, transparent 6%),
+  radial-gradient(circle at 40% 70%, #ffd23a 0 5%, transparent 6%), linear-gradient(160deg, #5b1aa8, #c21f7a 55%, #1d7fd6); }
+.th-carnevale .frame { --glow: rgb(255 79 163 / 0.75); }
+.th-tots .bg { background: repeating-conic-gradient(from 0deg at 50% 35%, rgb(120 200 255 / 0.18) 0 8deg, transparent 8deg 20deg),
+  linear-gradient(160deg, #06133a, #0d3b8c 55%, #041027); }
+.th-tots .frame { --glow: rgb(90 180 255 / 0.85); }
+.th-totw .frame { background: #000; --glow: rgb(255 255 255 / 0.45); }
+.th-totw .bg { background: radial-gradient(circle at 50% 30%, rgb(255 255 255 / 0.22), transparent 55%),
+  repeating-linear-gradient(135deg, rgb(255 255 255 / 0.05) 0 6px, transparent 6px 18px), linear-gradient(165deg, #1b1b1b, #000 60%, #2a2a2a); }
+.th-totw .big-num { color: #fff; -webkit-text-stroke-color: #000; }
+.th-totw .band { background: linear-gradient(#111, #000); }
+.th-totw .band b { color: #fff; } .th-totw .band span { color: #d9a845; }
+.th-totw.sticker .ribbon { color: var(--text); }
+.nth { position: absolute; top: 31%; right: 6%; z-index: 5; min-width: 1.6em; height: 1.6em; padding: 0 0.45em; border-radius: 999px;
+  display: grid; place-items: center; font-weight: 900; font-size: 0.85rem; color: #d9a845; background: #000;
+  border: 2px solid #fff; box-shadow: 0 0 8px rgb(255 255 255 / 0.6); }
+.small .nth { font-size: 0.62rem; border-width: 1.5px; }
+.th-speciale .bg { background: linear-gradient(160deg, #3a1d6e, #7a1f2b 60%, #d9a845); }
+.flake { position: absolute; top: -6%; z-index: 4; width: 5px; height: 5px; border-radius: 50%; background: #fff; opacity: 0.85;
+  pointer-events: none; animation: snow 4s linear infinite; }
+@keyframes snow { to { transform: translateY(1100%) translateX(8px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .flake { animation: none; display: none; } }
 </style>

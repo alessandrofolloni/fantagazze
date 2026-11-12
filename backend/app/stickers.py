@@ -13,7 +13,8 @@ from zoneinfo import ZoneInfo
 from flask import current_app
 from PIL import Image, ImageOps
 
-from .models import Bet, MultipleLeg, Pack, Player, Trade, User, UserSticker, db, utcnow
+from .models import (Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Trade, User, UserExpansionCard,
+                     UserSticker, db, utcnow)
 
 ROME = ZoneInfo("Europe/Rome")
 # chiave, nome, probabilità media (%): sempre più rare
@@ -235,6 +236,14 @@ def ensure_daily(user):
     if not Pack.query.filter_by(source=source).first():
         db.session.add(Pack(user_id=user.id, reason="daily", note="Bustina del giorno", source=source))
         added = True
+    # espansioni in corso: in più una bustina speciale al giorno, con una sola carta dell'espansione
+    for exp in active_expansions():
+        for n in range(exp.packs_per_day if exp.packs_per_day is not None else 1):
+            src = f"exp:{exp.id}:{user.id}:{today_rome()}" + (f":{n}" if n else "")
+            if not Pack.query.filter_by(source=src).first():
+                db.session.add(Pack(user_id=user.id, reason="exp", expansion_id=exp.id, source=src,
+                                    note=f"Bustina speciale {exp.name}"))
+                added = True
     if added:
         db.session.commit()
 
@@ -272,9 +281,12 @@ def draw_rarity(odds=None):
 
 
 def open_pack(pack):
-    """Apre la bustina: una figurina per ogni posto (SLOT_ODDS), di giocatori diversi. Segna le nuove."""
+    """Apre la bustina: una figurina per ogni posto (SLOT_ODDS), di giocatori diversi. Segna le nuove.
+    Le bustine speciali di un'espansione hanno una sola carta di quell'espansione."""
     if pack.opened_at:
         raise ValueError("Bustina già aperta")
+    if pack.expansion_id:
+        return _open_expansion_pack(pack)
     players = collectable_players()
     if not players:
         raise ValueError("La rosa è vuota: non ci sono figurine da trovare")
@@ -294,6 +306,11 @@ def open_pack(pack):
         cards.append({"player_id": player.id, "rarity": rarity, "new": new, "slot": slot})
     # le più rare per ultime: l'animazione tiene la sorpresa
     cards.sort(key=lambda c: c["rarity"])
+    # a volte, in più, una carta speciale (Team of the Week o edizione in corso): al massimo una per bustina
+    for exp in drop_pool():
+        if _rng.uniform(0, 100) < exp.drop_pct:
+            cards.append(_give_special(pack.user_id, exp, _rng.choice(exp.cards)))
+            break
     pack.opened_at = utcnow()
     pack.contents_json = json.dumps(cards)
     return cards
@@ -366,6 +383,7 @@ def collection(user):
         "pack_size": PACK_SIZE,
         "slot_odds": SLOT_ODDS,
         "next_daily_at": next_daily_at(),
+        "expansions": expansions_for(user),
         "exchange": _exchange_state(user.id, players),
         "exchange_cost": EXCHANGE_COST,
     }
@@ -516,3 +534,251 @@ def trades_of(user):
     return {"incoming": [trade_dict(t, names) for t in rows if t.to_user_id == user.id and t.status == "pending"],
             "outgoing": [trade_dict(t, names) for t in rows if t.from_user_id == user.id and t.status == "pending"],
             "history": [trade_dict(t, names) for t in rows if t.status != "pending"][:15]}
+
+
+# ---------- bonus sulle scommesse ----------
+# chi ha la figurina di un giocatore gioca le scommesse su di lui con la quota maggiorata (conta la più rara)
+SPECIAL_BOOST_RARITY = 2  # carte speciali: bonus come l'oro
+BOOST_PCT = [5, 10, 15, 25]  # bronzo, argento, oro, platino
+
+
+def best_rarities(user_id):
+    """{giocatore: rarità più alta posseduta} per l'utente."""
+    out = {}
+    for s in UserSticker.query.filter(UserSticker.user_id == user_id, UserSticker.count > 0):
+        out[s.player_id] = max(out.get(s.player_id, -1), s.rarity)
+    # le carte delle edizioni speciali (espansioni, Team of the Week) valgono come un oro
+    for (pid,) in db.session.query(ExpansionCard.player_id).join(
+            UserExpansionCard, UserExpansionCard.card_id == ExpansionCard.id).filter(
+            UserExpansionCard.user_id == user_id, UserExpansionCard.count > 0):
+        out[pid] = max(out.get(pid, -1), SPECIAL_BOOST_RARITY)
+    return out
+
+
+def boosted(odds, rarity):
+    return round(odds * (1 + BOOST_PCT[rarity] / 100), 2)
+
+
+def boost_for(user_id, option, best=None):
+    """(rarità, quota maggiorata) se l'utente ha una figurina del giocatore della scommessa, altrimenti (None, quota)."""
+    from . import features
+    if not option.player_id or not features.on("stickers"):
+        return None, option.odds
+    best = best_rarities(user_id) if best is None else best
+    rarity = best.get(option.player_id)
+    if rarity is None or rarity < 0:
+        return None, option.odds
+    return rarity, boosted(option.odds, rarity)
+
+
+# ---------- espansioni a tempo limitato ----------
+
+THEMES = {"speciale": "Speciale", "natale": "Natale", "carnevale": "Carnevale", "pasqua": "Pasqua",
+          "tots": "Team of the Season", "totw": "Team of the Week", "halloween": "Halloween", "estate": "Estate", "playoff": "Playoff"}
+
+
+def _today():
+    return datetime.now(ROME).date()
+
+
+def active_expansions():
+    today = _today()
+    return [e for e in Expansion.query.filter(Expansion.active.is_(True), Expansion.kind == "limited",
+                                              Expansion.starts_on <= today, Expansion.ends_on >= today) if e.cards]
+
+
+def _special(exp, card):
+    return {"card_id": card.id, "expansion_id": exp.id, "theme": exp.theme, "name": exp.name, "title": card.title,
+            "image_url": f"/media/{card.image}" if card.image else None, "nth": card.nth}
+
+
+def _give_special(user_id, exp, card):
+    row = UserExpansionCard.query.filter_by(user_id=user_id, card_id=card.id).first()
+    new = row is None
+    if new:
+        row = UserExpansionCard(user_id=user_id, card_id=card.id, count=0)
+        db.session.add(row)
+    row.count += 1
+    return {"player_id": card.player_id, "rarity": 3, "new": new, "special": _special(exp, card)}
+
+
+# ---------- Team of the Week ----------
+
+TOTW_SIZE = 2  # quanti giocatori nel Team of the Week
+TOTW_DROP_PCT = 10  # % di trovarne una nelle bustine normali
+
+
+def player_rating(st):
+    """Voto della partita dal referto: punti fatti, meno gli errori, più ricezioni e difese buone."""
+    extra = json.loads(st.extra_json) if st.extra_json else {}
+    score = st.points - (st.attack_errors or 0) - 0.5 * (st.serve_errors or 0) - 0.5 * (st.blocked or 0) \
+        - 0.5 * (st.other_errors or 0)
+    score += 0.5 * (extra.get("rec_pp", 0) + extra.get("def_pp", 0)) + 0.25 * (extra.get("rec_p", 0) + extra.get("def_p", 0))
+    score -= extra.get("rec_err", 0) + 0.5 * extra.get("def_err", 0)
+    if st.red_card:
+        score -= 3
+    return round(score, 2)
+
+
+def rating_why(st):
+    parts = [f"{st.points} punti"]
+    if st.aces:
+        parts.append(f"{st.aces} ace")
+    if st.blocks:
+        parts.append(f"{st.blocks} muri")
+    extra = json.loads(st.extra_json) if st.extra_json else {}
+    good = extra.get("rec_pp", 0) + extra.get("rec_p", 0) + extra.get("def_pp", 0) + extra.get("def_p", 0)
+    if good:
+        parts.append(f"{good} ricezioni/difese buone")
+    errors = (st.attack_errors or 0) + (st.serve_errors or 0) + (st.blocked or 0) + (st.other_errors or 0) + extra.get("rec_err", 0)
+    parts.append(f"{errors} errori")
+    return ", ".join(parts)
+
+
+def totw_candidates(match, n=TOTW_SIZE):
+    """I migliori della partita secondo il voto, solo tra chi ha giocato e si può collezionare."""
+    ids = {p.id for p in collectable_players()}
+    rows = [s for s in match.stats if s.played and s.player_id in ids and s.player.role != "A"]
+    rows.sort(key=lambda s: (-player_rating(s), -s.points, s.player_id))
+    return rows[:n]
+
+
+def propose_totw(match):
+    """Bozza del Team of the Week a giornata chiusa: i 2 migliori dal referto. L'admin la conferma (o cambia i
+    giocatori) prima che si trovi nelle bustine. Una bozza non ancora confermata si ricalcola se cambia il referto."""
+    exp = Expansion.query.filter_by(kind="totw", match_id=match.id).first()
+    if exp and exp.confirmed_at:
+        return exp
+    best = totw_candidates(match)
+    if not best:
+        return exp
+    if not exp:
+        day = _today()
+        exp = Expansion(kind="totw", match_id=match.id, theme="totw", active=False, starts_on=day, ends_on=day,
+                        packs_per_day=0, cards_per_pack=1, drop_pct=TOTW_DROP_PCT, name=f"Team of the Week vs {match.opponent.name}"[:60])
+        db.session.add(exp)
+    exp.cards = [ExpansionCard(player_id=s.player_id, title="") for s in best]
+    return exp
+
+
+def publish_totw(exp):
+    """L'admin conferma: da ora il Team of the Week si trova nelle bustine. Ogni carta segna la volta numero
+    quanto per quel giocatore (contando i Team of the Week già pubblicati)."""
+    if exp.kind != "totw":
+        raise ValueError("Non è un Team of the Week")
+    if not exp.cards:
+        raise ValueError("Scegli almeno un giocatore")
+    if not exp.confirmed_at:
+        for card in exp.cards:
+            card.nth = 1 + db.session.query(ExpansionCard.id).join(Expansion).filter(
+                Expansion.kind == "totw", Expansion.confirmed_at.isnot(None),
+                ExpansionCard.player_id == card.player_id).count()
+        exp.confirmed_at = utcnow()
+    exp.active = True
+
+
+def next_match_after(match):
+    from .models import Match
+    return Match.query.filter(Match.id != match.id, Match.is_test.is_(False), Match.starts_at > match.starts_at,
+                              Match.status != "cancelled").order_by(Match.starts_at).first()
+
+
+def totw_open(exp, now=None):
+    """Il Team of the Week si trova nelle bustine dalla conferma fino all'inizio della partita dopo.
+    L'admin può forzarlo aperto o chiuso."""
+    if not exp.active or not exp.confirmed_at or not exp.cards:
+        return False
+    if exp.force in ("open", "closed"):
+        return exp.force == "open"
+    nxt = next_match_after(exp.match) if exp.match else None
+    if not nxt:
+        return True
+    return (now or utcnow()) < nxt.starts_at and nxt.status not in ("locked", "settled")
+
+
+def drop_pool():
+    """Le carte speciali che possono uscire in più nelle bustine normali: Team of the Week aperti ed edizioni in
+    corso con una % nelle bustine normali."""
+    out = []
+    for e in Expansion.query.filter(Expansion.active.is_(True), Expansion.drop_pct > 0):
+        if not e.cards:
+            continue
+        if e.kind == "totw" and totw_open(e):
+            out.append(e)
+        elif e.kind == "limited" and e.starts_on <= _today() <= e.ends_on:
+            out.append(e)
+    return out
+
+
+def _open_expansion_pack(pack):
+    exp = db.session.get(Expansion, pack.expansion_id)
+    if not exp or not exp.cards:
+        raise ValueError("Questa espansione non ha carte")
+    cards = [_give_special(pack.user_id, exp, card)
+             for card in _rng.sample(exp.cards, min(len(exp.cards), max(1, exp.cards_per_pack or 1)))]
+    pack.opened_at = utcnow()
+    pack.contents_json = json.dumps(cards)
+    return cards
+
+
+def expansion_dict(exp, owned=None, admin=False):
+    today = _today()
+    if exp.kind == "totw":
+        status = "da_confermare" if not exp.confirmed_at else "in_corso" if totw_open(exp) else (
+            "sospesa" if not exp.active else "conclusa")
+    else:
+        status = "in_corso" if exp.active and exp.starts_on <= today <= exp.ends_on else (
+            "futura" if today < exp.starts_on else "conclusa" if today > exp.ends_on else "sospesa")
+    out = {"id": exp.id, "name": exp.name, "theme": exp.theme, "theme_label": THEMES.get(exp.theme, exp.theme),
+           "starts_on": exp.starts_on.isoformat(), "ends_on": exp.ends_on.isoformat(), "status": status,
+           "active": exp.active, "kind": exp.kind, "drop_pct": exp.drop_pct or 0, "force": exp.force,
+           "match_id": exp.match_id, "packs_per_day": exp.packs_per_day or 1, "cards_per_pack": exp.cards_per_pack or 1,
+           "cards": [{"id": c.id, "player_id": c.player_id, "title": c.title,
+                      "image_url": f"/media/{c.image}" if c.image else None, "nth": c.nth,
+                      **({"count": (owned or {}).get(c.id, 0)} if owned is not None else {})} for c in exp.cards]}
+    if exp.kind == "totw":
+        nxt = next_match_after(exp.match) if exp.match else None
+        out["until"] = nxt.starts_at.isoformat() + "Z" if nxt else None
+        out["until_label"] = f"vs {nxt.opponent.name}" if nxt else None
+    if admin and exp.kind == "totw" and exp.match:
+        stats_by = {s.player_id: s for s in exp.match.stats}
+        for c in out["cards"]:
+            st = stats_by.get(c["player_id"])
+            c["why"] = rating_why(st) if st else "non ha giocato"
+            c["rating"] = player_rating(st) if st else None
+        out["ranking"] = [{"player_id": s.player_id, "rating": player_rating(s), "why": rating_why(s)}
+                          for s in totw_candidates(exp.match, n=99)]
+    if admin:
+        found = dict(db.session.query(UserExpansionCard.card_id, db.func.count(UserExpansionCard.id)).filter(
+            UserExpansionCard.card_id.in_([c.id for c in exp.cards] or [0])).group_by(UserExpansionCard.card_id).all())
+        for c in out["cards"]:
+            c["found"] = found.get(c["id"], 0)
+        out["found_by"] = db.session.query(db.func.count(db.distinct(UserExpansionCard.user_id))).join(
+            ExpansionCard, UserExpansionCard.card_id == ExpansionCard.id).filter(ExpansionCard.expansion_id == exp.id).scalar()
+    return out
+
+
+def expansions_for(user):
+    """Nell'album: le espansioni iniziate (in corso o concluse), con le carte trovate dall'utente."""
+    owned = {r.card_id: r.count for r in UserExpansionCard.query.filter_by(user_id=user.id)}
+    today = _today()
+    exps = Expansion.query.filter(Expansion.starts_on <= today).order_by(Expansion.starts_on.desc()).all()
+    out = []
+    for e in exps:
+        has = any(owned.get(c.id) for c in e.cards)
+        # i Team of the Week si vedono finché si trovano, poi solo a chi ne ha trovato uno
+        visible = has or (totw_open(e) if e.kind == "totw" else e.active)
+        if e.cards and visible:
+            out.append(expansion_dict(e, owned))
+    return out
+
+
+def save_expansion_image(card, image, raw):
+    """Immagine speciale della carta (es. con il cappello di Natale): sfondo tolto come per gli avatar pronti."""
+    folder = upload_dir()
+    avatar = build_avatar(image, ready=True)
+    buf = io.BytesIO()
+    avatar.save(buf, "PNG", optimize=True)
+    name = f"avatars/exp-{card.id}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}.png"
+    (folder / name).write_bytes(buf.getvalue())
+    card.image = name

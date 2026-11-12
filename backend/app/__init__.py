@@ -12,6 +12,12 @@ def _add_missing_columns():
     """create_all non aggiunge colonne a tabelle esistenti: qui le colonne nate dopo la prima versione."""
     added = {
         "user": {"is_scorer": "BOOLEAN NOT NULL DEFAULT false"},
+        "bet": {"boost": "INTEGER"},
+        "pack": {"expansion_id": "INTEGER"},
+        "expansion": {"packs_per_day": "INTEGER NOT NULL DEFAULT 1", "cards_per_pack": "INTEGER NOT NULL DEFAULT 1",
+                      "kind": "VARCHAR(10) NOT NULL DEFAULT 'limited'", "match_id": "INTEGER", "drop_pct": "INTEGER NOT NULL DEFAULT 0",
+                      "force": "VARCHAR(6)", "confirmed_at": "DATETIME"},
+        "expansion_card": {"nth": "INTEGER"},
         "match": {"set_scores_json": "TEXT", "subs": "INTEGER", "timeouts": "INTEGER", "reminded_at": "TIMESTAMP",
                   "is_test": "BOOLEAN NOT NULL DEFAULT false"},
         "bet_option": {"proposed_by_id": "INTEGER REFERENCES \"user\"(id)", "note": "VARCHAR(200)",

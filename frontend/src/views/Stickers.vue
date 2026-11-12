@@ -26,6 +26,13 @@
         </div>
       </div>
 
+      <!-- bonus: le figurine maggiorano la quota delle scommesse sul giocatore -->
+      <div class="card bonus small">
+        <b>🎯 Bonus sulle scommesse</b>
+        <div>Se hai la figurina di un giocatore, le scommesse su di lui hanno la quota maggiorata (conta la più rara):</div>
+        <div class="bonus-row"><span class="r0">Bronzo +5%</span><span class="r1">Argento +10%</span><span class="r2">Oro +15%</span><span class="r3">Platino +25%</span></div>
+      </div>
+
       <!-- scambio: 10 doppioni di una rarità = 1 figurina nuova di quella rarità -->
       <div v-if="album.exchange" class="card swap">
         <div class="row between"><b>🔁 Scambia i doppioni</b><span class="small muted">{{ album.exchange_cost }} doppioni = 1 nuova</span></div>
@@ -44,6 +51,26 @@
         <span v-if="store.user?.trades" class="badge-n">{{ store.user.trades }}</span>
         <span aria-hidden="true">›</span>
       </router-link>
+
+      <!-- espansioni a tempo limitato -->
+      <template v-for="e in album.expansions || []" :key="e.id">
+        <div class="card exp" :class="`th-${e.theme}`">
+          <div class="row between">
+            <b>{{ THEME_ICON[e.theme] || '✨' }} {{ e.name }}</b>
+            <span class="small">{{ e.cards.filter((c) => c.count).length }}/{{ e.cards.length }}</span>
+          </div>
+          <div v-if="e.kind === 'totw'" class="small exp-when">{{ e.status === 'in_corso'
+            ? `I migliori della partita: si trovano nelle bustine normali (${e.drop_pct}% a bustina)${e.until_label && !e.force ? ` fino all'inizio della partita ${e.until_label}` : ''}`
+            : 'Non si trovano più' }}</div>
+          <div v-else class="small exp-when">{{ e.status === 'in_corso' ? expWhen(e) : `Conclusa il ${fmtDay(e.ends_on)}: queste carte non si trovano più` }}</div>
+          <div class="grid exp-grid">
+            <div v-for="c in e.cards" :key="c.id" class="cell">
+              <StickerCard :player="playerById(c.player_id)" :rarity="3" :owned="c.count > 0" :count="c.count" small
+                :special="{ theme: e.theme, name: e.name, title: c.title, image_url: c.image_url, nth: c.nth }" />
+            </div>
+          </div>
+        </div>
+      </template>
 
       <div class="tabs">
         <button :class="{ active: view === -1 }" @click="view = -1">Giocatori</button>
@@ -90,6 +117,7 @@
 </template>
 
 <script setup>
+import { THEME_ICON } from '../themes'
 import { computed, onMounted, ref } from 'vue'
 import { api, store } from '../api'
 import StickerCard from '../components/StickerCard.vue'
@@ -101,6 +129,13 @@ const view = ref(-1)
 const detail = ref(null)
 
 const count = (pid, r) => album.value.owned[`${pid}:${r}`] || 0
+const fmtDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })
+function expWhen(e) {
+  const parts = []
+  if (e.packs_per_day) parts.push(e.packs_per_day === 1 ? 'una bustina speciale al giorno' : `${e.packs_per_day} bustine speciali al giorno`)
+  if (e.drop_pct) parts.push(`il ${e.drop_pct}% nelle bustine normali`)
+  return `Edizione limitata: ${parts.join(' e ') || 'in arrivo'} fino al ${fmtDay(e.ends_on)}`
+}
 const swapping = ref(false)
 const swapped = ref(null)
 const canSwap = (e) => e.missing > 0 && e.dupes >= album.value.exchange_cost
@@ -177,4 +212,14 @@ onMounted(load)
 .trades-link { gap: 12px; align-items: center; color: inherit; }
 .trades-link .ico { font-size: 1.8rem; }
 .badge-n { background: #e53935; color: #fff; font-weight: 900; font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; }
+.bonus .bonus-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.bonus-row span { font-weight: 800; padding: 2px 9px; border-radius: 999px; background: var(--bg); }
+.bonus-row .r0 { color: #b87333; } .bonus-row .r1 { color: #8b939c; } .bonus-row .r2 { color: #c59200; } .bonus-row .r3 { color: #5aa0c0; }
+.exp { border: 2px solid var(--yellow); }
+.exp.th-natale { border-color: #c0182f; background: linear-gradient(135deg, color-mix(in srgb, #1f7a3d 14%, var(--card)), var(--card)); }
+.exp.th-halloween { border-color: #ff7a00; } .exp.th-pasqua { border-color: #ffb6dc; } .exp.th-estate { border-color: #2bb3d9; } .exp.th-playoff { border-color: #d9a845; }
+.exp.th-totw { border-color: #000; background: linear-gradient(135deg, color-mix(in srgb, #000 12%, var(--card)), var(--card)); }
+.exp.th-carnevale { border-color: #ff4fa3; } .exp.th-tots { border-color: #2f8bff; }
+.exp-when { margin: 4px 0 8px; color: var(--muted); }
+.exp-grid { margin-bottom: 0; }
 </style>

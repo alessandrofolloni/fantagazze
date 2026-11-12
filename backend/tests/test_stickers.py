@@ -4,7 +4,11 @@ import io
 
 from PIL import Image
 from conftest import register
+from datetime import timedelta
+
 from test_extras import _open, _opts, _settle
+
+from app.models import utcnow
 
 from app import stickers
 from app.models import Pack, Player, UserSticker, db
@@ -228,3 +232,154 @@ def test_admin_gifts_packs_and_public_profile(client, admin, seeded):
     assert prof["user"] == {"id": m, "name": "Mario"} and prof["is_me"] is False
     assert prof["album"]["distinct"] == 2 and "email" not in str(prof)
     assert any(a["name"] == "Collezionista" for a in prof["achievements"])
+
+
+def test_sticker_boosts_odds_on_that_player(client, admin, seeded):
+    from app.models import BetOption, User
+    from test_extras import _open
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    m = User.query.filter_by(email="mario@test.it").one().id
+    p = Player.query.filter(Player.role != "A").first()
+    opt = BetOption(match_id=mid, template="player_points_min", player_id=p.id, threshold=3, label="prova punti", odds=2.0)
+    other = BetOption(match_id=mid, template="custom", label="senza giocatore", odds=2.0)
+    db.session.add_all([opt, other, UserSticker(user_id=m, player_id=p.id, rarity=0, count=1),
+                        UserSticker(user_id=m, player_id=p.id, rarity=2, count=1)])
+    db.session.commit()
+    detail = {o["id"]: o for o in client.get(f"/api/matches/{mid}", headers=mario).json["options"]}
+    assert detail[opt.id]["boost"] == {"rarity": 2, "pct": 15, "odds": 2.3}  # conta la più rara: oro
+    assert "boost" not in detail[other.id]
+    assert "boost" not in {o["id"]: o for o in client.get(f"/api/matches/{mid}", headers=admin).json["options"]}[opt.id]
+    bet = client.post("/api/bets", headers=mario, json={"option_id": opt.id, "stake": 100}).json["bet"]
+    assert bet["odds"] == 2.3 and bet["boost"] == 2 and bet["potential_win"] == 230
+    plain = client.post("/api/bets", headers=mario, json={"option_id": other.id, "stake": 100}).json["bet"]
+    assert plain["odds"] == 2.0 and plain["boost"] is None
+    # cambiando la puntata il bonus resta
+    assert client.put(f"/api/bets/{bet['id']}", headers=mario, json={"stake": 50}).json["bet"]["odds"] == 2.3
+
+
+def test_limited_expansion_daily_special_pack(client, admin, seeded):
+    import datetime as dt
+    from app.models import Expansion, User
+    mario = register(client, "mario@test.it", "Mario")
+    players = [p.id for p in stickers.collectable_players()[:5]]
+    today = stickers._today()
+    body = {"name": "Natale 2026", "theme": "natale", "starts_on": (today - dt.timedelta(days=1)).isoformat(),
+            "ends_on": (today + dt.timedelta(days=20)).isoformat(), "player_ids": players,
+            "titles": {str(players[0]): "Babbo Rossi"}}
+    assert client.post("/api/admin/expansions", headers=mario, json=body).status_code == 403
+    assert client.post("/api/admin/expansions", headers=admin, json={**body, "ends_on": "2020-01-01"}).status_code == 400
+    res = client.post("/api/admin/expansions", headers=admin, json=body)
+    assert res.status_code == 201, res.json
+    exp = res.json["expansion"]
+    assert len(exp["cards"]) == 5 and exp["status"] == "in_corso" and exp["cards"][0]["title"] == "Babbo Rossi"
+    # immagine speciale di una carta
+    card = exp["cards"][0]
+    up = client.put(f"/api/admin/expansions/{exp['id']}/cards/{card['id']}", headers=admin, json={"image": _photo()})
+    assert up.json["expansion"]["cards"][0]["image_url"].startswith("/media/avatars/exp-")
+    # una bustina speciale al giorno, in più a quelle normali
+    album = client.get("/api/stickers", headers=mario).json
+    special = [p for p in album["packs"] if p["reason"] == "exp"]
+    assert len(special) == 1 and special[0]["expansion_id"] == exp["id"]
+    assert len([p for p in client.get("/api/stickers", headers=mario).json["packs"] if p["reason"] == "exp"]) == 1
+    opened = client.post(f"/api/stickers/packs/{special[0]['id']}/open", headers=mario).json
+    assert len(opened["cards"]) == 1 and opened["cards"][0]["special"]["theme"] == "natale"
+    e = next(x for x in opened["album"]["expansions"] if x["id"] == exp["id"])
+    assert sum(c["count"] for c in e["cards"]) == 1
+    # trovata da qualcuno: non si cancella, si sospende
+    assert client.delete(f"/api/admin/expansions/{exp['id']}", headers=admin).status_code == 400
+    client.put(f"/api/admin/expansions/{exp['id']}", headers=admin, json={"active": False})
+    assert stickers.active_expansions() == []
+    # fuori dal periodo niente bustine speciali
+    db.session.get(Expansion, exp["id"]).active = True
+    db.session.get(Expansion, exp["id"]).ends_on = today - dt.timedelta(days=1)
+    db.session.commit()
+    luigi = register(client, "luigi@test.it", "Luigi")
+    assert not [p for p in client.get("/api/stickers", headers=luigi).json["packs"] if p["reason"] == "exp"]
+
+
+def test_expansion_settings_configurable(client, admin, seeded):
+    import datetime as dt
+    mario = register(client, "mario@test.it", "Mario")
+    players = [p.id for p in stickers.collectable_players()[:4]]
+    today = stickers._today()
+    body = {"name": "TOTS", "theme": "tots", "starts_on": today.isoformat(), "ends_on": (today + dt.timedelta(days=5)).isoformat(),
+            "player_ids": players[:3], "packs_per_day": 2, "cards_per_pack": 2}
+    exp = client.post("/api/admin/expansions", headers=admin, json=body).json["expansion"]
+    assert exp["packs_per_day"] == 2 and exp["cards_per_pack"] == 2
+    assert client.post("/api/admin/expansions", headers=admin, json={**body, "cards_per_pack": 0}).status_code == 400
+    # una carta in più dopo la creazione
+    exp = client.post(f"/api/admin/expansions/{exp['id']}/cards", headers=admin, json={"player_id": players[3], "title": "MVP"}).json["expansion"]
+    assert len(exp["cards"]) == 4
+    packs = [p for p in client.get("/api/stickers", headers=mario).json["packs"] if p["reason"] == "exp"]
+    assert len(packs) == 2
+    opened = client.post(f"/api/stickers/packs/{packs[0]['id']}/open", headers=mario).json
+    ids = [c["special"]["card_id"] for c in opened["cards"]]
+    assert len(ids) == 2 and len(set(ids)) == 2
+    # una carta trovata non si toglie, una non trovata sì
+    assert client.delete(f"/api/admin/expansions/{exp['id']}/cards/{ids[0]}", headers=admin).status_code == 400
+    free = next(c["id"] for c in exp["cards"] if c["id"] not in ids)
+    assert len(client.delete(f"/api/admin/expansions/{exp['id']}/cards/{free}", headers=admin).json["expansion"]["cards"]) == 3
+    # più bustine al giorno anche a metà giornata
+    client.put(f"/api/admin/expansions/{exp['id']}", headers=admin, json={"packs_per_day": 3})
+    assert len([p for p in client.get("/api/stickers", headers=mario).json["packs"] if p["reason"] == "exp"]) == 2
+
+
+def _totw_match(client, admin, stars):
+    """Partita chiusa col referto: stars = {player_id: punti}."""
+    from test_extras import SETS_3_1, _open
+    from app.models import Match
+    mid = _open(client, admin)
+    db.session.get(Match, mid).starts_at = utcnow() - timedelta(minutes=5)
+    db.session.commit()
+    rows = [{"player_id": pid, "played": True, "points": pts, "sets_played": 4} for pid, pts in stars.items()]
+    client.put(f"/api/admin/matches/{mid}/result", headers=admin,
+               json={"sets_won": 3, "sets_lost": 1, "stats": rows, "set_scores": SETS_3_1, "subs": 0, "timeouts": 0})
+    detail = client.get(f"/api/admin/matches/{mid}", headers=admin).json
+    overrides = {k: "lost" for k, v in detail["preview"].items() if v == "pending"}
+    assert client.post(f"/api/admin/matches/{mid}/settle", headers=admin, json={"overrides": overrides}).status_code == 200
+    return mid
+
+
+def test_team_of_the_week(client, admin, seeded):
+    from app.models import Expansion, Match
+    mario = register(client, "mario@test.it", "Mario")
+    ps = [p for p in stickers.collectable_players() if p.role != "A"]
+    a, b, c = ps[0].id, ps[1].id, ps[2].id
+    mid = _totw_match(client, admin, {a: 15, b: 9, c: 4})
+    # a giornata chiusa: bozza con i 2 migliori, da confermare, non ancora nelle bustine
+    data = client.get("/api/admin/expansions", headers=admin).json
+    totw = next(e for e in data["expansions"] if e["kind"] == "totw")
+    assert totw["status"] == "da_confermare" and [x["player_id"] for x in totw["cards"]] == [a, b]
+    assert "15 punti" in totw["cards"][0]["why"] and totw["drop_pct"] == 10
+    assert stickers.drop_pool() == []
+    assert not [e for e in client.get("/api/stickers", headers=mario).json["expansions"] if e["kind"] == "totw"]
+    # l'admin cambia un giocatore e conferma
+    client.delete(f"/api/admin/expansions/{totw['id']}/cards/{totw['cards'][1]['id']}", headers=admin)
+    client.post(f"/api/admin/expansions/{totw['id']}/cards", headers=admin, json={"player_id": c})
+    pub = client.post(f"/api/admin/expansions/{totw['id']}/publish", headers=admin).json["expansion"]
+    assert pub["status"] == "in_corso" and all(x["nth"] == 1 for x in pub["cards"])
+    # nelle bustine normali, in più (qui sempre, con il 100%)
+    client.put(f"/api/admin/expansions/{totw['id']}", headers=admin, json={"drop_pct": 100})
+    pack = client.get("/api/stickers", headers=mario).json["packs"][0]
+    cards = client.post(f"/api/stickers/packs/{pack['id']}/open", headers=mario).json["cards"]
+    assert len(cards) == 3 and cards[-1]["special"]["theme"] == "totw"
+    # una carta speciale vale come un oro sulle quote (se non ha di meglio)
+    uid = next(u["id"] for u in client.get("/api/admin/users", headers=admin).json["users"] if u["email"] == "mario@test.it")
+    assert stickers.best_rarities(uid)[cards[-1]["player_id"]] >= 2
+    # la partita dopo inizia: non si trova più; l'admin lo può forzare
+    nxt = _open(client, admin)
+    assert stickers.totw_open(db.session.get(Expansion, totw["id"]))
+    db.session.get(Match, nxt).starts_at = utcnow() - timedelta(minutes=1)
+    db.session.commit()
+    assert not stickers.totw_open(db.session.get(Expansion, totw["id"]))
+    client.put(f"/api/admin/expansions/{totw['id']}", headers=admin, json={"force": "open"})
+    assert stickers.totw_open(db.session.get(Expansion, totw["id"]))
+    client.put(f"/api/admin/expansions/{totw['id']}", headers=admin, json={"force": None})
+    # chi c'era già: alla seconda volta la carta porta il 2
+    db.session.get(Match, nxt).status = "locked"
+    db.session.commit()
+    mid2 = _totw_match(client, admin, {a: 20, c: 12, b: 1})
+    second = client.post("/api/admin/totw", headers=admin, json={"match_id": mid2}).json["expansion"]
+    second = client.post(f"/api/admin/expansions/{second['id']}/publish", headers=admin).json["expansion"]
+    assert sorted(x["nth"] for x in second["cards"]) == [2, 2]

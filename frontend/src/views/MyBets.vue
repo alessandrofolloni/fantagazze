@@ -49,7 +49,7 @@
           <span class="badge" :class="b.status">{{ OUTCOME_LABEL[b.status] }}</span>
         </div>
         <div class="row between small" style="margin-top: 8px">
-          <span>Puntati <b>{{ formatPoints(b.stake) }}</b> a {{ formatOdds(b.odds) }}</span>
+          <span>Puntati <b>{{ formatPoints(b.stake) }}</b> a {{ formatOdds(b.odds) }}<span v-if="b.boost != null" class="boost-note" title="Quota maggiorata dalla tua figurina"> 🃏</span></span>
           <span v-if="b.status === 'won'" class="pos"><b>+{{ formatPoints(b.payout) }}</b></span>
           <span v-else-if="b.status === 'pending'" class="muted">vincita {{ formatPoints(b.potential_win) }}</span>
           <span v-else-if="b.status === 'void'" class="muted">rimborsati</span>

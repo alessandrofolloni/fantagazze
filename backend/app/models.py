@@ -281,7 +281,8 @@ class Bet(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     option_id = db.Column(db.Integer, db.ForeignKey("bet_option.id"), nullable=False)
     stake = db.Column(db.Integer, nullable=False)
-    odds = db.Column(db.Float, nullable=False)  # quota al momento della giocata
+    odds = db.Column(db.Float, nullable=False)  # quota al momento della giocata (con l'eventuale bonus figurina)
+    boost = db.Column(db.Integer)  # rarità della figurina che ha maggiorato la quota (0 bronzo … 3 platino)
     status = db.Column(db.String(8), default="pending", nullable=False)
     payout = db.Column(db.Integer, default=0, nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
@@ -300,6 +301,7 @@ class Bet(db.Model):
             "match": self.option.match.to_dict(),
             "stake": self.stake,
             "odds": self.odds,
+            "boost": self.boost,
             "potential_win": self.potential_win,
             "status": self.status,
             "payout": self.payout,
@@ -450,12 +452,14 @@ class Pack(db.Model):
     reason = db.Column(db.String(10), nullable=False)  # daily | win | gift (benvenuto)
     note = db.Column(db.String(200), default="", nullable=False)
     source = db.Column(db.String(40), unique=True)  # "daily:<utente>:<giorno>", "bet:<id>", "multi:<id>": niente doppioni
+    expansion_id = db.Column(db.Integer, db.ForeignKey("expansion.id"))  # bustina speciale di un'espansione
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     opened_at = db.Column(db.DateTime)
     contents_json = db.Column(db.Text)
 
     def to_dict(self):
-        return {"id": self.id, "reason": self.reason, "note": self.note, "created_at": iso(self.created_at)}
+        return {"id": self.id, "reason": self.reason, "note": self.note, "created_at": iso(self.created_at),
+                "expansion_id": self.expansion_id}
 
 
 class UserSticker(db.Model):
@@ -484,3 +488,46 @@ class Trade(db.Model):
 
     from_user = db.relationship("User", foreign_keys=[from_user_id])
     to_user = db.relationship("User", foreign_keys=[to_user_id])
+
+
+class Expansion(db.Model):
+    """Espansione a tempo limitato (es. Natale): poche carte speciali, trovabili solo nel periodo, in una bustina
+    speciale al giorno con una sola carta. Dopo il periodo restano nell'album di chi le ha trovate."""
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(60), nullable=False)
+    theme = db.Column(db.String(16), default="speciale", nullable=False)  # natale, halloween, pasqua, estate, playoff…
+    starts_on = db.Column(db.Date, nullable=False)
+    ends_on = db.Column(db.Date, nullable=False)
+    active = db.Column(db.Boolean, default=True, nullable=False)  # l'admin la può sospendere
+    packs_per_day = db.Column(db.Integer, default=1, nullable=False)  # bustine speciali al giorno a testa
+    cards_per_pack = db.Column(db.Integer, default=1, nullable=False)  # carte (diverse) in ogni bustina speciale
+    # "limited" = edizione a tempo (date); "totw" = Team of the Week di una partita, trovabile fino alla partita dopo
+    kind = db.Column(db.String(10), default="limited", nullable=False)
+    match_id = db.Column(db.Integer, db.ForeignKey("match.id"))  # la partita del Team of the Week
+    drop_pct = db.Column(db.Integer, default=0, nullable=False)  # % di trovarne una in più nelle bustine normali
+    force = db.Column(db.String(6))  # None = automatico; "open" = sempre trovabile; "closed" = non trovabile
+    confirmed_at = db.Column(db.DateTime)  # Team of the Week: confermato e pubblicato dall'admin
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    match = db.relationship("Match")
+    cards = db.relationship("ExpansionCard", back_populates="expansion", cascade="all, delete-orphan",
+                            order_by="ExpansionCard.id")
+
+
+class ExpansionCard(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    expansion_id = db.Column(db.Integer, db.ForeignKey("expansion.id"), nullable=False, index=True)
+    player_id = db.Column(db.Integer, db.ForeignKey("player.id"), nullable=False)
+    title = db.Column(db.String(40), default="", nullable=False)  # es. "Babbo Rossi"
+    image = db.Column(db.String(120))  # immagine speciale (uploads/avatars); senza, l'avatar normale
+    nth = db.Column(db.Integer)  # Team of the Week: la volta numero quanto per questo giocatore (dalla 2 si vede)
+    expansion = db.relationship("Expansion", back_populates="cards")
+    player = db.relationship("Player")
+
+
+class UserExpansionCard(db.Model):
+    __table_args__ = (db.UniqueConstraint("user_id", "card_id"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    card_id = db.Column(db.Integer, db.ForeignKey("expansion_card.id"), nullable=False)
+    count = db.Column(db.Integer, default=1, nullable=False)
+    first_at = db.Column(db.DateTime, default=utcnow, nullable=False)

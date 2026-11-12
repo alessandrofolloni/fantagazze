@@ -480,6 +480,8 @@ def resettle(match_id):
     if match.is_test:
         raise ValueError("È una partita di prova")
     changes = settlement.resettle(match, _body().get("overrides") or {})
+    if features.on("stickers"):
+        stickers.propose_totw(match)  # se non è ancora confermato, si ricalcola col referto nuovo
     db.session.commit()
     return jsonify(match=_match_admin(match), preview=settlement.preview(match), changes=changes)
 
@@ -491,8 +493,13 @@ def settle(match_id):
     if match.is_test:
         raise ValueError("È una partita di prova: non si chiude, eliminala quando hai finito")
     settlement.settle(match, _body().get("overrides") or {}, current_app.config["MATCH_BONUS"])
+    totw = stickers.propose_totw(match) if features.on("stickers") else None
     db.session.commit()
     push.match_settled(match)
+    if totw and not totw.confirmed_at:
+        admins = [u.id for u in User.query.filter_by(is_admin=True)]
+        push.send(admins, "🌟 Team of the Week da confermare",
+                  " e ".join(c.player.name for c in totw.cards) + ": confermali in Admin → Espansioni", "/admin/espansioni")
     return jsonify(match=_match_admin(match))
 
 
@@ -514,6 +521,194 @@ def list_users():
     counts = Counter(dict(db.session.query(Bet.user_id, db.func.count()).group_by(Bet.user_id).all()))
     counts.update(dict(db.session.query(Multiple.user_id, db.func.count()).group_by(Multiple.user_id).all()))
     return jsonify(users=[{**u.to_dict(), "bets": counts.get(u.id, 0)} for u in users])
+
+
+# ---------- Espansioni a tempo limitato ----------
+
+def _date(value, label):
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        raise ValueError(f"{label}: data non valida (AAAA-MM-GG)")
+
+
+def _apply_expansion(exp, data):
+    from ..stickers import THEMES
+    if "name" in data:
+        name = (data.get("name") or "").strip()
+        if not name:
+            raise ValueError("Dai un nome all'espansione")
+        exp.name = name[:60]
+    if "theme" in data:
+        if data["theme"] not in THEMES:
+            raise ValueError("Tema non valido")
+        exp.theme = data["theme"]
+    if "starts_on" in data:
+        exp.starts_on = _date(data["starts_on"], "Inizio")
+    if "ends_on" in data:
+        exp.ends_on = _date(data["ends_on"], "Fine")
+    if "active" in data:
+        exp.active = bool(data["active"])
+    if "packs_per_day" in data:
+        exp.packs_per_day = _int_range(data["packs_per_day"], 0, 10, "Bustine al giorno")
+    if "cards_per_pack" in data:
+        exp.cards_per_pack = _int_range(data["cards_per_pack"], 1, 10, "Carte per bustina")
+    if "drop_pct" in data:
+        exp.drop_pct = _int_range(data["drop_pct"], 0, 100, "% nelle bustine normali")
+    if "force" in data:
+        if data["force"] not in (None, "", "open", "closed"):
+            raise ValueError("Scelta non valida")
+        exp.force = data["force"] or None
+    if exp.starts_on and exp.ends_on and exp.ends_on < exp.starts_on:
+        raise ValueError("La fine viene prima dell'inizio")
+
+
+@bp.get("/expansions")
+@admin_required
+def list_expansions():
+    from ..models import Expansion
+    from ..stickers import THEMES, expansion_dict
+    exps = Expansion.query.order_by(Expansion.starts_on.desc(), Expansion.id.desc()).all()
+    done = {e.match_id for e in exps if e.kind == "totw"}
+    settled = Match.query.filter(Match.status == "settled", Match.is_test.is_(False)).order_by(Match.starts_at.desc()).limit(10)
+    matches = [{"id": m.id, "label": f"vs {m.opponent.name} ({m.sets_won}-{m.sets_lost})", "has_totw": m.id in done}
+               for m in settled]
+    return jsonify(expansions=[expansion_dict(e, admin=True) for e in exps], themes=THEMES, totw_matches=matches)
+
+
+@bp.post("/totw")
+@admin_required
+def propose_totw():
+    """Propone (o ricalcola, se non è ancora confermato) il Team of the Week di una partita chiusa."""
+    from ..stickers import expansion_dict
+    match = db.get_or_404(Match, int(_body().get("match_id") or 0))
+    if match.status != "settled":
+        raise ValueError("Il Team of the Week si fa a giornata chiusa")
+    exp = stickers.propose_totw(match)
+    if not exp:
+        raise ValueError("Nel referto non c'è nessuno che ha giocato")
+    db.session.commit()
+    return jsonify(expansion=expansion_dict(exp, admin=True))
+
+
+@bp.post("/expansions/<int:exp_id>/publish")
+@admin_required
+def publish_totw(exp_id):
+    """Conferma il Team of the Week: da ora si trova nelle bustine normali, fino all'inizio della partita dopo."""
+    from ..models import Expansion
+    from ..stickers import expansion_dict
+    exp = db.get_or_404(Expansion, exp_id)
+    first = not exp.confirmed_at
+    stickers.publish_totw(exp)
+    db.session.commit()
+    if first:
+        names = " e ".join(c.player.name for c in exp.cards)
+        push.send(None, "🌟 Team of the Week", f"{names}: carte speciali nelle bustine fino alla prossima partita",
+                  "/bustine")
+    return jsonify(expansion=expansion_dict(exp, admin=True))
+
+
+@bp.post("/expansions")
+@admin_required
+def create_expansion():
+    """Nuova espansione: nome, tema, date e i giocatori delle carte (con un titolo facoltativo per ognuna)."""
+    from ..models import Expansion, ExpansionCard
+    from ..stickers import expansion_dict
+    data = _body()
+    exp = Expansion(name="", theme="speciale")
+    _apply_expansion(exp, {"theme": "speciale", **data})
+    if not exp.starts_on or not exp.ends_on:
+        raise ValueError("Servono le date di inizio e fine")
+    ids = [int(x) for x in (data.get("player_ids") or [])]
+    players = {p.id: p for p in Player.query.filter(Player.id.in_(ids))} if ids else {}
+    if not players or len(players) != len(set(ids)):
+        raise ValueError("Scegli i giocatori delle carte")
+    titles = data.get("titles") or {}
+    for pid in dict.fromkeys(ids):
+        exp.cards.append(ExpansionCard(player_id=pid, title=(titles.get(str(pid)) or "").strip()[:40]))
+    db.session.add(exp)
+    db.session.commit()
+    return jsonify(expansion=expansion_dict(exp, admin=True)), 201
+
+
+@bp.put("/expansions/<int:exp_id>")
+@admin_required
+def update_expansion(exp_id):
+    from ..models import Expansion
+    from ..stickers import expansion_dict
+    exp = db.get_or_404(Expansion, exp_id)
+    _apply_expansion(exp, _body())
+    db.session.commit()
+    return jsonify(expansion=expansion_dict(exp, admin=True))
+
+
+@bp.delete("/expansions/<int:exp_id>")
+@admin_required
+def delete_expansion(exp_id):
+    """Si cancella solo se nessuno ha ancora trovato una sua carta; altrimenti la si sospende."""
+    from ..models import Expansion, ExpansionCard, Pack, UserExpansionCard
+    exp = db.get_or_404(Expansion, exp_id)
+    ids = [c.id for c in exp.cards]
+    if ids and UserExpansionCard.query.filter(UserExpansionCard.card_id.in_(ids)).count():
+        raise ValueError("Qualcuno ha già trovato delle carte: invece di cancellarla, sospendila")
+    Pack.query.filter_by(expansion_id=exp.id, opened_at=None).delete()
+    db.session.delete(exp)
+    db.session.commit()
+    return jsonify(ok=True)
+
+
+@bp.put("/expansions/<int:exp_id>/cards/<int:card_id>")
+@admin_required
+def update_expansion_card(exp_id, card_id):
+    """Titolo e immagine speciale di una carta (l'immagine come gli avatar pronti: sfondo tolto da solo)."""
+    from ..models import ExpansionCard
+    from ..stickers import expansion_dict
+    card = db.get_or_404(ExpansionCard, card_id)
+    if card.expansion_id != exp_id:
+        raise ValueError("Carta inesistente")
+    data = _body()
+    if "title" in data:
+        card.title = (data.get("title") or "").strip()[:40]
+    if data.get("image"):
+        image, raw = stickers.decode_image(data["image"])
+        stickers.save_expansion_image(card, image, raw)
+    if data.get("remove_image"):
+        card.image = None
+    db.session.commit()
+    return jsonify(expansion=expansion_dict(card.expansion, admin=True))
+
+
+@bp.post("/expansions/<int:exp_id>/cards")
+@admin_required
+def add_expansion_card(exp_id):
+    """Aggiunge una carta a un'espansione già creata (anche in corso)."""
+    from ..models import Expansion, ExpansionCard
+    from ..stickers import expansion_dict
+    exp = db.get_or_404(Expansion, exp_id)
+    data = _body()
+    player = db.session.get(Player, int(data.get("player_id") or 0))
+    if not player:
+        raise ValueError("Scegli il giocatore")
+    exp.cards.append(ExpansionCard(player_id=player.id, title=(data.get("title") or "").strip()[:40]))
+    db.session.commit()
+    return jsonify(expansion=expansion_dict(exp, admin=True)), 201
+
+
+@bp.delete("/expansions/<int:exp_id>/cards/<int:card_id>")
+@admin_required
+def delete_expansion_card(exp_id, card_id):
+    """Toglie una carta, solo se nessuno l'ha ancora trovata."""
+    from ..models import ExpansionCard, UserExpansionCard
+    from ..stickers import expansion_dict
+    card = db.get_or_404(ExpansionCard, card_id)
+    if card.expansion_id != exp_id:
+        raise ValueError("Carta inesistente")
+    if UserExpansionCard.query.filter_by(card_id=card.id).count():
+        raise ValueError("Qualcuno ha già trovato questa carta: non si può togliere")
+    exp = card.expansion
+    db.session.delete(card)
+    db.session.commit()
+    return jsonify(expansion=expansion_dict(exp, admin=True))
 
 
 @bp.post("/stickers/gift")
@@ -568,17 +763,21 @@ def adjust(user_id):
 @bp.delete("/users/<int:user_id>")
 @admin_required
 def delete_user(user_id):
-    """Toglie un account registrato per sbaglio. Chi ha già giocato non si cancella: la classifica resta coerente."""
+    """Elimina un account e tutti i suoi dati: giocate, multiple, movimenti, figurine, bustine, scambi…
+    Le giornate già chiuse restano com'erano; la classifica semplicemente non lo mostra più."""
+    from ..models import Feedback, MultipleLeg, Pack, ScoutEvent, Trade, UserExpansionCard, UserSticker
     user = db.get_or_404(User, user_id)
     if user.id == g.user.id:
         raise ValueError("Non puoi eliminare te stesso")
-    if Bet.query.filter_by(user_id=user.id).first() or Multiple.query.filter_by(user_id=user.id).first():
-        raise ValueError(f"{user.name} ha già delle giocate: non si può eliminare")
-    Prediction.query.filter_by(user_id=user.id).delete()
-    PushSubscription.query.filter_by(user_id=user.id).delete()
-    Transaction.query.filter_by(user_id=user.id).delete()
-    Proposal.query.filter_by(user_id=user.id).delete()
+    multi_ids = [m.id for m in Multiple.query.filter_by(user_id=user.id)]
+    if multi_ids:
+        MultipleLeg.query.filter(MultipleLeg.multiple_id.in_(multi_ids)).delete(synchronize_session=False)
+    for model in (Multiple, Bet, Prediction, PushSubscription, Transaction, Proposal, Feedback, Pack, UserSticker,
+                  UserExpansionCard):
+        model.query.filter_by(user_id=user.id).delete(synchronize_session=False)
+    Trade.query.filter((Trade.from_user_id == user.id) | (Trade.to_user_id == user.id)).delete(synchronize_session=False)
     BetOption.query.filter_by(proposed_by_id=user.id).update({BetOption.proposed_by_id: None})
+    ScoutEvent.query.filter_by(user_id=user.id).update({ScoutEvent.user_id: None})
     db.session.delete(user)
     db.session.commit()
     return jsonify(ok=True)
