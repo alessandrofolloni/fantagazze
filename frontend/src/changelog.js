@@ -3,7 +3,7 @@
 export const RELEASES = [
   {
     version: '3.0',
-    date: '2026-11-13',
+    date: '2026-11-12',
     title: 'Maglie diamante, segreti e menu più ordinati',
     items: [
       {
@@ -30,7 +30,7 @@ export const RELEASES = [
   },
   {
     version: '2.9',
-    date: '2026-11-13',
+    date: '2026-11-12',
     title: 'Figurine che fanno vincere di più',
     items: [
       {
@@ -69,7 +69,7 @@ export const RELEASES = [
   },
   {
     version: '2.8',
-    date: '2026-11-12',
+    date: '2026-11-11',
     title: 'Scout più completo e più veloce',
     items: [
       {

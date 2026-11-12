@@ -4,7 +4,7 @@ from conftest import register
 from test_flow import _setup_match
 
 from app import proposals
-from app.models import BetOption, Player
+from app.models import BetOption, Player, db
 
 
 @pytest.fixture
@@ -20,6 +20,12 @@ def ai(app, monkeypatch):
         return dict(answer)
 
     monkeypatch.setattr(proposals, "ask_claude", fake)
+
+    # le scommesse della partita le fa il calcolo statistico: niente chiamate vere all'AI con una chiave finta
+    def no_network(match, count):
+        raise RuntimeError("niente rete nei test")
+    from app import ai_bets
+    monkeypatch.setattr(ai_bets, "ask_claude", no_network)
     return answer, calls
 
 
@@ -76,6 +82,9 @@ def test_known_bet_keeps_ai_odds_and_settles_itself(client, admin, seeded, ai):
     answer, _ = ai
     answer.update(template="aces_min", player="andrea", threshold=2, label="Andrea fa almeno 2 ace", probability=0.4)
     mid = _open(client, admin)
+    # le scommesse generate sono a caso: se c'è già la stessa, la proposta verrebbe (giustamente) rifiutata
+    BetOption.query.filter_by(match_id=mid, label="Andrea fa almeno 2 ace").delete()
+    db.session.commit()
     mario = register(client, "mario@test.it", "Mario")
     prop = client.post(f"/api/matches/{mid}/proposals", headers=mario, json={"text": "andrea fa 2 ace"}).json["proposal"]
     assert prop["label"] == "Andrea fa almeno 2 ace" and prop["automatic"] is True

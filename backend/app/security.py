@@ -2,14 +2,11 @@
 
 - Tentativi limitati su accesso, registrazione e segreti (niente password indovinate a forza di prove).
 - Intestazioni di sicurezza su ogni risposta: niente pagine dentro altri siti, niente script da fuori.
-I contatori stanno in memoria (per processo): bastano a fermare le prove a raffica.
+I tentativi si contano nel database (tabella rate_hit), quindi valgono per tutti i processi e dopo un riavvio.
 """
-import time
-from collections import defaultdict, deque
+from datetime import timedelta
 
 from flask import current_app, jsonify, request
-
-_hits = defaultdict(deque)
 
 # nome: (tentativi, finestra in secondi)
 LIMITS = {
@@ -27,17 +24,24 @@ def client_ip():
 
 
 def too_many(name, key=""):
-    """True se per questa azione (e questa chiave, per esempio l'email) si è superato il limite."""
+    """True se per questa azione (e questa chiave, per esempio l'email) si è superato il limite.
+    I tentativi stanno nel database: valgono anche dopo un riavvio e tra più processi del server."""
+    from .models import RateHit, db, utcnow
     if not current_app.config.get("RATE_LIMIT", True):
         return False
     limit, window = LIMITS[name]
-    now = time.monotonic()
-    q = _hits[(name, client_ip(), key)]
-    while q and now - q[0] > window:
-        q.popleft()
-    if len(q) >= limit:
+    bucket = f"{client_ip()}|{key}"[:200]
+    now = utcnow()
+    since = now - timedelta(seconds=window)
+    # pulizia: i tentativi vecchi di questa chiave non servono più
+    RateHit.query.filter(RateHit.name == name, RateHit.bucket == bucket, RateHit.created_at < since).delete(
+        synchronize_session=False)
+    count = RateHit.query.filter(RateHit.name == name, RateHit.bucket == bucket).count()
+    if count >= limit:
+        db.session.commit()
         return True
-    q.append(now)
+    db.session.add(RateHit(name=name, bucket=bucket, created_at=now))
+    db.session.commit()
     return False
 
 
@@ -47,7 +51,9 @@ def blocked_response():
 
 def reset():
     """Per i test."""
-    _hits.clear()
+    from .models import RateHit, db
+    RateHit.query.delete()
+    db.session.commit()
 
 
 CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "

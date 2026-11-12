@@ -551,3 +551,12 @@ class EasterEgg(db.Model):
     key = db.Column(db.String(20), nullable=False)
     found_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
+
+class RateHit(db.Model):
+    """Un tentativo di accesso, registrazione o codice: per limitarli anche tra più processi e dopo un riavvio."""
+    __table_args__ = (db.Index("ix_rate_hit_lookup", "name", "bucket", "created_at"),)
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(20), nullable=False)
+    bucket = db.Column(db.String(200), nullable=False)  # indirizzo e chiave (es. l'email)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+

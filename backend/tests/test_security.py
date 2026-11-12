@@ -50,3 +50,27 @@ def test_tampered_tokens_and_media_paths(client, admin):
     # dai file caricati non si esce: niente database o chiavi
     for path in ("/media/avatars/../../fanta.db", "/media/../.env", "/media/jerseys/%2e%2e/%2e%2e/.env", "/media/photos/x.png"):
         assert client.get(path).status_code == 404, path
+
+
+def test_attempts_survive_a_restart(tmp_path):
+    """I tentativi stanno nel database: un riavvio del server (o un altro processo) non li azzera."""
+    from app import create_app
+    from app.config import TestConfig
+    from app.models import db
+
+    class FileConfig(TestConfig):
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'limiti.db'}"
+        RATE_LIMIT = True
+
+    for _ in range(2):  # due avvii del server sullo stesso database
+        app = create_app(FileConfig)
+        with app.app_context():
+            client = app.test_client()
+            for _ in range(5):
+                client.post("/api/auth/login", json={"email": "x@test.it", "password": "sbagliata"})
+            db.session.remove()
+    app = create_app(FileConfig)
+    with app.app_context():
+        res = app.test_client().post("/api/auth/login", json={"email": "x@test.it", "password": "sbagliata"})
+        assert res.status_code == 429  # 10 tentativi nei due avvii di prima: l'undicesimo è bloccato
+        db.session.remove()
