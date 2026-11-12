@@ -50,6 +50,13 @@ def create_app(config=Config):
 
     db.init_app(app)
     CORS(app, origins=app.config["CORS_ORIGINS"])
+    from .security import add_headers
+
+    app.after_request(add_headers)
+
+    @app.errorhandler(413)
+    def too_large(err):
+        return jsonify(error="File troppo grande"), 413
 
     from .routes.admin import bp as admin_bp
     from .routes.auth import bp as auth_bp
@@ -80,7 +87,7 @@ def create_app(config=Config):
     # immagini caricate: avatar delle figurine (nomi con impronta, quindi non indovinabili e mai vecchi in cache)
     @app.get("/media/<path:path>")
     def media(path):
-        if not path.startswith("avatars/"):
+        if not path.startswith(("avatars/", "jerseys/")):
             return jsonify(error="Not found"), 404
         res = send_from_directory(app.config["UPLOAD_DIR"], path, max_age=31536000)
         return res

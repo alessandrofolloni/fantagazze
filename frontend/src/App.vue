@@ -5,8 +5,10 @@
     <button v-else class="menu-btn" aria-label="Apri il menu" @click="menuOpen = true">
       <span /><span /><span />
     </button>
-    <router-link to="/" class="brand">
-      <img :src="logo" alt="" @error="logo = '/favicon.png'" />
+    <router-link to="/" class="brand" @click="crestClick">
+      <!-- segreto: tenere premuto lo stemma per 3 secondi -->
+      <img :src="logo" alt="" draggable="false" @error="logo = '/favicon.png'"
+        @pointerdown="crestDown" @pointerup="crestUp" @pointerleave="crestUp" @contextmenu.prevent />
       <span>FantaGazze</span>
     </router-link>
     <router-link v-if="feature('bets')" to="/profilo" class="balance">{{ formatPoints(store.user.balance) }} pt</router-link>
@@ -22,21 +24,26 @@
 
   <router-view />
 
+  <!-- barra in basso: le partite, le due parti "fanta" (scommesse, figurine) se accese, la squadra e il profilo.
+       Lo scout e l'admin stanno nel menu laterale, a parte. -->
   <nav v-if="store.user" class="bottom-nav">
-    <router-link to="/" :class="{ active: $route.path === '/' || $route.path.startsWith('/partite') }">
+    <router-link to="/" :class="{ active: $route.path === '/' || $route.path.startsWith('/partite') }" @click="ballTap">
       <span class="ico">🏐</span>Partite
     </router-link>
-    <template v-if="feature('bets')">
-      <router-link to="/scommesse"><span class="ico">🎟️</span>Giocate</router-link>
-      <router-link to="/classifica"><span class="ico">🏆</span>Classifica</router-link>
-    </template>
+    <router-link v-if="feature('bets')" to="/scommesse" :class="{ active: inSection(FANTA) }">
+      <span class="ico">🎟️</span>Fanta
+    </router-link>
+    <router-link v-if="feature('stickers')" to="/figurine" :class="{ active: inSection(STICKERS) }">
+      <span class="ico">🃏<i v-if="store.user.packs || store.user.trades" class="dot" /></span>Figurine
+    </router-link>
     <router-link to="/squadra"><span class="ico">👥</span>Squadra</router-link>
     <router-link to="/profilo"><span class="ico">👤</span>Profilo</router-link>
   </nav>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { foundEgg, romeHour } from './eggs'
 import { useRoute, useRouter } from 'vue-router'
 import { closeIntro, feature, refreshMe, store, formatPoints } from './api'
 import IntroGuide from './components/IntroGuide.vue'
@@ -65,6 +72,44 @@ function goBack() {
   else router.replace(parentOf(route.path))
 }
 const toast = ref('')
+const notify = (text) => {
+  toast.value = text
+  setTimeout(() => (toast.value = ''), 3500)
+}
+const FANTA = ['/scommesse', '/classifica', '/obiettivi']
+const STICKERS = ['/figurine', '/bustine', '/scambi']
+const inSection = (paths) => paths.includes(route.path)
+
+// segreti: stemma tenuto premuto 3 secondi, 7 tocchi di fila sul pallone, app aperta tra le 3 e le 4 di notte
+let crestTimer = null
+let crestFired = false
+function crestDown() {
+  crestFired = false
+  crestTimer = setTimeout(() => {
+    crestFired = true
+    foundEgg('crest', notify)
+  }, 3000)
+}
+function crestUp() {
+  clearTimeout(crestTimer)
+}
+function crestClick(e) {
+  if (crestFired) e.preventDefault() // dopo il segreto non si cambia pagina
+}
+let taps = []
+function ballTap() {
+  const now = Date.now()
+  taps = [...taps.filter((t) => now - t < 4000), now]
+  if (taps.length >= 7) {
+    taps = []
+    foundEgg('ball', notify)
+  }
+}
+onMounted(() => {
+  setTimeout(() => {
+    if (store.user && romeHour() === 3) foundEgg('night', notify)
+  }, 2000)
+})
 function onMultiple() {
   toast.value = 'Multipla giocata! La trovi in «Giocate».'
   refreshMe()
@@ -75,6 +120,9 @@ const logo = ref('/brand/logo-tondo.png') // stemma della squadra, se c'è
 </script>
 
 <style scoped>
+.bottom-nav .ico { position: relative; }
+.bottom-nav .dot { position: absolute; top: -2px; right: -6px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.brand img { -webkit-touch-callout: none; user-select: none; }
 .back-btn {
   width: 40px;
   height: 40px;

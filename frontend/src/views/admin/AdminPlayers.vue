@@ -36,6 +36,7 @@
       </ul>
       <p class="small muted" style="margin-top: 6px">Senza foto la figurina resta grigia.</p>
     </div>
+    <JerseyUpload v-if="feature('stickers')" />
 
     <form v-if="!players.length || pasteOpen" class="card" @submit.prevent="savePaste">
       <strong>Incolla la rosa</strong>
@@ -117,10 +118,11 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
-import { api, ROLES } from '../../api'
+import { ROLES, api, feature } from '../../api'
 import AdminNav from '../../components/AdminNav.vue'
 import PhotoCropper from '../../components/PhotoCropper.vue'
 import { readImage } from '../../imageFile'
+import JerseyUpload from '../../components/JerseyUpload.vue'
 
 const blank = () => ({ id: null, name: '', number: '', role: 'S', starter: false, absent: false })
 const players = ref([])

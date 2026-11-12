@@ -404,3 +404,54 @@ def test_coach_sticker_boosts_every_bet_on_the_coach(client, admin, seeded):
     db.session.commit()
     detail = {o["id"]: o for o in client.get(f"/api/matches/{mid}", headers=mario).json["options"]}
     assert [detail[o.id].get("boost", {}).get("odds") for o in opts] == [2.2, 2.2, 2.2, None]
+
+
+def test_diamond_jersey(client, admin, seeded, monkeypatch):
+    """Maglia diamante: esce solo se l'admin ha caricato la foto, compare nell'album e sblocca l'obiettivo."""
+    from app.models import Pack, User
+    mario = register(client, "mario@test.it", "Mario")
+    m = User.query.filter_by(email="mario@test.it").one().id
+    assert client.get("/api/stickers", headers=mario).json["jerseys"] == []
+    assert client.post("/api/admin/jerseys/home", headers=mario, json={"image": _photo()}).status_code == 403
+    assert client.post("/api/admin/jerseys/terza", headers=admin, json={"image": _photo()}).status_code == 400
+    res = client.post("/api/admin/jerseys/home", headers=admin, json={"image": _photo()})
+    assert res.status_code == 200 and res.json["jerseys"]["home"]["image_url"].startswith("/media/jerseys/home-")
+    assert client.get(res.json["jerseys"]["home"]["image_url"]).status_code == 200
+    album = client.get("/api/stickers", headers=mario).json["jerseys"]
+    assert [(j["jersey"], j["count"]) for j in album] == [("home", 0)]  # la trasferta non c'è: non si trova
+    monkeypatch.setattr(stickers, "JERSEY_DROP_PCT", 100)  # bustina fortunata
+    pack = Pack(user_id=m, reason="gift", note="prova")
+    db.session.add(pack)
+    db.session.commit()
+    cards = client.post(f"/api/stickers/packs/{pack.id}/open", headers=mario).json["cards"]
+    jersey = [c for c in cards if c.get("jersey")]
+    assert len(jersey) == 1 and jersey[0]["jersey"] == "home" and jersey[0]["new"] is True
+    assert client.get("/api/stickers", headers=mario).json["jerseys"][0]["count"] == 1
+    ach = {a["key"]: a for a in client.get("/api/achievements", headers=mario).json["achievements"]}
+    assert ach["stk_diamond"]["unlocked"] is True and ach["stk_diamond"]["tier"] == "legendary"
+
+
+def test_easter_eggs(client, monkeypatch):
+    from datetime import datetime
+    from app import eggs
+    mario = register(client, "mario@test.it", "Mario")
+    assert client.post("/api/eggs", headers=mario, json={"key": "inventato"}).status_code == 400
+    assert client.post("/api/eggs", headers=mario, json={"key": "crest"}).json == {"new": True, "found": 1, "total": 3}
+    assert client.post("/api/eggs", headers=mario, json={"key": "crest"}).json["new"] is False
+    client.post("/api/eggs", headers=mario, json={"key": "ball"})
+
+    class Notte(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 12, 15, 0, tzinfo=tz)
+    monkeypatch.setattr(eggs, "datetime", Notte)
+    assert client.post("/api/eggs", headers=mario, json={"key": "night"}).status_code == 400  # di giorno no
+
+    class Notte3(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 12, 3, 20, tzinfo=tz)
+    monkeypatch.setattr(eggs, "datetime", Notte3)
+    assert client.post("/api/eggs", headers=mario, json={"key": "night"}).json["found"] == 3
+    ach = {a["key"]: a["unlocked"] for a in client.get("/api/achievements", headers=mario).json["achievements"]}
+    assert ach["egg_1"] and ach["egg_all"]

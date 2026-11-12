@@ -77,7 +77,7 @@
               </div>
             </template>
             <!-- posizioni: con il palleggiatore e chi gli sta vicino l'app mette tutti al loro posto e segue il giro -->
-            <div v-if="lineupReady && lineup.court.length === 6" class="positions">
+            <div v-if="opt.scout_positions !== false && lineupReady && lineup.court.length === 6" class="positions">
               <label class="row check"><input v-model="lineup.positions" type="checkbox" />
                 <span>Segna le posizioni: l'app segue rotazioni e battuta</span></label>
               <template v-if="lineup.positions">
@@ -169,7 +169,7 @@
               </div>
               <div v-if="liberoOnCourt.length" class="small muted">Libero: {{ liberoOnCourt.map((p) => p.name).join(', ') }}</div>
             </section>
-            <section v-if="s.court_enabled || opt.scout_opp" class="card row between">
+            <section v-if="opt.scout_opp" class="card row between">
               <div class="grow">
                 <b>Formazione loro</b>
                 <div class="small muted">
@@ -523,7 +523,7 @@ const courtCells = computed(() =>
     : onCourt.value.map((p) => ({ p })),
 )
 const rotCells = computed(() => LAYOUT.map((i) => ({ i })))
-const positionsOn = computed(() => lineup.positions && lineup.court.length === 6)
+const positionsOn = computed(() => opt.value.scout_positions !== false && lineup.positions && lineup.court.length === 6)
 // chi batte per primo nella lista quando conta (ace, battuta sbagliata o in campo)
 const serverFirst = (list, when) =>
   when && s.value?.server ? [...list].sort((a, b) => (b.id === s.value.server) - (a.id === s.value.server)) : list

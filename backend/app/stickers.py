@@ -13,8 +13,8 @@ from zoneinfo import ZoneInfo
 from flask import current_app
 from PIL import Image, ImageOps
 
-from .models import (Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Trade, User, UserExpansionCard,
-                     UserSticker, db, utcnow)
+from .models import (Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Setting, Trade, User,
+                     UserExpansionCard, UserJersey, UserSticker, db, utcnow)
 
 ROME = ZoneInfo("Europe/Rome")
 # chiave, nome, probabilità media (%): sempre più rare
@@ -26,6 +26,11 @@ SLOT_ODDS = [(60, 30, 9.5, 0.5), (55, 25, 15, 5)]
 PACK_SIZE = len(SLOT_ODDS)
 MAX_UPLOAD = 6 * 1024 * 1024  # foto già ridotta dal telefono: qualche centinaio di KB
 _rng = random.SystemRandom()
+Image.MAX_IMAGE_PIXELS = 40_000_000  # niente immagini enormi fatte apposta per bloccare il server
+
+# figurine diamante della maglia da gioco: una per casa, una per trasferta, circa 1 bustina su 150
+JERSEYS = {"home": "Maglia casa", "away": "Maglia trasferta"}
+JERSEY_DROP_PCT = 100 / 150
 
 # ---------- file ----------
 
@@ -311,6 +316,10 @@ def open_pack(pack):
         if _rng.uniform(0, 100) < exp.drop_pct:
             cards.append(_give_special(pack.user_id, exp, _rng.choice(exp.cards)))
             break
+    # rarissima: la maglia diamante (solo se l'admin ha caricato la foto della maglia)
+    images = jersey_images()
+    if images and _rng.uniform(0, 100) < JERSEY_DROP_PCT:
+        cards.append(give_jersey(pack.user_id, _rng.choice(sorted(images)), images))
     pack.opened_at = utcnow()
     pack.contents_json = json.dumps(cards)
     return cards
@@ -384,6 +393,7 @@ def collection(user):
         "slot_odds": SLOT_ODDS,
         "next_daily_at": next_daily_at(),
         "expansions": expansions_for(user),
+        "jerseys": jerseys_of(user.id),
         "exchange": _exchange_state(user.id, players),
         "exchange_cost": EXCHANGE_COST,
     }
@@ -418,7 +428,58 @@ def counters():
             "stk_pct": (100 * len(have) // total) if total else 0,
             "stk_swaps": swaps.get(uid, 0),
         }
+    for uid, n in db.session.query(UserJersey.user_id, db.func.count()).filter(UserJersey.count > 0).group_by(
+            UserJersey.user_id):
+        out.setdefault(uid, {})["stk_jersey"] = n
     return out
+
+
+# ---------- maglia diamante ----------
+
+def jersey_images():
+    """{"home": file, "away": file} delle maglie caricate dall'admin."""
+    rows = Setting.query.filter(Setting.key.in_([f"jersey_{k}" for k in JERSEYS]))
+    return {r.key.removeprefix("jersey_"): r.value for r in rows if r.value}
+
+
+def jersey_card(kind, new, images):
+    return {"jersey": kind, "player_id": None, "rarity": 3, "new": new,
+            "special": {"theme": "diamante", "name": "Maglia da gioco", "title": JERSEYS[kind],
+                        "image_url": f"/media/{images[kind]}" if images.get(kind) else None}}
+
+
+def give_jersey(user_id, kind, images):
+    row = UserJersey.query.filter_by(user_id=user_id, kind=kind).first()
+    new = row is None
+    if new:
+        row = UserJersey(user_id=user_id, kind=kind, count=0)
+        db.session.add(row)
+    row.count += 1
+    return jersey_card(kind, new, images)
+
+
+def jerseys_of(user_id):
+    """Le due maglie nell'album (solo quelle che l'admin ha caricato): trovata o no, e quante copie."""
+    images = jersey_images()
+    owned = {j.kind: j.count for j in UserJersey.query.filter_by(user_id=user_id)}
+    return [{**jersey_card(k, False, images), "count": owned.get(k, 0)} for k in JERSEYS if k in images]
+
+
+def save_jersey(kind, image, raw):
+    """Foto della maglia: ridotta e salvata con l'impronta nel nome (niente cache vecchia)."""
+    if kind not in JERSEYS:
+        raise ValueError("Maglia non valida")
+    img = image.convert("RGBA")
+    img.thumbnail((720, 960))
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    name = f"jerseys/{kind}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}.png"
+    folder = upload_dir() / "jerseys"
+    folder.mkdir(parents=True, exist_ok=True)
+    (upload_dir() / name).write_bytes(buf.getvalue())
+    row = db.session.get(Setting, f"jersey_{kind}") or Setting(key=f"jersey_{kind}")
+    row.value = name
+    db.session.add(row)
 
 
 # ---------- scambi tra compagni ----------
@@ -507,6 +568,10 @@ def answer_trade(user, trade_id, accept):
     if not accept:
         trade.status = "declined"
         return trade
+    # si chiude con un'unica UPDATE condizionata: due "accetta" insieme non scambiano due volte
+    if not Trade.query.filter(Trade.id == trade.id, Trade.status == "pending").update(
+            {Trade.status: "accepted"}, synchronize_session=False):
+        raise ValueError("Questo scambio è già chiuso")
     give = _row(trade.from_user_id, trade.give_player_id, trade.rarity)
     want = _row(trade.to_user_id, trade.want_player_id, trade.rarity)
     if not give or give.count < 2 or not want or want.count < 2:

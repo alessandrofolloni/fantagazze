@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <SectionTabs :items="fantaTabs()" />
     <h1>Classifica</h1>
     <PrizesCard :rows="rows" :prize="prize" />
     <p class="small muted">Conta il saldo più i punti ancora in gioco su partite non concluse. Tocca un nome per vedere obiettivi e album.</p>
@@ -45,6 +46,8 @@
 </template>
 
 <script setup>
+import SectionTabs from '../components/SectionTabs.vue'
+import { fantaTabs } from '../sections'
 import { computed, onMounted, ref } from 'vue'
 import { api, formatPoints, store } from '../api'
 import LeaderboardChart from '../components/LeaderboardChart.vue'

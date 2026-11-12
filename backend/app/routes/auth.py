@@ -2,7 +2,7 @@ import re
 
 from flask import Blueprint, current_app, g, jsonify, request
 
-from .. import ledger
+from .. import ledger, security
 from ..auth import login_required, make_token
 from ..models import User, db
 
@@ -30,6 +30,8 @@ def _invite_ok(code):
 
 @bp.post("/check-invite")
 def check_invite():
+    if security.too_many("invite"):
+        return security.blocked_response()
     """Prima di registrarsi: il codice è giusto? Se sì la pagina chiede conferma, perché la squadra non si cambia."""
     code = (request.get_json(silent=True) or {}).get("invite_code")
     if not _invite_ok(code):
@@ -39,6 +41,8 @@ def check_invite():
 
 @bp.post("/register")
 def register():
+    if security.too_many("register"):
+        return security.blocked_response()
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip().lower()
     name = (data.get("name") or "").strip()
@@ -67,6 +71,8 @@ def register():
 @bp.post("/login")
 def login():
     data = request.get_json(silent=True) or {}
+    if security.too_many("login", (data.get("email") or "").strip().lower()):
+        return security.blocked_response()
     user = User.query.filter_by(email=(data.get("email") or "").strip().lower()).first()
     if not user or not user.check_password(data.get("password") or ""):
         return jsonify(error="Email o password errati"), 401
@@ -76,6 +82,8 @@ def login():
 @bp.post("/password")
 @login_required
 def change_password():
+    if security.too_many("login", f"pw:{g.user.id}"):
+        return security.blocked_response()
     data = request.get_json(silent=True) or {}
     if not g.user.check_password(data.get("current") or ""):
         return jsonify(error="Password attuale errata"), 400

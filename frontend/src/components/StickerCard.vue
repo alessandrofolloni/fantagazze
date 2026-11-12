@@ -32,12 +32,12 @@
         <i v-for="n in rarity === 3 ? 7 : 4" :key="n" class="spark" :style="sparkStyle(n)" />
       </template>
     </div>
-    <div class="ribbon">{{ special ? (special.theme === 'totw' ? 'Team of the Week' : 'Edizione limitata') : RARITY[rarity] }}</div>
+    <div class="ribbon">{{ special ? specialLabel(special) : RARITY[rarity] }}</div>
   </div>
 </template>
 
 <script setup>
-import { THEME_ICON } from '../themes'
+import { specialLabel, THEME_ICON } from '../themes'
 import { computed } from 'vue'
 import { ROLES } from '../api'
 import CardFrame from './CardFrame.vue'
@@ -173,6 +173,14 @@ const sparkStyle = (n) => {
 .th-tots .bg { background: repeating-conic-gradient(from 0deg at 50% 35%, rgb(120 200 255 / 0.18) 0 8deg, transparent 8deg 20deg),
   linear-gradient(160deg, #06133a, #0d3b8c 55%, #041027); }
 .th-tots .frame { --glow: rgb(90 180 255 / 0.85); }
+/* maglia diamante: cornice di ghiaccio azzurro, sfondo sfaccettato e bagliore che gira */
+.th-diamante .frame { background: linear-gradient(135deg, #d9f6ff, #6fc7ec 40%, #e9fbff 55%, #4aa6d6); --glow: rgb(140 225 255 / 0.95);
+  animation: glow 1.6s ease-in-out infinite; }
+.th-diamante .bg { background: conic-gradient(from 30deg, #0d2b45, #1d5f8a, #0d2b45, #2b86b8, #0d2b45, #1d5f8a, #0d2b45); }
+.th-diamante .who { object-fit: contain; }
+.th-diamante .band { background: linear-gradient(#e9fbff, #9fdcf5); }
+.th-diamante .band b { color: #0d2b45; } .th-diamante .band span { color: #1d5f8a; }
+.th-diamante .ribbon, .th-diamante .theme-tag { color: #4aa6d6; }
 .th-totw .frame { background: #000; --glow: rgb(255 255 255 / 0.45); }
 .th-totw .bg { background: radial-gradient(circle at 50% 30%, rgb(255 255 255 / 0.22), transparent 55%),
   repeating-linear-gradient(135deg, rgb(255 255 255 / 0.05) 0 6px, transparent 6px 18px), linear-gradient(165deg, #1b1b1b, #000 60%, #2a2a2a); }

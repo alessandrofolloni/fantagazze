@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <SectionTabs :items="feature('bets') ? fantaTabs() : stickerTabs()" />
     <h1>🏅 Obiettivi</h1>
     <div v-if="error" class="error">{{ error }}</div>
     <div v-if="!data" class="empty">{{ error ? '' : 'Caricamento…' }}</div>
@@ -45,8 +46,10 @@
 </template>
 
 <script setup>
+import SectionTabs from '../components/SectionTabs.vue'
+import { fantaTabs, stickerTabs } from '../sections'
 import { computed, onMounted, ref } from 'vue'
-import { api, formatPoints } from '../api'
+import { api, feature, formatPoints } from '../api'
 
 const LEVELS = [
   { tier: 'bronze', emoji: '🥉', title: 'Facili', desc: 'Si sbloccano giocando le prime giornate.' },

@@ -2,6 +2,33 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '3.0',
+    date: '2026-11-13',
+    title: 'Maglie diamante, segreti e menu più ordinati',
+    items: [
+      {
+        icon: '💎',
+        title: 'Figurine diamante delle maglie',
+        text: 'Le maglie da gioco di casa e da trasferta diventano figurine diamante, le più rare di tutte: circa una bustina su 150. L\'admin carica le foto in Admin → Giocatori.',
+      },
+      {
+        icon: '🥚',
+        title: 'Tre segreti nascosti',
+        text: 'Nell\'app ci sono tre segreti: chi li trova sblocca gli obiettivi rari Curioso e Detective. Un indizio? Lo stemma ha pazienza, il pallone conta fino a sette, la notte porta consiglio.',
+      },
+      {
+        icon: '🧭',
+        title: 'Fanta e figurine separati dallo scout',
+        text: 'In basso: Partite, Fanta (giocate, classifica, obiettivi), Figurine (album, bustine, scambi), Squadra e Profilo. Il menu laterale è diviso per sezioni, con lo scout e l\'admin a parte.',
+      },
+      {
+        icon: '🛠️',
+        title: 'Correzioni',
+        text: 'La figurina del coach maggiora tutte le scommesse su di lui (anche cambi e timeout). Con il referto a mano non compare più uno 0% di set da titolare. Team of the Week al 30% nelle bustine. Posizioni e formazione avversari si accendono a parte nello scout.',
+      },
+    ],
+  },
+  {
     version: '2.9',
     date: '2026-11-13',
     title: 'Figurine che fanno vincere di più',

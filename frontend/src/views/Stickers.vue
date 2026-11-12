@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <SectionTabs :items="stickerTabs()" />
     <h1>Album figurine</h1>
     <div v-if="error" class="error">{{ error }}</div>
     <div v-if="!album" class="empty">{{ error ? '' : 'Caricamento…' }}</div>
@@ -51,6 +52,20 @@
         <span v-if="store.user?.trades" class="badge-n">{{ store.user.trades }}</span>
         <span aria-hidden="true">›</span>
       </router-link>
+
+      <!-- maglie diamante: rarissime, solo se l'admin ha caricato la foto della maglia -->
+      <div v-if="album.jerseys?.length" class="card exp th-diamante">
+        <div class="row between">
+          <b>💎 Maglie diamante</b>
+          <span class="small">{{ album.jerseys.filter((j) => j.count).length }}/{{ album.jerseys.length }}</span>
+        </div>
+        <div class="small exp-when">Le più rare di tutte: circa una bustina su 150 ne contiene una.</div>
+        <div class="grid exp-grid">
+          <div v-for="j in album.jerseys" :key="j.jersey" class="cell">
+            <StickerCard :player="jerseyPlayer(j)" :rarity="3" :owned="j.count > 0" :count="j.count" small :special="j.special" />
+          </div>
+        </div>
+      </div>
 
       <!-- espansioni a tempo limitato -->
       <template v-for="e in album.expansions || []" :key="e.id">
@@ -117,7 +132,9 @@
 </template>
 
 <script setup>
-import { THEME_ICON } from '../themes'
+import SectionTabs from '../components/SectionTabs.vue'
+import { stickerTabs } from '../sections'
+import { THEME_ICON, jerseyPlayer } from '../themes'
 import { computed, onMounted, ref } from 'vue'
 import { api, store } from '../api'
 import StickerCard from '../components/StickerCard.vue'

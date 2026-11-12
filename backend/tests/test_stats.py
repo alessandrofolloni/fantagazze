@@ -103,7 +103,7 @@ def test_twenty_achievements_with_progress(client, admin, seeded):
     mario = register(client, "mario@test.it", "Mario")
     luigi = register(client, "luigi@test.it", "Luigi")
     data = client.get("/api/achievements", headers=mario).json
-    assert len(data["achievements"]) == len(stats.ACHIEVEMENTS) == 29 and data["unlocked"] == 0
+    assert len(data["achievements"]) == len(stats.ACHIEVEMENTS) == 32 and data["unlocked"] == 0
     _day(client, admin, [(mario, 500), (luigi, 100)], win=True)  # quota 9: vinta da entrambi
     data = client.get("/api/achievements", headers=mario).json
     got = {a["key"]: a for a in data["achievements"]}
@@ -112,7 +112,7 @@ def test_twenty_achievements_with_progress(client, admin, seeded):
     assert not got["lucky_20"]["unlocked"] and not got["exact_1"]["unlocked"]
     assert got["bets_25"]["progress"] == 1 and got["bets_25"]["target"] == 25
     assert got["first_win"]["unlocked_by"] == 2 and data["players"] == 3
-    assert len({a["key"] for a in data["achievements"]}) == 29
+    assert len({a["key"] for a in data["achievements"]}) == 32
 
 
 def test_starter_share_only_from_scouted_lineups(client, admin, seeded):

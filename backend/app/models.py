@@ -531,3 +531,23 @@ class UserExpansionCard(db.Model):
     card_id = db.Column(db.Integer, db.ForeignKey("expansion_card.id"), nullable=False)
     count = db.Column(db.Integer, default=1, nullable=False)
     first_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class UserJersey(db.Model):
+    """Figurine diamante della maglia da gioco (casa e trasferta): rarissime nelle bustine."""
+    __table_args__ = (db.UniqueConstraint("user_id", "kind"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    kind = db.Column(db.String(6), nullable=False)  # home | away
+    count = db.Column(db.Integer, default=1, nullable=False)
+    first_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class EasterEgg(db.Model):
+    """Segreti nascosti nell'app trovati da un utente: sbloccano obiettivi rari."""
+    __table_args__ = (db.UniqueConstraint("user_id", "key"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    key = db.Column(db.String(20), nullable=False)
+    found_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+

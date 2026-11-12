@@ -141,6 +141,11 @@ ACHIEVEMENTS = [
     ("stk_legend", "💠", "Platino", "Trova una figurina di platino", "stk_legend", 1),
     ("stk_all", "🏅", "Album completo", "Completa tutta la collezione", "stk_pct", 100),
     ("stk_swap", "🔁", "Scambista", "Scambia 10 doppioni con una figurina nuova", "stk_swaps", 1),
+    ("stk_diamond", "💎", "Diamante", "Trova una maglia diamante in una bustina", "stk_jersey", 1),
+    # segreti nascosti nell'app: gli indizi sono vaghi apposta
+    ("egg_1", "🥚", "Curioso", "Trova un segreto nascosto nell'app", "eggs", 1),
+    ("egg_all", "🐉", "Detective", "Trova tutti e 3 i segreti: lo stemma ha pazienza, il pallone conta fino a sette, "
+     "la notte porta consiglio", "eggs", 3),
 ]
 
 
@@ -148,8 +153,9 @@ ACHIEVEMENTS = [
 TIERS = {
     "bronze": {"first_bet", "first_win", "kamikaze", "bets_25", "stk_first", "stk_10", "stk_swap"},
     "silver": {"lucky_8", "combo", "exact_1", "golden_day", "king", "present_5", "streak_5", "stk_epic", "stk_commons"},
-    "gold": {"bets_100", "rich", "top", "comeback", "exact_3", "combo_4", "stk_player", "stk_half", "stk_legend"},
-    "legendary": {"streak_10", "lucky_20", "king_3", "stk_all"},
+    "gold": {"bets_100", "rich", "top", "comeback", "exact_3", "combo_4", "stk_player", "stk_half", "stk_legend",
+             "egg_1"},
+    "legendary": {"streak_10", "lucky_20", "king_3", "stk_all", "stk_diamond", "egg_all"},
 }
 TIER_OF = {key: tier for tier, keys in TIERS.items() for key in keys}
 
@@ -229,9 +235,10 @@ def _counters():
 def achievements():
     """Per ogni utente gli obiettivi con il progresso. Restituisce {utente: [obiettivi]}."""
     counters = _counters()
-    from . import stickers
-    for uid, extra in stickers.counters().items():
-        counters.setdefault(uid, Counter()).update(extra)
+    from . import eggs, stickers
+    for source in (stickers.counters(), eggs.counters()):
+        for uid, extra in source.items():
+            counters.setdefault(uid, Counter()).update(extra)
     out = {}
     for uid in [u.id for u in User.query]:
         cnt = counters.get(uid, Counter())

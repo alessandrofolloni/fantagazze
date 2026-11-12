@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <SectionTabs :items="fantaTabs()" />
     <h1>Le mie giocate</h1>
     <div v-if="error" class="error">{{ error }}</div>
     <div v-if="loading" class="empty">Caricamento…</div>
@@ -78,6 +79,8 @@
 </template>
 
 <script setup>
+import SectionTabs from '../components/SectionTabs.vue'
+import { fantaTabs } from '../sections'
 import { computed, onMounted, ref } from 'vue'
 import { api, formatDate, formatOdds, formatPoints, OUTCOME_LABEL, isSuper, store } from '../api'
 

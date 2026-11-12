@@ -34,6 +34,7 @@ class Config:
     LEAGUE_NAME = os.environ.get("LEAGUE_NAME", "Prima Divisione maschile · Reggio Emilia")
 
     TOKEN_DAYS = 60
+    MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # richieste più grandi (foto comprese) vengono rifiutate
     # Pronostico del risultato esatto: punti a chi indovina
     PREDICTION_PRIZE = int(os.environ.get("PREDICTION_PRIZE", 150))
     # Multiple: quante scommesse al massimo e tetto alla quota totale
@@ -75,6 +76,7 @@ class Config:
 
 class TestConfig(Config):
     TESTING = True
+    RATE_LIMIT = False  # i test registrano tanti account dallo stesso indirizzo; il limite si prova a parte
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     UPLOAD_DIR = os.environ.get("TEST_UPLOAD_DIR", "/tmp/fantagazze-test-uploads")
     ADMIN_EMAILS = ["admin@test.it"]

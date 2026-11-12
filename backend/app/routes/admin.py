@@ -192,6 +192,36 @@ def player_photo_delete(player_id):
     return jsonify(player=player.to_dict())
 
 
+@bp.get("/jerseys")
+@admin_required
+def jerseys():
+    images = stickers.jersey_images()
+    return jsonify(jerseys={k: {"title": t, "image_url": f"/media/{images[k]}" if k in images else None}
+                            for k, t in stickers.JERSEYS.items()})
+
+
+@bp.post("/jerseys/<kind>")
+@admin_required
+def jersey_upload(kind):
+    """Foto della maglia da gioco (casa o trasferta): diventa la figurina diamante, rarissima nelle bustine."""
+    image, raw = stickers.decode_image(_body().get("image"))
+    stickers.save_jersey(kind, image, raw)
+    db.session.commit()
+    return jerseys()
+
+
+@bp.delete("/jerseys/<kind>")
+@admin_required
+def jersey_delete(kind):
+    """Toglie la foto: la maglia smette di uscire nelle bustine (chi l'ha trovata la tiene)."""
+    from ..models import Setting
+    row = db.session.get(Setting, f"jersey_{kind}")
+    if row:
+        db.session.delete(row)
+        db.session.commit()
+    return jerseys()
+
+
 # ---------- Avversari ----------
 
 @bp.get("/opponents")

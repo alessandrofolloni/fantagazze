@@ -8,7 +8,7 @@ from werkzeug.utils import secure_filename
 from sqlalchemy.exc import IntegrityError
 
 from ..auth import login_required
-from .. import features, ledger, mailer, proposals, push, report, stats, stickers
+from .. import features, ledger, mailer, proposals, push, report, security, stats, stickers
 from ..models import (Bet, BetOption, Feedback, Match, Multiple, MultipleLeg, Pack, Player, PlayerStat, Prediction,
                       Proposal, PushSubscription, ScoutEvent, Transaction, User, db, iso, utcnow)
 from ..settlement import pending_stakes
@@ -130,6 +130,14 @@ def sticker_open(pack_id):
     pack = db.session.get(Pack, pack_id)
     if not pack or pack.user_id != g.user.id:
         raise ValueError("Bustina inesistente")
+    # la bustina si "prenota" con un'unica UPDATE: due richieste insieme non la aprono due volte
+    claimed = Pack.query.filter(Pack.id == pack.id, Pack.opened_at.is_(None)).update(
+        {Pack.opened_at: utcnow()}, synchronize_session=False)
+    if not claimed:
+        db.session.rollback()
+        raise ValueError("Bustina già aperta")
+    db.session.refresh(pack)
+    pack.opened_at = None  # la segna aperta open_pack, insieme al contenuto
     cards = stickers.open_pack(pack)
     db.session.commit()
     return jsonify(cards=cards, album=stickers.collection(g.user))
@@ -695,6 +703,18 @@ def publish_proposal(proposal_id):
     return jsonify(proposal=proposal.to_dict(), option=option.to_dict()), 201
 
 
+# ---------- Segreti ----------
+
+@bp.post("/eggs")
+@login_required
+def easter_egg():
+    """Un segreto trovato nell'app: sblocca gli obiettivi rari Curioso e Detective."""
+    from .. import eggs
+    new = eggs.find(g.user, (request.get_json(silent=True) or {}).get("key"))
+    from ..models import EasterEgg
+    return jsonify(new=new, found=EasterEgg.query.filter_by(user_id=g.user.id).count(), total=len(eggs.EGGS))
+
+
 # ---------- Segnalazioni ----------
 
 FEEDBACK_KINDS = {"bug": "Problema", "idea": "Idea"}
@@ -710,6 +730,8 @@ def feedback():
     page = (data.get("page") or "")[:200]
     if not 10 <= len(text) <= 2000:
         raise ValueError("Scrivi qualche parola in più (da 10 a 2000 caratteri)")
+    if security.too_many("feedback", str(g.user.id)):
+        return security.blocked_response()
     if not mailer.enabled():
         return jsonify(error="Le segnalazioni non sono ancora attive: avvisa l'admin a voce"), 503
     since = utcnow() - timedelta(days=1)
@@ -722,7 +744,7 @@ def feedback():
     cfg = current_app.config
     body = (f"{FEEDBACK_KINDS[kind]} da {g.user.name} ({g.user.email})\n"
             f"Squadra: {cfg['TEAM_NAME']}\nPagina: {page or '-'}\n\n{text}\n")
-    row.emailed = mailer.send(cfg["REPORT_EMAIL"], f"[{cfg['TEAM_NAME']}] {FEEDBACK_KINDS[kind]}: {text[:60]}", body,
+    row.emailed = mailer.send(cfg["REPORT_EMAIL"], f"[{cfg['TEAM_NAME']}] {FEEDBACK_KINDS[kind]}: {' '.join(text[:60].split())}", body,
                               reply_to=g.user.email)
     db.session.commit()
     if not row.emailed:

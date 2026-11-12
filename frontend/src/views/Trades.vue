@@ -1,5 +1,6 @@
 <template>
   <div class="page">
+    <SectionTabs :items="stickerTabs()" />
     <div class="row between">
       <h1>🤝 Scambi</h1>
       <router-link to="/figurine" class="btn btn-light btn-small">🃏 Album</router-link>
@@ -82,6 +83,8 @@
 </template>
 
 <script setup>
+import SectionTabs from '../components/SectionTabs.vue'
+import { stickerTabs } from '../sections'
 import { onMounted, ref } from 'vue'
 import { api, refreshMe } from '../api'
 import StickerCard from '../components/StickerCard.vue'

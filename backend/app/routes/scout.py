@@ -125,7 +125,8 @@ def _state(match, state=None):
         "opp_positions": state["opp_positions"],
         "opp_server": state["opp_server"],
         # cosa mostra lo scout: lo decide l'admin in Funzioni
-        "options": {k: features.on(k) for k in ("scout_rally", "scout_quality", "scout_rec", "scout_def", "scout_opp")},
+        "options": {k: features.on(k) for k in ("scout_positions", "scout_rally", "scout_quality", "scout_rec", "scout_def",
+                                                    "scout_opp")},
         "court_enabled": features.on("court"),
         "suggested_lineup": suggested,
         "totals": {"us": us, "them": them},
@@ -173,6 +174,8 @@ def add_event(match_id):
     data = request.get_json(silent=True) or {}
     if not features.on("court"):
         data.pop("with_court", None)
+    if not features.on("scout_positions"):  # posizioni spente: formazione semplice, niente rotazioni
+        data.pop("positions", None)
     state = livescore.add_event(match, g.user, data)
     return _commit(match, state)
 

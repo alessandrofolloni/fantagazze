@@ -11,16 +11,22 @@
 
       <nav @click="onNav">
         <router-link to="/" exact-active-class="active">🏐 Partite</router-link>
-        <router-link v-if="feature('bets')" to="/scommesse">🎟️ Le mie giocate</router-link>
-        <router-link v-if="feature('bets')" to="/classifica">🏆 Classifica</router-link>
-        <router-link to="/squadra">👥 Squadra</router-link>
-        <router-link to="/profilo">👤 Profilo</router-link>
-        <router-link v-if="feature('stickers')" to="/figurine">🃏 Album figurine</router-link>
-        <router-link v-if="feature('stickers')" to="/bustine">🎴 Bustine<span v-if="store.user.packs" class="count">{{ store.user.packs }}</span></router-link>
-        <router-link v-if="feature('stickers')" to="/scambi">🤝 Scambi<span v-if="store.user.trades" class="count">{{ store.user.trades }}</span></router-link>
-        <router-link v-if="feature('bets')" to="/obiettivi">🏅 Obiettivi</router-link>
-        <a href="#" @click.prevent="store.showIntro = true">❓ Come funziona</a>
-        <router-link v-if="store.rules?.feedback" to="/segnala">✉️ Segnala un problema</router-link>
+        <router-link to="/squadra">👥 Squadra e statistiche</router-link>
+
+        <!-- le due parti "fanta", separate dallo scout -->
+        <template v-if="feature('bets')">
+          <div class="section">Fantavolley</div>
+          <router-link to="/scommesse">🎟️ Le mie giocate</router-link>
+          <router-link to="/classifica">🏆 Classifica</router-link>
+          <router-link to="/obiettivi">🏅 Obiettivi</router-link>
+        </template>
+        <template v-if="feature('stickers')">
+          <div class="section">Figurine</div>
+          <router-link to="/figurine">🃏 Album</router-link>
+          <router-link to="/bustine">🎴 Bustine<span v-if="store.user.packs" class="count">{{ store.user.packs }}</span></router-link>
+          <router-link to="/scambi">🤝 Scambi<span v-if="store.user.trades" class="count">{{ store.user.trades }}</span></router-link>
+          <router-link v-if="!feature('bets')" to="/obiettivi">🏅 Obiettivi</router-link>
+        </template>
 
         <template v-if="store.user.can_scout && feature('scout')">
           <div class="section">Scout</div>
@@ -33,11 +39,17 @@
           <router-link to="/admin/giocatori">🧍 Giocatori</router-link>
           <router-link to="/admin/avversari">🛡️ Avversari</router-link>
           <router-link to="/admin/utenti">🔑 Utenti e permessi</router-link>
+          <router-link v-if="feature('stickers')" to="/admin/espansioni">🌟 Espansioni figurine</router-link>
           <router-link to="/admin/funzioni">⚙️ Funzioni dell'app</router-link>
           <router-link to="/admin/novita">📝 Novità<span v-if="unread" class="dot" /></router-link>
         </template>
       </nav>
 
+      <div class="footer-links" @click="onNav">
+        <router-link to="/profilo">👤 Profilo</router-link>
+        <a href="#" @click.prevent="store.showIntro = true">❓ Come funziona</a>
+        <router-link v-if="store.rules?.feedback" to="/segnala">✉️ Segnala un problema</router-link>
+      </div>
       <button class="btn-light logout" @click="doLogout">Esci</button>
     </aside>
   </Transition>
@@ -97,6 +109,8 @@ nav a.router-link-active:not([href='/']), nav a.active { background: var(--line)
   color: var(--muted);
 }
 .logout { margin-top: 12px; }
+.footer-links { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.footer-links a { padding: 9px 10px; border-radius: 10px; font-weight: 600; font-size: 0.92rem; color: var(--muted); }
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
 .slide-enter-active, .slide-leave-active { transition: transform 0.22s ease; }

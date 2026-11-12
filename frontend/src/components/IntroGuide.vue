@@ -31,8 +31,11 @@ const router = useRouter()
 const step = ref(0)
 
 const steps = computed(() => {
-  const r = store.rules || {}
-  const team = r.team_name || 'la squadra'
+  // i testi delle pagine sono HTML (grassetti): i valori scritti dall'admin vanno resi innocui
+  const raw = store.rules || {}
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+  const r = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, typeof v === 'string' ? esc(v) : v]))
+  const team = raw.team_name || 'la squadra'
   const list = [
     {
       emoji: '🏐',
