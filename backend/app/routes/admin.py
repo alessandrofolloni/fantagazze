@@ -168,6 +168,37 @@ def update_player(player_id):
     return jsonify(player=player.to_dict())
 
 
+@bp.delete("/players/<int:player_id>")
+@admin_required
+def delete_player(player_id):
+    """Elimina un giocatore dalla squadra per sempre: spariscono le sue statistiche, le sue figurine e gli scambi che
+    lo riguardano. Le giocate ancora aperte sulle sue scommesse vengono rimborsate. Le azioni dello scout restano
+    (il punteggio non cambia), senza il nome. Per chi ha solo smesso di giocare basta 'Togli dalla rosa'."""
+    from ..models import ExpansionCard, PlayerStat, ScoutEvent, Trade, UserExpansionCard, UserSticker
+    player = db.get_or_404(Player, player_id)
+    options = BetOption.query.filter_by(player_id=player.id).all()
+    settlement.drop_multiples_with(options, f"Multipla annullata: tolto {player.name} dalla squadra")
+    for option in options:
+        for bet in list(option.bets):
+            if bet.status == "pending":
+                ledger.move(bet.user, bet.stake, "refund", f"Giocatore eliminato: {option.label}")
+            db.session.delete(bet)
+        Proposal.query.filter_by(option_id=option.id).update({Proposal.option_id: None})
+        db.session.delete(option)
+    cards = [c.id for c in ExpansionCard.query.filter_by(player_id=player.id)]
+    if cards:
+        UserExpansionCard.query.filter(UserExpansionCard.card_id.in_(cards)).delete(synchronize_session=False)
+        ExpansionCard.query.filter(ExpansionCard.id.in_(cards)).delete(synchronize_session=False)
+    PlayerStat.query.filter_by(player_id=player.id).delete()
+    UserSticker.query.filter_by(player_id=player.id).delete()
+    Trade.query.filter((Trade.give_player_id == player.id) | (Trade.want_player_id == player.id)).delete(synchronize_session=False)
+    ScoutEvent.query.filter_by(player_id=player.id).update({ScoutEvent.player_id: None})
+    Proposal.query.filter_by(player_id=player.id).update({Proposal.player_id: None})
+    db.session.delete(player)
+    db.session.commit()
+    return jsonify(ok=True)
+
+
 # ---------- Figurine: foto, avatar e maglia ----------
 
 @bp.post("/players/<int:player_id>/photo")
@@ -831,6 +862,20 @@ def toggle_scorer(user_id):
     user.is_scorer = bool(_body().get("is_scorer"))
     db.session.commit()
     return jsonify(user=user.to_dict())
+
+
+@bp.get("/packs")
+@admin_required
+def pack_settings():
+    return jsonify(hours=stickers.pack_hours(), min=stickers.MIN_PACK_HOURS)
+
+
+@bp.put("/packs")
+@admin_required
+def update_pack_settings():
+    """Ogni quante ore arriva la bustina regalata (minimo 6)."""
+    stickers.set_pack_hours(_body().get("hours"))
+    return pack_settings()
 
 
 @bp.get("/backup")

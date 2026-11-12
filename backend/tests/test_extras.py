@@ -271,3 +271,16 @@ def test_correct_settled_referto_moves_only_the_difference(client, admin, seeded
     again = client.post(f"/api/admin/matches/{mid}/resettle", headers=admin,
                         json={"overrides": {str(custom.id): "won", str(aces.id): "lost"}}).json["changes"]
     assert again == {"options": 0, "moved": 0} and bal(mario) == m0 - win_pay
+
+
+def test_admin_deletes_a_player(client, admin, seeded):
+    """Un giocatore si elimina per sempre: sparisce dalla rosa e le giocate aperte su di lui vengono rimborsate."""
+    from app.models import Player
+    mid = _open(client, admin)
+    victim = Player.query.filter(Player.id.in_([o.player_id for o in BetOption.query.filter_by(match_id=mid)
+                                                if o.player_id])).first()
+    assert victim is not None
+    assert client.delete(f"/api/admin/players/{victim.id}", headers=admin).status_code == 200
+    assert db.session.get(Player, victim.id) is None
+    assert not BetOption.query.filter_by(player_id=victim.id).count()
+    assert client.delete(f"/api/admin/players/{victim.id}", headers=admin).status_code == 404

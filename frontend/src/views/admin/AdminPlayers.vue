@@ -110,6 +110,7 @@
         </label>
         <button class="btn-light btn-small" @click="copyPrompt(p)">{{ copied === p.id ? '✓ Copiato' : '📋 Copia testo AI' }}</button>
         <button v-if="p.avatar_url" class="btn-light btn-small" @click="removePhoto(p)">🗑 Togli figurina</button>
+        <button class="btn-light btn-small danger" @click="removePlayer(p)">❌ Elimina giocatore</button>
       </div>
     </div>
     <PhotoCropper v-if="cropping" :file="cropping.file" :name="cropping.player.name" @cancel="cropping = null" @done="cropped" />
@@ -222,6 +223,17 @@ async function removePhoto(p) {
   error.value = notice.value = ''
   try {
     Object.assign(p, (await api(`/admin/players/${p.id}/photo`, { method: 'DELETE' })).player)
+  } catch (err) {
+    error.value = err.message
+  }
+}
+async function removePlayer(p) {
+  if (!confirm(`Eliminare ${p.name} per sempre? Spariscono statistiche, figurine e scambi che lo riguardano; le giocate aperte su di lui sono rimborsate. Se ha solo smesso di giocare, usa "Togli dalla rosa".`)) return
+  error.value = notice.value = ''
+  try {
+    await api(`/admin/players/${p.id}`, { method: 'DELETE' })
+    players.value = players.value.filter((x) => x.id !== p.id)
+    notice.value = `${p.name} eliminato`
   } catch (err) {
     error.value = err.message
   }

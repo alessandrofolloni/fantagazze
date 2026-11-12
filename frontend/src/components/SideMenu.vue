@@ -10,38 +10,30 @@
       </div>
 
       <nav @click="onNav">
-        <router-link to="/" exact-active-class="active">🏐 Partite</router-link>
+        <router-link to="/" exact-active-class="active">🏠 Home</router-link>
+        <router-link to="/partite">🏐 Partite</router-link>
         <router-link to="/squadra">👥 Squadra e statistiche</router-link>
 
-        <!-- le due parti "fanta", separate dallo scout -->
-        <template v-if="feature('bets')">
-          <div class="section">Fantavolley</div>
-          <router-link to="/scommesse">🎟️ Le mie giocate</router-link>
-          <router-link to="/classifica">🏆 Classifica</router-link>
-          <router-link to="/obiettivi">🏅 Obiettivi</router-link>
-        </template>
-        <template v-if="feature('stickers')">
-          <div class="section">Figurine</div>
-          <router-link to="/figurine">🃏 Album</router-link>
-          <router-link to="/bustine">🎴 Bustine<span v-if="store.user.packs" class="count">{{ store.user.packs }}</span></router-link>
-          <router-link to="/scambi">🤝 Scambi<span v-if="store.user.trades" class="count">{{ store.user.trades }}</span></router-link>
-          <router-link v-if="!feature('bets')" to="/obiettivi">🏅 Obiettivi</router-link>
-        </template>
+        <!-- Fanta e Figurine: dentro ogni sezione ci sono le linguette per le altre pagine -->
+        <router-link v-if="feature('bets')" to="/scommesse">🎟️ Fanta: giocate, classifica, obiettivi</router-link>
+        <router-link v-if="feature('stickers')" to="/figurine">🃏 Figurine<span v-if="store.user.packs + store.user.trades" class="count">{{ store.user.packs + store.user.trades }}</span></router-link>
+        <router-link v-if="!feature('bets') && feature('stickers')" to="/obiettivi">🏅 Obiettivi</router-link>
+        <router-link v-if="store.user.can_scout && feature('scout')" to="/scout">📋 Scout partite</router-link>
 
-        <template v-if="store.user.can_scout && feature('scout')">
-          <div class="section">Scout</div>
-          <router-link to="/scout">📋 Scout partite</router-link>
-        </template>
-
+        <!-- l'admin ha tante voci: si aprono solo se servono -->
         <template v-if="store.user.is_admin">
-          <div class="section">Admin</div>
-          <router-link to="/admin/partite">🗓️ Partite e referti</router-link>
-          <router-link to="/admin/giocatori">🧍 Giocatori</router-link>
-          <router-link to="/admin/avversari">🛡️ Avversari</router-link>
-          <router-link to="/admin/utenti">🔑 Utenti e permessi</router-link>
-          <router-link v-if="feature('stickers')" to="/admin/espansioni">🌟 Espansioni figurine</router-link>
-          <router-link to="/admin/funzioni">⚙️ Funzioni dell'app</router-link>
-          <router-link to="/admin/novita">📝 Novità<span v-if="unread" class="dot" /></router-link>
+          <button type="button" class="section toggle" :aria-expanded="adminOpen" @click.stop="adminOpen = !adminOpen">
+            <span>Admin<span v-if="unread && !adminOpen" class="dot" /></span><i class="chev" :class="{ up: adminOpen }" aria-hidden="true" />
+          </button>
+          <template v-if="adminOpen">
+            <router-link to="/admin/partite">🗓️ Partite e referti</router-link>
+            <router-link to="/admin/giocatori">🧍 Giocatori</router-link>
+            <router-link to="/admin/avversari">🛡️ Avversari</router-link>
+            <router-link to="/admin/utenti">🔑 Utenti e permessi</router-link>
+            <router-link v-if="feature('stickers')" to="/admin/espansioni">🌟 Espansioni figurine</router-link>
+            <router-link to="/admin/funzioni">⚙️ Funzioni dell'app</router-link>
+            <router-link to="/admin/novita">📝 Novità<span v-if="unread" class="dot" /></router-link>
+          </template>
         </template>
       </nav>
 
@@ -64,6 +56,7 @@ import { hasUnread } from '../changelog'
 const props = defineProps({ open: Boolean })
 const emit = defineEmits(['close'])
 const router = useRouter()
+const adminOpen = ref(router.currentRoute.value.path.startsWith('/admin'))
 // ricalcolato a ogni apertura del menu: sparisce dopo aver letto le novità
 const unread = ref(hasUnread())
 watch(() => props.open, () => (unread.value = hasUnread()))

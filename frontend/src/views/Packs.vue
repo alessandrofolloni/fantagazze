@@ -87,9 +87,9 @@ onUnmounted(() => clearInterval(timer))
 
 <style scoped>
 .packs-page {
-  position: relative; min-height: calc(100vh - 120px); min-height: calc(100dvh - 120px); overflow: hidden;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  padding: 24px 16px 28px; color: #fff;
+  position: relative; min-height: calc(100vh - 120px); min-height: calc(100dvh - 120px); overflow-x: clip;
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px;
+  padding: 56px 16px calc(100px + env(safe-area-inset-bottom)); color: #fff;
   background: linear-gradient(150deg, #f4f1ec 0 30%, #e6e1da 30% 31%, #f4f1ec 31% 62%, #e6e1da 62% 63%, #f4f1ec 63%);
 }
 @media (prefers-color-scheme: dark) {
@@ -105,7 +105,7 @@ onUnmounted(() => clearInterval(timer))
 .count b { font-size: 1.6rem; color: var(--navy); margin-right: 2px; }
 @media (prefers-color-scheme: dark) { .count b { color: var(--yellow); } }
 .count.zero b { color: var(--muted); }
-.pack { position: relative; width: min(62vw, 300px); cursor: pointer; }
+.pack { position: relative; width: min(56vw, 280px, 32dvh); cursor: pointer; }
 .pack.off { filter: grayscale(0.85) brightness(0.9); opacity: 0.6; cursor: default; }
 .stack-n { position: absolute; top: 4%; right: -2%; background: #e53935; color: #fff; font-weight: 900; padding: 4px 10px; border-radius: 999px; box-shadow: 0 3px 10px rgb(0 0 0 / 0.3); }
 .why { position: relative; margin: 0; color: var(--muted); font-size: 0.85rem; text-align: center; max-width: 320px; }

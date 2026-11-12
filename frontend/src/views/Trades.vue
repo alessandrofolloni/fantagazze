@@ -17,7 +17,9 @@
         <div v-for="t in data.trades.incoming" :key="t.id" class="card trade in">
           <div class="who"><b>{{ t.from.name }}</b> ti propone · <span :class="`rt r${t.rarity}`">{{ RARITY[t.rarity] }}</span></div>
           <div class="swap">
-            <div class="side"><StickerCard :player="playerOf(t.give.id)" :rarity="t.rarity" small /><span class="small">Ricevi</span></div>
+            <div class="side"><StickerCard :player="playerOf(t.give.id)" :rarity="t.rarity" small />
+              <span class="small">Ricevi</span>
+              <span v-if="hasIt(t.give.id, t.rarity)" class="small warn">già ce l'hai</span><span v-else class="small ok">ti manca!</span></div>
             <span class="arrow">⇄</span>
             <div class="side"><StickerCard :player="playerOf(t.want.id)" :rarity="t.rarity" small /><span class="small">Dai</span></div>
           </div>
@@ -47,6 +49,8 @@
         <p v-if="!data.market.others.length" class="small muted">Nessun compagno ha doppioni {{ RARITY[rarity].toLowerCase() }} in questo momento.</p>
         <div v-for="o in data.market.others" :key="o.user_id" class="mate">
           <div class="small"><b>{{ o.name }}</b> <span class="muted">· {{ o.useful.length ? `${o.useful.length} che ti mancano` : 'nessuna che ti manca' }}</span></div>
+          <div v-if="give && o.has.includes(give)" class="small warn">⚠️ {{ o.name }} ha già {{ playerOf(give).name }}: difficile che accetti</div>
+          <div v-else-if="give" class="small ok">✅ {{ o.name }} non ha {{ playerOf(give).name }}</div>
           <div class="strip">
             <button v-for="pid in o.dupes" :key="pid" class="pick" :class="{ on: want && want.user === o.user_id && want.player === pid, useful: o.useful.includes(pid) }"
               @click="want = { user: o.user_id, player: pid, name: o.name }">
@@ -102,6 +106,7 @@ const give = ref(null)
 const want = ref(null)
 
 const playerOf = (id) => album.value?.players.find((p) => p.id === id) || { name: '?', number: null }
+const hasIt = (pid, r) => (album.value?.owned[`${pid}:${r}`] || 0) > 0
 const ownedCount = (pid) => album.value?.owned[`${pid}:${rarity.value}`] || 1
 
 async function load() {
@@ -148,6 +153,8 @@ onMounted(load)
 </script>
 
 <style scoped>
+.warn { color: #b3261e; font-weight: 600; }
+.ok { color: #1b7a3a; font-weight: 600; }
 h2 { margin: 18px 0 8px; }
 .seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
 .seg button { background: var(--line); color: var(--text); padding: 9px 4px; font-size: 0.85rem; }

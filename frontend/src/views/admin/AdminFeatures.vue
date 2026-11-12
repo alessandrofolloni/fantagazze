@@ -16,6 +16,18 @@
           @change="toggle(f.key, $event.target.checked)" />
       </label>
       <p class="small muted">Con scommesse e scout spenti restano la rosa, le partite e le statistiche inserite a mano dal referto.</p>
+
+      <template v-if="features.stickers">
+        <h2>Bustine in regalo</h2>
+        <form class="card" @submit.prevent="savePacks">
+          <label for="hours">Una bustina ogni quante ore</label>
+          <div class="row">
+            <input id="hours" v-model.number="packHours" type="number" :min="packMin" max="168" class="grow" required />
+            <button class="btn-small" :disabled="saving">Salva</button>
+          </div>
+          <p class="small muted">24 = una al giorno, dalla mezzanotte. Minimo {{ packMin }} ore. Le bustine per le giocate vinte non cambiano.</p>
+        </form>
+      </template>
     </template>
   </div>
 </template>
@@ -67,9 +79,25 @@ async function toggle(key, value) {
   }
 }
 
+const packHours = ref(24)
+const packMin = ref(6)
+async function savePacks() {
+  error.value = ''
+  notice.value = ''
+  try {
+    packHours.value = (await api('/admin/packs', { method: 'PUT', body: { hours: packHours.value } })).hours
+    notice.value = 'Salvato'
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
 onMounted(async () => {
   try {
     features.value = (await api('/admin/features')).features
+    const packs = await api('/admin/packs')
+    packHours.value = packs.hours
+    packMin.value = packs.min
   } catch (e) {
     error.value = e.message
   }

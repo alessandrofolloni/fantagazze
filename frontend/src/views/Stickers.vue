@@ -11,7 +11,7 @@
         <div class="pack-ico" aria-hidden="true">🎴</div>
         <div class="grow">
           <b>{{ album.packs.length ? `${album.packs.length} ${album.packs.length === 1 ? 'bustina' : 'bustine'} da aprire` : 'Bustine' }}</b>
-          <div class="small muted">{{ album.packs.length ? 'Vai ad aprirle' : 'Una al giorno, più una per ogni giocata vinta' }}</div>
+          <div class="small muted">{{ album.packs.length ? 'Vai ad aprirle' : 'Una a ogni giro di ore, più una per ogni giocata vinta' }}</div>
         </div>
         <span class="btn btn-small" :class="album.packs.length ? 'btn-yellow' : 'btn-light'">{{ album.packs.length ? 'Apri' : 'Vedi' }}</span>
       </router-link>
@@ -26,66 +26,6 @@
           </span>
         </div>
       </div>
-
-      <!-- bonus: le figurine maggiorano la quota delle scommesse sul giocatore -->
-      <div class="card bonus small">
-        <b>🎯 Bonus sulle scommesse</b>
-        <div>Se hai la figurina di un giocatore, le scommesse su di lui hanno la quota maggiorata (conta la più rara):</div>
-        <div class="bonus-row"><span class="r0">Bronzo +5%</span><span class="r1">Argento +10%</span><span class="r2">Oro +15%</span><span class="r3">Platino +25%</span></div>
-      </div>
-
-      <!-- scambio: 10 doppioni di una rarità = 1 figurina nuova di quella rarità -->
-      <div v-if="album.exchange" class="card swap">
-        <div class="row between"><b>🔁 Scambia i doppioni</b><span class="small muted">{{ album.exchange_cost }} doppioni = 1 nuova</span></div>
-        <div v-for="e in album.exchange" :key="e.rarity" class="swap-row" :class="`r${e.rarity}`">
-          <span class="lbl"><i />{{ album.rarities[e.rarity].label }}</span>
-          <div class="sbar"><span :style="{ width: `${Math.min(100, (100 * e.dupes) / album.exchange_cost)}%` }" /></div>
-          <span class="small cnt">{{ e.missing ? `${Math.min(e.dupes, album.exchange_cost)}/${album.exchange_cost}` : 'completa' }}</span>
-          <button class="btn-small" :class="canSwap(e) ? 'btn-yellow' : 'btn-light'" :disabled="!canSwap(e) || swapping" @click="doSwap(e)">Scambia</button>
-        </div>
-        <p class="small muted">Ti dà una figurina di quella rarità che ancora non hai, a caso. Di ogni giocatore ti resta sempre almeno una copia.</p>
-      </div>
-
-      <router-link to="/scambi" class="card trades-link row">
-        <span class="ico" aria-hidden="true">🤝</span>
-        <span class="grow"><b>Scambia con i compagni</b><br /><span class="small muted">Un tuo doppione per un loro doppione, stessa rarità</span></span>
-        <span v-if="store.user?.trades" class="badge-n">{{ store.user.trades }}</span>
-        <span aria-hidden="true">›</span>
-      </router-link>
-
-      <!-- maglie diamante: rarissime, solo se l'admin ha caricato la foto della maglia -->
-      <div v-if="album.jerseys?.length" class="card exp th-diamante">
-        <div class="row between">
-          <b>💎 Maglie diamante</b>
-          <span class="small">{{ album.jerseys.filter((j) => j.count).length }}/{{ album.jerseys.length }}</span>
-        </div>
-        <div class="small exp-when">Le più rare di tutte: circa una bustina su 150 ne contiene una.</div>
-        <div class="grid exp-grid">
-          <div v-for="j in album.jerseys" :key="j.jersey" class="cell">
-            <StickerCard :player="jerseyPlayer(j)" :rarity="3" :owned="j.count > 0" :count="j.count" small :special="j.special" />
-          </div>
-        </div>
-      </div>
-
-      <!-- espansioni a tempo limitato -->
-      <template v-for="e in album.expansions || []" :key="e.id">
-        <div class="card exp" :class="`th-${e.theme}`">
-          <div class="row between">
-            <b>{{ THEME_ICON[e.theme] || '✨' }} {{ e.name }}</b>
-            <span class="small">{{ e.cards.filter((c) => c.count).length }}/{{ e.cards.length }}</span>
-          </div>
-          <div v-if="e.kind === 'totw'" class="small exp-when">{{ e.status === 'in_corso'
-            ? `I migliori della partita: si trovano nelle bustine normali (${e.drop_pct}% a bustina)${e.until_label && !e.force ? ` fino all'inizio della partita ${e.until_label}` : ''}`
-            : 'Non si trovano più' }}</div>
-          <div v-else class="small exp-when">{{ e.status === 'in_corso' ? expWhen(e) : `Conclusa il ${fmtDay(e.ends_on)}: queste carte non si trovano più` }}</div>
-          <div class="grid exp-grid">
-            <div v-for="c in e.cards" :key="c.id" class="cell">
-              <StickerCard :player="playerById(c.player_id)" :rarity="3" :owned="c.count > 0" :count="c.count" small
-                :special="{ theme: e.theme, name: e.name, title: c.title, image_url: c.image_url, nth: c.nth }" />
-            </div>
-          </div>
-        </div>
-      </template>
 
       <div class="tabs">
         <button :class="{ active: view === -1 }" @click="view = -1">Giocatori</button>
@@ -105,6 +45,67 @@
           <StickerCard :player="p" :rarity="view" :owned="count(p.id, view) > 0" :count="count(p.id, view)" small />
         </button>
       </div>
+      <h2 class="more">Altro</h2>
+      <router-link to="/scambi" class="card trades-link row">
+        <span class="ico" aria-hidden="true">🤝</span>
+        <span class="grow"><b>Scambia con i compagni</b><br /><span class="small muted">Un tuo doppione per un loro doppione, stessa rarità</span></span>
+        <span v-if="store.user?.trades" class="badge-n">{{ store.user.trades }}</span>
+        <span aria-hidden="true">›</span>
+      </router-link>
+
+      <!-- scambio: 10 doppioni di una rarità = 1 figurina nuova di quella rarità -->
+      <details v-if="album.exchange" class="card swap fold">
+        <summary class="row between"><b>🔁 Scambia i doppioni</b><span class="small muted">{{ album.exchange_cost }} doppioni = 1 nuova</span></summary>
+        <div v-for="e in album.exchange" :key="e.rarity" class="swap-row" :class="`r${e.rarity}`">
+          <span class="lbl"><i />{{ album.rarities[e.rarity].label }}</span>
+          <div class="sbar"><span :style="{ width: `${Math.min(100, (100 * e.dupes) / album.exchange_cost)}%` }" /></div>
+          <span class="small cnt">{{ e.missing ? `${Math.min(e.dupes, album.exchange_cost)}/${album.exchange_cost}` : 'completa' }}</span>
+          <button class="btn-small" :class="canSwap(e) ? 'btn-yellow' : 'btn-light'" :disabled="!canSwap(e) || swapping" @click="doSwap(e)">Scambia</button>
+        </div>
+        <p class="small muted">Ti dà una figurina di quella rarità che ancora non hai, a caso. Di ogni giocatore ti resta sempre almeno una copia.</p>
+      </details>
+
+      <!-- bonus: le figurine maggiorano la quota delle scommesse sul giocatore -->
+      <details class="card bonus small fold">
+        <summary><b>🎯 Bonus sulle scommesse</b></summary>
+        <div>Se hai la figurina di un giocatore, le scommesse su di lui hanno la quota maggiorata (conta la più rara):</div>
+        <div class="bonus-row"><span class="r0">Bronzo +5%</span><span class="r1">Argento +10%</span><span class="r2">Oro +15%</span><span class="r3">Platino +25%</span></div>
+      </details>
+
+      <!-- maglie diamante: rarissime, solo se l'admin ha caricato la foto della maglia -->
+      <details v-if="album.jerseys?.length" class="card exp th-diamante fold">
+        <summary class="row between">
+          <b>💎 Maglie diamante</b>
+          <span class="small">{{ album.jerseys.filter((j) => j.count).length }}/{{ album.jerseys.length }}</span>
+        </summary>
+        <div class="small exp-when">Le più rare di tutte: circa una bustina su 150 ne contiene una.</div>
+        <div class="grid exp-grid">
+          <div v-for="j in album.jerseys" :key="j.jersey" class="cell">
+            <StickerCard :player="jerseyPlayer(j)" :rarity="3" :owned="j.count > 0" :count="j.count" small :special="j.special" />
+          </div>
+        </div>
+      </details>
+
+      <!-- espansioni a tempo limitato -->
+      <template v-for="e in album.expansions || []" :key="e.id">
+        <details class="card exp fold" :class="`th-${e.theme}`" :open="e.status === 'in_corso'">
+          <summary class="row between">
+            <b>{{ THEME_ICON[e.theme] || '✨' }} {{ e.name }}</b>
+            <span class="small">{{ e.cards.filter((c) => c.count).length }}/{{ e.cards.length }}</span>
+          </summary>
+          <div v-if="e.kind === 'totw'" class="small exp-when">{{ e.status === 'in_corso'
+            ? `I migliori della partita: si trovano nelle bustine normali (${e.drop_pct}% a bustina)${e.until_label && !e.force ? ` fino all'inizio della partita ${e.until_label}` : ''}`
+            : 'Non si trovano più' }}</div>
+          <div v-else class="small exp-when">{{ e.status === 'in_corso' ? expWhen(e) : `Conclusa il ${fmtDay(e.ends_on)}: queste carte non si trovano più` }}</div>
+          <div class="grid exp-grid">
+            <div v-for="c in e.cards" :key="c.id" class="cell">
+              <StickerCard :player="playerById(c.player_id)" :rarity="3" :owned="c.count > 0" :count="c.count" small
+                :special="{ theme: e.theme, name: e.name, title: c.title, image_url: c.image_url, nth: c.nth }" />
+            </div>
+          </div>
+        </details>
+      </template>
+
       <p class="small muted">Senza foto il giocatore ha l'avatar grigio finché l'admin non carica la sua figurina. Rarità: bronzo, argento, oro e platino, sempre più difficili da trovare.</p>
       <router-link to="/obiettivi" class="small"><u>Obiettivi della collezione</u></router-link>
     </template>
@@ -190,6 +191,12 @@ onMounted(load)
 </script>
 
 <style scoped>
+.fold > summary { cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: '▾'; margin-left: 8px; opacity: 0.6; }
+.fold[open] > summary::after { content: '▴'; }
+.fold[open] > summary { margin-bottom: 8px; }
+.more { margin-top: 18px; }
 .packs { display: flex; align-items: center; gap: 12px; color: inherit; }
 .packs.has { border: 2px solid var(--yellow); background: linear-gradient(135deg, color-mix(in srgb, var(--yellow) 18%, var(--card)), var(--card)); }
 .pack-ico { font-size: 2rem; }

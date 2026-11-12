@@ -6,7 +6,7 @@ import hashlib
 import io
 import json
 import random
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -221,11 +221,47 @@ def today_rome():
     return datetime.now(ROME).date().isoformat()
 
 
+MIN_PACK_HOURS = 6  # più spesso di così no: le bustine perderebbero valore
+
+
+def pack_hours():
+    """Ogni quante ore l'app regala una bustina (24 = una al giorno, dalla mezzanotte italiana)."""
+    row = db.session.get(Setting, "pack_hours")
+    try:
+        return max(MIN_PACK_HOURS, min(24 * 7, int(row.value))) if row else 24
+    except ValueError:
+        return 24
+
+
+def set_pack_hours(hours):
+    hours = int(hours)
+    if hours < MIN_PACK_HOURS:
+        raise ValueError(f"Almeno {MIN_PACK_HOURS} ore tra una bustina e l'altra")
+    if hours > 24 * 7:
+        raise ValueError("Al massimo una a settimana")
+    row = db.session.get(Setting, "pack_hours") or Setting(key="pack_hours", value="24")
+    row.value = str(hours)
+    db.session.add(row)
+    db.session.commit()
+    return hours
+
+
+def _slot(hours):
+    """Numero della finestra in corso: ogni `hours` ore ne comincia una nuova (con 24, il giorno italiano)."""
+    if hours == 24:
+        return today_rome()
+    return str(int(datetime.now(timezone.utc).timestamp() // (hours * 3600)))
+
+
 def next_daily_at():
-    """Quando arriva la prossima bustina del giorno: la mezzanotte italiana di domani (in UTC, ISO)."""
-    from datetime import time, timedelta, timezone
-    tomorrow = datetime.now(ROME).date() + timedelta(days=1)
-    return datetime.combine(tomorrow, time(0, 0), tzinfo=ROME).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    """Quando arriva la prossima bustina regalata (in UTC, ISO)."""
+    from datetime import time, timedelta
+    hours = pack_hours()
+    if hours == 24:
+        tomorrow = datetime.now(ROME).date() + timedelta(days=1)
+        return datetime.combine(tomorrow, time(0, 0), tzinfo=ROME).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    nxt = (int(datetime.now(timezone.utc).timestamp() // (hours * 3600)) + 1) * hours * 3600
+    return datetime.fromtimestamp(nxt, timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def ensure_daily(user):
@@ -237,7 +273,7 @@ def ensure_daily(user):
         db.session.add(Pack(user_id=user.id, reason="gift", note="Bustina di benvenuto: in regalo per iniziare l'album",
                             source=welcome))
         added = True
-    source = f"daily:{user.id}:{today_rome()}"
+    source = f"daily:{user.id}:{_slot(pack_hours())}"
     if not Pack.query.filter_by(source=source).first():
         db.session.add(Pack(user_id=user.id, reason="daily", note="Bustina del giorno", source=source))
         added = True
@@ -513,7 +549,8 @@ def market(user, rarity):
     for u in User.query.filter(User.id != user.id).order_by(User.name):
         dupes = _dupes_of(u.id, rarity, players)
         if dupes:
-            others.append({"user_id": u.id, "name": u.name, "dupes": dupes,
+            their = {s.player_id for s in UserSticker.query.filter_by(user_id=u.id, rarity=rarity) if s.count > 0}
+            others.append({"user_id": u.id, "name": u.name, "dupes": dupes, "has": sorted(their),
                            "useful": [pid for pid in dupes if pid not in have]})
     others.sort(key=lambda o: (-len(o["useful"]), o["name"].lower()))
     return {"rarity": rarity, "my_dupes": sorted(mine), "missing": sorted({p.id for p in players} - have), "others": others}

@@ -1,82 +1,73 @@
 <template>
-  <div class="page">
-    <div class="team small muted">{{ store.rules?.team_name }} · {{ store.rules?.league_name }}</div>
-    <PackBanner />
-    <TodoCard v-if="store.user?.can_scout || store.user?.is_admin" />
-    <SetupChecklist v-if="store.user?.is_admin" />
+  <div class="page home">
+    <!-- la prossima partita: grande, con il pulsante per giocare -->
+    <router-link v-if="next" :to="`/partite/${next.id}`" class="hero">
+      <span class="shine" aria-hidden="true" />
+      <NavIcon name="partite" class="hero-bg" />
+      <div class="when">{{ next.status === 'locked' ? 'In corso' : 'Prossima partita' }} · {{ when }}</div>
+      <div class="vs">{{ store.rules?.team_name }} <small>vs</small> {{ next.opponent.name }}</div>
+      <span class="go">{{ next.status === 'locked' ? 'Guarda la partita' : feature('bets') ? 'Gioca ora' : 'Apri' }} ›</span>
+    </router-link>
+    <router-link v-else-if="!loading" to="/partite" class="hero calm">
+      <NavIcon name="partite" class="hero-bg" />
+      <div class="when">Nessuna partita in programma</div>
+      <div class="vs">Quando l'admin carica la prossima, la trovi qui</div>
+    </router-link>
+
+    <div class="tiles">
+      <router-link v-for="(t, i) in tiles" :key="t.to" :to="t.to" class="tile" :class="t.cls" :style="{ '--i': i }">
+        <NavIcon :name="t.icon" class="tile-bg" />
+        <NavIcon :name="t.icon" class="tile-ico" />
+        <span v-if="t.badge" class="badge-n">{{ t.badge }}</span>
+        <b>{{ t.title }}</b>
+        <span class="sub">{{ t.sub }}</span>
+      </router-link>
+    </div>
+
     <InstallHint />
     <NotificationsCard compact />
-    <div v-if="error" class="error">{{ error }}</div>
-    <div v-if="loading" class="empty">Caricamento…</div>
-    <template v-else>
-      <router-link v-if="lastDay && feature('bets')" :to="`/partite/${lastDay.id}`" class="card link last-day">
-        <span class="ico" aria-hidden="true">📊</span>
-        <span class="grow">
-          <b>Com'è andata contro {{ lastDay.opponent.name }}?</b>
-          <span class="small muted detail">{{ lastDay.sets_won === 3 ? 'Vinta' : 'Persa' }} {{ lastDay.sets_won }}-{{ lastDay.sets_lost }} · guarda la tua giornata, il re e il colpo più fortunato</span>
-        </span>
-        <span aria-hidden="true">›</span>
-      </router-link>
-      <h1>Partite</h1>
-      <div v-if="!matches.length" class="card empty">
-        Ancora nessuna partita pubblicata.<br />Appena l'admin carica la prossima giornata la trovi qui.
-        <div><button class="btn-light btn-small" style="margin-top: 12px" @click="store.showIntro = true">Come funziona?</button></div>
-      </div>
-
-      <template v-if="open.length">
-        <h2>{{ feature('bets') ? 'Si scommette' : 'Prossime partite' }}</h2>
-        <MatchCard v-for="m in open" :key="m.id" :match="m" :to="`/partite/${m.id}`">
-          <template v-if="feature('bets')">{{ m.options }} scommesse disponibili<template v-if="m.my_bets"> · ne hai giocate {{ m.my_bets }}</template></template>
-        </MatchCard>
-      </template>
-
-      <template v-if="live.length">
-        <h2>In corso</h2>
-        <MatchCard v-for="m in live" :key="m.id" :match="m" :to="`/partite/${m.id}`">
-          <template v-if="!feature('bets')">Si sta giocando</template>
-          <template v-else-if="m.my_bets">Hai {{ m.my_bets }} giocate in ballo</template>
-          <template v-else>Scommesse chiuse</template>
-        </MatchCard>
-      </template>
-
-      <template v-if="past.length">
-        <h2>Giocate</h2>
-        <MatchCard v-for="m in past" :key="m.id" :match="m" :to="`/partite/${m.id}`" />
-      </template>
-    </template>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { api, feature, store } from '../api'
-import MatchCard from '../components/MatchCard.vue'
-import SetupChecklist from '../components/SetupChecklist.vue'
-import TodoCard from '../components/TodoCard.vue'
-import PackBanner from '../components/PackBanner.vue'
+import { api, feature, formatPoints, store } from '../api'
+import NavIcon from '../components/NavIcon.vue'
 import InstallHint from '../components/InstallHint.vue'
 import NotificationsCard from '../components/NotificationsCard.vue'
 
 const matches = ref([])
 const loading = ref(true)
-const error = ref('')
 
 const byDate = (a, b) => new Date(a.starts_at) - new Date(b.starts_at)
-const open = computed(() => matches.value.filter((m) => m.status === 'open').sort(byDate))
-const live = computed(() => matches.value.filter((m) => m.status === 'locked').sort(byDate))
-// ultima giornata chiusa negli ultimi 7 giorni: richiamo al riepilogo
-const lastDay = computed(() =>
-  matches.value
-    .filter((m) => m.status === 'settled' && Date.now() - new Date(m.starts_at) < 7 * 86400e3)
-    .sort((a, b) => new Date(b.starts_at) - new Date(a.starts_at))[0],
+// prima quella in corso, poi la più vicina tra le aperte
+const next = computed(
+  () => matches.value.filter((m) => m.status === 'locked').sort(byDate)[0] || matches.value.filter((m) => m.status === 'open').sort(byDate)[0],
 )
-const past = computed(() => matches.value.filter((m) => ['settled', 'cancelled'].includes(m.status)))
+const openCount = computed(() => matches.value.filter((m) => m.status === 'open').length)
+const when = computed(() =>
+  next.value
+    ? new Date(next.value.starts_at).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : '',
+)
+
+const tiles = computed(() => {
+  const u = store.user || {}
+  const list = [{ to: '/partite', icon: 'partite', cls: 'matches', title: 'Partite', sub: openCount.value ? `${openCount.value} da giocare` : 'Calendario e risultati' }]
+  if (feature('bets')) list.push({ to: '/scommesse', icon: 'fanta', cls: 'fanta', title: 'Fanta', sub: `${formatPoints(u.balance || 0)} pt da giocare` })
+  if (feature('stickers')) list.push({ to: '/figurine', icon: 'figurine', cls: 'cards', title: 'Figurine', sub: u.packs ? `${u.packs} ${u.packs === 1 ? 'bustina' : 'bustine'} da aprire` : 'Album e scambi', badge: (u.packs || 0) + (u.trades || 0) })
+  list.push({ to: '/squadra', icon: 'squadra', cls: 'team', title: 'Squadra', sub: 'Rosa e statistiche' })
+  if (feature('bets')) list.push({ to: '/classifica', icon: 'classifica', cls: 'rank', title: 'Classifica', sub: 'Dove sei tra i compagni' })
+  list.push({ to: '/obiettivi', icon: 'obiettivi', cls: 'goals', title: 'Obiettivi', sub: 'Medaglie da sbloccare' })
+  if (u.can_scout && feature('scout')) list.push({ to: '/scout', icon: 'scout', cls: 'scout', title: 'Scout', sub: 'Segna la partita' })
+  return list
+})
 
 onMounted(async () => {
   try {
     matches.value = (await api('/matches')).matches
-  } catch (e) {
-    error.value = e.message
+  } catch {
+    /* la home funziona anche senza */
   } finally {
     loading.value = false
   }
@@ -84,8 +75,44 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.last-day { display: flex; align-items: center; gap: 10px; border-color: var(--navy-2); }
-.last-day .ico { font-size: 1.4rem; }
-.last-day .detail { display: block; }
-.team { font-weight: 600; margin-bottom: 10px; }
+.home { display: flex; flex-direction: column; gap: 10px; }
+.hero {
+  position: relative; overflow: hidden; display: block; color: #fff; border-radius: 20px; padding: 12px 16px 12px;
+  background: radial-gradient(circle at 85% 10%, #c9503f 0, transparent 45%), linear-gradient(135deg, #5a121d, #962a39 60%, #b8454f);
+  box-shadow: 0 10px 26px rgb(122 31 43 / 0.35); animation: rise 0.5s both;
+}
+.hero.calm { background: linear-gradient(135deg, #4a3a3d, #7a6569); box-shadow: none; }
+.hero-bg { position: absolute; right: -28px; bottom: -34px; width: 150px; height: 150px; opacity: 0.16; animation: spin 40s linear infinite; }
+.shine { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.22) 50%, transparent 65%); transform: translateX(-120%); animation: shine 4.5s 1s infinite; }
+.when { font-size: 0.8rem; opacity: 0.85; text-transform: capitalize; position: relative; }
+.vs { position: relative; font-size: 1.15rem; font-weight: 800; line-height: 1.2; margin: 3px 0 9px; max-width: 85%; }
+.vs small { font-weight: 500; opacity: 0.75; font-size: 0.9rem; margin: 0 2px; }
+.go { position: relative; display: inline-block; background: linear-gradient(110deg, #c9a227, #ffe58a 50%, #d9a845); color: #3a2200; font-weight: 800; padding: 6px 16px; border-radius: 999px; font-size: 0.9rem; box-shadow: 0 4px 12px rgb(0 0 0 / 0.25); animation: pulse 2.4s ease-in-out infinite; }
+.calm .vs { font-size: 1rem; font-weight: 600; }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tile {
+  position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 1px; min-height: 84px;
+  padding: 10px 12px; border-radius: 18px; color: #fff; box-shadow: 0 6px 16px rgb(0 0 0 / 0.18);
+  animation: rise 0.5s calc(var(--i) * 70ms + 120ms) both; transition: transform 0.15s;
+}
+.tile:last-child:nth-child(odd) { grid-column: span 2; min-height: 64px; }
+.tile:active { transform: scale(0.96); }
+.tile b { position: relative; font-size: 1rem; }
+.tile .sub { position: relative; font-size: 0.72rem; opacity: 0.88; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-ico { position: relative; width: 1.6rem; height: 1.6rem; margin-bottom: auto; animation: float 3.6s calc(var(--i) * 0.4s) ease-in-out infinite; }
+.tile-bg { position: absolute; right: -18px; top: -18px; width: 110px; height: 110px; opacity: 0.16; transform: rotate(-12deg); }
+.badge-n { position: absolute; top: 10px; right: 10px; background: #e53935; color: #fff; font-weight: 800; font-size: 0.75rem; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; animation: pulse 1.8s infinite; }
+.matches { background: linear-gradient(145deg, #1f6f5b, #2fa07f); }
+.fanta { background: linear-gradient(145deg, #7a1f2b, #c04a58); }
+.cards { background: linear-gradient(145deg, #243a63, #4a6fb0); }
+.team { background: linear-gradient(145deg, #3b6d4a, #6aa56f); }
+.rank { background: linear-gradient(145deg, #8a6a1f, #d9a845); }
+.goals { background: linear-gradient(145deg, #5b3a7a, #9a6cc0); }
+.scout { background: linear-gradient(145deg, #34444f, #61798a); }
+@keyframes rise { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
+@keyframes shine { 0%, 60% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes float { 50% { transform: translateY(-4px); } }
+@keyframes pulse { 50% { transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .hero, .tile, .tile-ico, .hero-bg, .shine, .go, .badge-n { animation: none; } }
 </style>

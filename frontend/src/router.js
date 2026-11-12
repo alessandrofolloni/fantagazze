@@ -6,6 +6,7 @@ const routes = [
   { path: '/login', component: () => import('./views/Login.vue'), meta: { guest: true } },
   { path: '/registrati', component: () => import('./views/Register.vue'), meta: { guest: true } },
   { path: '/', component: () => import('./views/Home.vue') },
+  { path: '/partite', component: () => import('./views/Matches.vue') },
   { path: '/partite/:id', component: () => import('./views/MatchDetail.vue'), props: true },
   { path: '/scommesse', component: () => import('./views/MyBets.vue') },
   { path: '/classifica', component: () => import('./views/Leaderboard.vue') },

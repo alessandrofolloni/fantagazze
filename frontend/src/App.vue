@@ -22,22 +22,29 @@
   <WhatsNew />
   <div v-if="toast" class="toast">{{ toast }}</div>
 
-  <router-view />
+  <!-- le pagine della barra in basso scorrono di lato, nella direzione del tocco -->
+  <router-view v-slot="{ Component, route: r }">
+    <Transition :name="navDir">
+      <component :is="Component" :key="r.path" />
+    </Transition>
+  </router-view>
 
-  <!-- barra in basso: le partite, le due parti "fanta" (scommesse, figurine) se accese, la squadra e il profilo.
-       Lo scout e l'admin stanno nel menu laterale, a parte. -->
+  <!-- barra in basso: Partite, Fanta, Home (al centro, in rilievo), Figurine, Profilo.
+       Squadra, classifica e obiettivi si raggiungono dalla Home; lo scout e l'admin dal menu laterale. -->
   <nav v-if="store.user" class="bottom-nav">
-    <router-link to="/" :class="{ active: $route.path === '/' || $route.path.startsWith('/partite') }" @click="ballTap">
-      <span class="ico">🏐</span>Partite
+    <router-link to="/partite" :class="{ active: route.path === '/partite' || route.path.startsWith('/partite/') }" @click="ballTap">
+      <NavIcon name="partite" />Partite
     </router-link>
     <router-link v-if="feature('bets')" to="/scommesse" :class="{ active: inSection(FANTA) }">
-      <span class="ico">🎟️</span>Fanta
+      <NavIcon name="fanta" />Fanta
+    </router-link>
+    <router-link to="/" class="center" :class="{ active: route.path === '/' }">
+      <span class="orb"><NavIcon name="home" /></span>Home
     </router-link>
     <router-link v-if="feature('stickers')" to="/figurine" :class="{ active: inSection(STICKERS) }">
-      <span class="ico">🃏<i v-if="store.user.packs || store.user.trades" class="dot" /></span>Figurine
+      <span class="wrap"><NavIcon name="figurine" /><i v-if="store.user.packs || store.user.trades" class="dot" /></span>Figurine
     </router-link>
-    <router-link to="/squadra"><span class="ico">👥</span>Squadra</router-link>
-    <router-link to="/profilo"><span class="ico">👤</span>Profilo</router-link>
+    <router-link to="/profilo" :class="{ active: route.path === '/profilo' }"><NavIcon name="profilo" />Profilo</router-link>
   </nav>
 </template>
 
@@ -52,12 +59,13 @@ import UnlockPopup from './components/UnlockPopup.vue'
 import WhatsNew from './components/WhatsNew.vue'
 import { checkAchievements } from './achievements'
 import SideMenu from './components/SideMenu.vue'
+import NavIcon from './components/NavIcon.vue'
 
 const menuOpen = ref(false)
 const route = useRoute()
 const router = useRouter()
 // pagine principali (quelle della barra in basso): lì c'è il menu, altrove la freccia indietro
-const MAIN = ['/', '/scommesse', '/classifica', '/squadra', '/profilo']
+const MAIN = ['/', '/partite', '/scommesse', '/figurine', '/profilo']
 const isMain = computed(() => MAIN.includes(route.path))
 // pagina "di sopra" quando non c'è una pagina precedente (link aperto da una notifica o da WhatsApp)
 function parentOf(path) {
@@ -77,6 +85,14 @@ const notify = (text) => {
   setTimeout(() => (toast.value = ''), 3500)
 }
 const FANTA = ['/scommesse', '/classifica', '/obiettivi']
+// posizione di ogni sezione nella barra: serve a far scorrere la pagina dalla parte giusta
+const TAB = { '/partite': 0, '/scommesse': 1, '/classifica': 1, '/obiettivi': 1, '/': 2, '/figurine': 3, '/bustine': 3, '/scambi': 3, '/profilo': 4 }
+const navDir = ref('fade')
+router.beforeEach((to, from) => {
+  const a = TAB[from.path]
+  const b = TAB[to.path]
+  navDir.value = a === undefined || b === undefined || a === b ? 'fade' : b > a ? 'slide-left' : 'slide-right'
+})
 const STICKERS = ['/figurine', '/bustine', '/scambi']
 const inSection = (paths) => paths.includes(route.path)
 
@@ -120,7 +136,6 @@ const logo = ref('/brand/logo-tondo.png') // stemma della squadra, se c'è
 </script>
 
 <style scoped>
-.bottom-nav .ico { position: relative; }
 .bottom-nav .dot { position: absolute; top: -2px; right: -6px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
 .brand img { -webkit-touch-callout: none; user-select: none; }
 .back-btn {
@@ -209,14 +224,41 @@ const logo = ref('/brand/logo-tondo.png') // stemma della squadra, se c'è
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   font-size: 0.7rem;
   font-weight: 600;
   color: var(--muted);
+  transition: color 0.2s;
 }
-.bottom-nav .ico { font-size: 1.3rem; line-height: 1.3; filter: grayscale(1); opacity: 0.7; }
-.bottom-nav a.router-link-exact-active, .bottom-nav a.active { color: var(--navy-2); }
-.bottom-nav a.router-link-exact-active .ico, .bottom-nav a.active .ico { filter: none; opacity: 1; }
+.bottom-nav .nav-icon { transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.bottom-nav a.active { color: var(--navy-2); }
+.bottom-nav a.active .nav-icon { transform: translateY(-3px) scale(1.15); }
+.bottom-nav .wrap { position: relative; display: block; }
+.bottom-nav .wrap .dot { top: -2px; right: -6px; }
+/* Home: tondo in rilievo al centro, che rimbalza quando ci si arriva */
+.bottom-nav a.center { flex: 1.15; position: relative; overflow: visible; }
+.bottom-nav .orb {
+  display: grid; place-items: center; width: 54px; height: 54px; margin-top: -26px; border-radius: 50%; color: #fff;
+  background: radial-gradient(circle at 30% 25%, #c9503f, #7a1f2b 70%); border: 3px solid var(--yellow);
+  box-shadow: 0 6px 14px rgb(122 31 43 / 0.45); transition: transform 0.3s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.bottom-nav a.center .nav-icon { transform: none; }
+.bottom-nav a.center.active .orb { animation: orb-pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1); }
+.bottom-nav a.center.active { color: var(--navy-2); }
+@keyframes orb-pop { 0% { transform: scale(0.8); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
 @media (prefers-color-scheme: dark) {
-  .bottom-nav a.router-link-exact-active, .bottom-nav a.active { color: var(--yellow); }
+  .bottom-nav a.active { color: var(--yellow); }
+}
+/* pagine che scorrono */
+.slide-left-enter-active, .slide-left-leave-active, .slide-right-enter-active, .slide-right-leave-active, .fade-enter-active, .fade-leave-active {
+  transition: transform 0.18s ease-out, opacity 0.18s ease-out;
+  will-change: transform, opacity;
+}
+.slide-left-leave-active, .slide-right-leave-active, .fade-leave-active { position: absolute; width: 100%; pointer-events: none; }
+.slide-left-enter-from, .slide-right-leave-to { transform: translateX(36px); opacity: 0; }
+.slide-left-leave-to, .slide-right-enter-from { transform: translateX(-36px); opacity: 0; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .slide-left-enter-active, .slide-left-leave-active, .slide-right-enter-active, .slide-right-leave-active, .fade-enter-active, .fade-leave-active, .bottom-nav .orb { transition: none; animation: none; }
 }
 </style>

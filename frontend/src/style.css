@@ -175,3 +175,5 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
 
 body.no-scroll { overflow: hidden; }
+
+html, body { overflow-x: clip; } /* le pagine che scorrono di lato non allargano lo schermo */
