@@ -15,13 +15,13 @@
       <template v-if="data.trades.incoming.length">
         <h2>📬 Proposte per te</h2>
         <div v-for="t in data.trades.incoming" :key="t.id" class="card trade in">
-          <div class="who"><b>{{ t.from.name }}</b> ti propone · <span :class="`rt r${t.rarity}`">{{ RARITY[t.rarity] }}</span></div>
+          <div class="who"><b>{{ t.from.name }}</b> ti propone · <span v-if="t.kind === 'totw'" class="rt">🌟 Team of the Week</span><span v-else :class="`rt r${t.rarity}`">{{ RARITY[t.rarity] }}</span></div>
           <div class="swap">
-            <div class="side"><StickerCard :player="playerOf(t.give.id)" :rarity="t.rarity" small />
+            <div class="side"><StickerCard :player="playerOf(t.give.player_id)" :rarity="t.rarity" small :special="t.give.special" />
               <span class="small">Ricevi</span>
-              <span v-if="hasIt(t.give.id, t.rarity)" class="small warn">già ce l'hai</span><span v-else class="small ok">ti manca!</span></div>
+              <span v-if="t.kind === 'totw' ? t.give.have : hasIt(t.give.id, t.rarity)" class="small warn">già ce l'hai</span><span v-else class="small ok">ti manca!</span></div>
             <span class="arrow">⇄</span>
-            <div class="side"><StickerCard :player="playerOf(t.want.id)" :rarity="t.rarity" small /><span class="small">Dai</span></div>
+            <div class="side"><StickerCard :player="playerOf(t.want.player_id)" :rarity="t.rarity" small :special="t.want.special" /><span class="small">Dai</span></div>
           </div>
           <div class="actions">
             <button class="btn-yellow" :disabled="busy" @click="act(t, 'accept')">Accetta</button>
@@ -33,8 +33,11 @@
       <!-- nuova proposta -->
       <h2>Proponi uno scambio</h2>
       <div class="seg">
-        <button v-for="(r, i) in RARITY" :key="i" :class="[`r${i}`, { on: rarity === i }]" @click="setRarity(i)">{{ r }}</button>
+        <button v-for="(r, i) in RARITY" :key="i" :class="[`r${i}`, { on: !totwMode && rarity === i }]" @click="setRarity(i)">{{ r }}</button>
+        <button class="rtotw" :class="{ on: totwMode }" @click="totwMode = true">🌟 TOTW</button>
       </div>
+      <TradesTotw v-if="totwMode" :players="album?.players || []" @changed="onTotwChanged" />
+      <template v-else>
       <div class="card">
         <b>1 · Tu dai</b>
         <p v-if="!data.market.my_dupes.length" class="small muted">Non hai doppioni {{ RARITY[rarity].toLowerCase() }} da offrire.</p>
@@ -97,12 +100,13 @@
       <button class="btn-block btn-yellow big" :disabled="!give || !want || busy" @click="propose">
         {{ give && want ? `Proponi a ${want.name}: ${playerOf(give).name} ⇄ ${playerOf(want.player).name}` : 'Scegli cosa dai e cosa chiedi' }}
       </button>
+      </template>
 
       <!-- le mie proposte -->
       <template v-if="data.trades.outgoing.length">
         <h2>📤 In attesa di risposta</h2>
         <div v-for="t in data.trades.outgoing" :key="t.id" class="card row small out">
-          <span class="grow">A <b>{{ t.to.name }}</b>: dai {{ t.give.name }}, chiedi {{ t.want.name }} · <span :class="`rt r${t.rarity}`">{{ RARITY[t.rarity] }}</span></span>
+          <span class="grow">A <b>{{ t.to.name }}</b>: dai {{ t.give.name }}, chiedi {{ t.want.name }} · <span v-if="t.kind === 'totw'" class="rt">🌟 Team of the Week</span><span v-else :class="`rt r${t.rarity}`">{{ RARITY[t.rarity] }}</span></span>
           <button class="btn-light btn-small" :disabled="busy" @click="act(t, 'cancel')">Ritira</button>
         </div>
       </template>
@@ -111,7 +115,7 @@
         <h2>Storico</h2>
         <div class="card hist small">
           <div v-for="t in data.trades.history" :key="t.id" class="row between">
-            <span>{{ t.from.name }} → {{ t.to.name }}: {{ t.give.name }} ⇄ {{ t.want.name }} ({{ RARITY[t.rarity].toLowerCase() }})</span>
+            <span>{{ t.from.name }} → {{ t.to.name }}: {{ t.give.name }} ⇄ {{ t.want.name }} ({{ t.kind === 'totw' ? 'Team of the Week' : RARITY[t.rarity].toLowerCase() }})</span>
             <span :class="`st ${t.status}`">{{ STATUS[t.status] }}</span>
           </div>
         </div>
@@ -126,6 +130,7 @@ import { stickerTabs } from '../sections'
 import { computed, onMounted, ref } from 'vue'
 import { api, refreshMe } from '../api'
 import StickerCard from '../components/StickerCard.vue'
+import TradesTotw from '../components/TradesTotw.vue'
 import { checkAchievements } from '../achievements'
 
 const RARITY = ['Bronzo', 'Argento', 'Oro', 'Platino']
@@ -136,6 +141,7 @@ const error = ref('')
 const notice = ref('')
 const busy = ref(false)
 const rarity = ref(0)
+const totwMode = ref(false)
 const give = ref(null)
 const want = ref(null)
 const mateId = ref(null)
@@ -156,7 +162,13 @@ async function load() {
     error.value = e.message
   }
 }
+async function onTotwChanged(message) {
+  notice.value = message || ''
+  await load()
+  refreshMe().catch(() => {})
+}
 function setRarity(i) {
+  totwMode.value = false
   rarity.value = i
   give.value = want.value = null
   mateId.value = null
@@ -186,7 +198,11 @@ const propose = () =>
   }, 'Proposta inviata: ti avvisiamo quando risponde')
 function act(t, action) {
   const msg = { accept: `Scambio fatto: ${t.give.name} è nel tuo album`, decline: 'Proposta rifiutata', cancel: 'Proposta ritirata' }[action]
-  run(() => api(`/stickers/trades/${t.id}/${action}?rarity=${rarity.value}`, { method: 'POST' }), msg).then(() => checkAchievements(true))
+  run(async () => {
+    const res = await api(`/stickers/trades/${t.id}/${action}?rarity=${rarity.value}`, { method: 'POST' })
+    // uno scambio del Team of the Week risponde con il suo mercato: la pagina tiene quello delle figurine normali
+    return t.kind === 'totw' ? await api(`/stickers/trades?rarity=${rarity.value}`) : res
+  }, msg).then(() => checkAchievements(true))
 }
 onMounted(load)
 </script>
@@ -196,10 +212,11 @@ onMounted(load)
 .wish { color: #b0204a; font-weight: 600; }
 .ok { color: #1b7a3a; font-weight: 600; }
 h2 { margin: 18px 0 8px; }
-.seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.seg { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
 .seg button { background: var(--line); color: var(--text); padding: 9px 4px; font-size: 0.85rem; }
 .seg button.on.r0 { background: #b87333; color: #fff; } .seg button.on.r1 { background: #aeb6bf; color: #1d1d1d; }
 .seg button.on.r2 { background: #e0a800; color: #2a1a00; } .seg button.on.r3 { background: linear-gradient(120deg, #bff0ff, #ffd6f5); color: #1d1d1d; }
+.seg button.rtotw.on { background: #000; color: #fff; box-shadow: 0 0 0 1px #d9a845 inset; }
 .strip { display: flex; gap: 8px; overflow-x: auto; padding: 8px 2px 4px; -webkit-overflow-scrolling: touch; }
 .pick { flex: none; width: 96px; background: none; padding: 3px; border-radius: 12px; border: 2px solid transparent; position: relative; color: inherit; }
 .pick.on { border-color: var(--yellow); background: color-mix(in srgb, var(--yellow) 18%, transparent); }

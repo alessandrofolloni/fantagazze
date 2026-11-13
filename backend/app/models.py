@@ -511,6 +511,10 @@ class Trade(db.Model):
     rarity = db.Column(db.Integer, nullable=False)
     give_player_id = db.Column(db.Integer, db.ForeignKey("player.id"), nullable=False)  # lo dà chi propone
     want_player_id = db.Column(db.Integer, db.ForeignKey("player.id"), nullable=False)  # lo chiede in cambio
+    # scambio di carte del Team of the Week: give/want sono carte (ExpansionCard); i giocatori restano per comodità
+    kind = db.Column(db.String(8), default="sticker", nullable=False)  # sticker | totw
+    give_card_id = db.Column(db.Integer, db.ForeignKey("expansion_card.id"))
+    want_card_id = db.Column(db.Integer, db.ForeignKey("expansion_card.id"))
     status = db.Column(db.String(10), default="pending", nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     decided_at = db.Column(db.DateTime)

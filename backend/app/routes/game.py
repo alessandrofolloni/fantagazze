@@ -68,6 +68,8 @@ def sticker_trades():
         rarity = int(request.args.get("rarity", 0))
     except ValueError:
         rarity = 0
+    if request.args.get("kind") == "totw":
+        return jsonify(trades=stickers.trades_of(g.user), market=stickers.totw_market(g.user))
     rarity = min(max(rarity, 0), len(stickers.RARITIES) - 1)
     return jsonify(trades=stickers.trades_of(g.user), market=stickers.market(g.user, rarity))
 
@@ -91,6 +93,14 @@ def sticker_wish():
 @features.required("stickers")
 def sticker_trade_propose():
     data = request.get_json(silent=True) or {}
+    if data.get("kind") == "totw":
+        trade = stickers.propose_totw_trade(g.user, data.get("to_user_id"), data.get("give"), data.get("want"))
+        db.session.commit()
+        from ..models import ExpansionCard
+        who = lambda cid: f"{db.session.get(Player, db.session.get(ExpansionCard, cid).player_id).name} ★{db.session.get(ExpansionCard, cid).nth or 1}"
+        push.send([trade.to_user_id], "🤝 Proposta di scambio (Team of the Week)",
+                  f"{g.user.name} ti offre {who(trade.give_card_id)} per il tuo {who(trade.want_card_id)}", "/scambi")
+        return jsonify(trades=stickers.trades_of(g.user), market=stickers.totw_market(g.user)), 201
     try:
         rarity = int(data.get("rarity"))
     except (TypeError, ValueError):
@@ -118,6 +128,8 @@ def sticker_trade_answer(trade_id, action):
         push.send([trade.from_user_id], "🤝 Scambio accettato", f"{g.user.name} ha accettato il tuo scambio", "/scambi")
         for uid in (trade.from_user_id, trade.to_user_id):
             stickers.refresh_bets(uid)  # la figurina nuova può alzare le loro quote
+    if trade.kind == "totw":
+        return jsonify(trades=stickers.trades_of(g.user), market=stickers.totw_market(g.user), status=trade.status)
     try:
         rarity = int(request.args.get("rarity", trade.rarity))
     except ValueError:

@@ -722,3 +722,53 @@ def test_daily_packs_stop_at_four_waiting(client, admin, seeded, monkeypatch):
     assert pending() == 2  # una sola per il giorno nuovo, non quelle dei giorni saltati
     stickers.ensure_daily(user)
     assert pending() == 2  # mai due nello stesso giorno
+
+
+def test_team_of_the_week_cards_can_be_traded(client, admin, seeded):
+    """Due carte del Team of the Week si scambiano come le figurine: un doppione per un doppione."""
+    from app.models import UserExpansionCard, User
+    ps = [p for p in stickers.collectable_players() if p.role != "A"]
+    a, b, c = (p.id for p in ps[:3])
+    mid1 = _totw_match(client, admin, {a: 15, b: 9, c: 4})
+    e1 = next(e for e in client.get("/api/admin/expansions", headers=admin).json["expansions"] if e["kind"] == "totw")
+    client.post(f"/api/admin/expansions/{e1['id']}/publish", headers=admin)
+    mid2 = _totw_match(client, admin, {c: 20, b: 12, a: 1})
+    e2 = client.post("/api/admin/totw", headers=admin, json={"match_id": mid2}).json["expansion"]
+    client.post(f"/api/admin/expansions/{e2['id']}/publish", headers=admin)
+    cards = [x["id"] for x in client.get("/api/admin/expansions", headers=admin).json["expansions"]
+             if x["kind"] == "totw" for x in x["cards"]]
+    c1, c2 = cards[0], cards[-1]
+    assert c1 != c2
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    uid = lambda e: User.query.filter_by(email=e).first().id
+    m, l = uid("mario@test.it"), uid("luigi@test.it")
+    market = lambda h: client.get("/api/stickers/trades?kind=totw", headers=h).json
+    propose = lambda h, to, give, want: client.post("/api/stickers/trades", headers=h,
+                                                   json={"kind": "totw", "to_user_id": to, "give": give, "want": want})
+    # senza doppioni non si scambia
+    db.session.add(UserExpansionCard(user_id=m, card_id=c1, count=1))
+    db.session.add(UserExpansionCard(user_id=l, card_id=c2, count=1))
+    db.session.commit()
+    assert propose(mario, l, c1, c2).status_code == 400
+    # con un doppione a testa sì
+    UserExpansionCard.query.filter_by(user_id=m, card_id=c1).update({"count": 2})
+    UserExpansionCard.query.filter_by(user_id=l, card_id=c2).update({"count": 2})
+    db.session.commit()
+    mk = market(mario)["market"]
+    assert mk["my_dupes"] == [c1] and [o["name"] for o in mk["others"]] == ["Luigi"] and mk["others"][0]["useful"] == [c2]
+    assert propose(mario, m, c1, c2).status_code == 400  # non con se stessi
+    assert propose(mario, l, c1, c1).status_code == 400
+    res = propose(mario, l, c1, c2)
+    assert res.status_code == 201, res.json
+    assert propose(mario, l, c1, c2).status_code == 400  # già proposta
+    inc = client.get("/api/stickers/trades?kind=totw", headers=luigi).json["trades"]["incoming"]
+    assert len(inc) == 1 and inc[0]["kind"] == "totw" and inc[0]["give"]["special"]["theme"] == "totw" and inc[0]["give"]["have"] is False
+    # si accetta: le due carte cambiano di mano
+    assert client.post(f"/api/stickers/trades/{inc[0]['id']}/accept", headers=luigi).status_code == 200
+    rows = {(r.user_id, r.card_id): r.count for r in UserExpansionCard.query.filter(UserExpansionCard.user_id.in_([m, l]))}
+    assert rows[(m, c1)] == 1 and rows[(m, c2)] == 1 and rows[(l, c2)] == 1 and rows[(l, c1)] == 1
+    hist = client.get("/api/stickers/trades?kind=totw", headers=mario).json["trades"]["history"]
+    assert hist[0]["status"] == "accepted" and hist[0]["kind"] == "totw"
+    # le figurine normali continuano a funzionare accanto
+    assert client.get("/api/stickers/trades", headers=mario).json["market"]["rarity"] == 0

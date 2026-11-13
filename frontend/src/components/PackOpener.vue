@@ -14,7 +14,7 @@
     </div>
 
     <!-- figurine: tocca per girarle -->
-    <div v-else-if="stage === 'reveal'" class="reveal" @click="next">
+    <div v-else-if="stage === 'reveal'" class="reveal" @click="advance">
       <div class="deck">
         <div v-for="(c, i) in cards" :key="i" class="slot"
           :class="{ flipped: i < shown, current: i === shown - 1, gone: i < shown - 1, waiting: i >= shown }"
@@ -47,13 +47,22 @@
       <button class="btn-block btn-light" style="margin-top: 10px" @click="$emit('close')">{{ more ? 'Più tardi' : 'Fatto' }}</button>
     </div>
 
+    <!-- walkout: carta rara in arrivo. Buio, raggi, tre indizi veloci, il nome, poi l'impatto e la carta si gira -->
+    <div v-if="walk" class="walkout" :class="[`w-${walk.tone}`, `p-${walk.phase}`]" role="presentation" @click.stop="skipWalk">
+      <div class="beams" aria-hidden="true"><i v-for="n in 10" :key="n" :style="{ '--i': n }" /></div>
+      <div v-if="walk.phase === 'clue'" :key="`c${walk.i}`" class="clue">{{ walk.text }}</div>
+      <div v-if="walk.phase === 'name' || walk.phase === 'slam'" class="wname" :class="{ slam: walk.phase === 'slam' }">{{ walk.name }}</div>
+      <div v-if="walk.phase === 'slam'" class="shock" aria-hidden="true" />
+      <p class="skip">Tocca per saltare</p>
+    </div>
+
     <div v-if="error" class="err">{{ error }} <button class="btn-light btn-small" @click="$emit('close')">Chiudi</button></div>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { api } from '../api'
+import { api, ROLES } from '../api'
 import PackArt from './PackArt.vue'
 import StickerCard from './StickerCard.vue'
 import { jerseyPlayer, specialLabel } from '../themes'
@@ -75,6 +84,46 @@ const best = computed(() => Math.max(0, ...cards.value.map((c) => c.rarity)))
 const raysClass = computed(() => (stage.value === 'reveal' && current.value ? `g${current.value.rarity}` : stage.value === 'charge' ? 'g0' : `g${best.value}`))
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
+// ---- walkout: la carta rara (platino, speciale, maglia, extra) si annuncia prima di girarsi ----
+const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const walk = ref(null)
+const walked = new Set()
+let skipWalkNow = null
+// una carta «pull»: platino, o una speciale uscita da una bustina normale (una bustina speciale ne ha sempre una:
+// lì lo fa solo la prima volta che la trovi)
+const isPull = (c) => !!c && (c.jersey || c.extra || (c.special && (!props.pack.expansion_id || c.new)) || (c.rarity >= 3 && !c.special))
+const toneOf = (c) => (c.special?.theme === 'totw' ? 'totw' : c.jersey || c.special?.theme === 'diamante' || c.extra ? 'diamond' : c.special ? 'special' : 'platinum')
+const wpause = (ms) => Promise.race([wait(ms), new Promise((r) => (skipWalkNow = r))])
+function skipWalk() {
+  skipWalkNow?.()
+  skipWalkNow = null
+  walk.value = { ...(walk.value || {}), skipped: true }
+}
+async function walkout(card) {
+  const player = playerOf(card)
+  const clues = [
+    card.special ? (card.special.theme === 'totw' ? 'TEAM OF THE WEEK' : specialLabel(card.special).toUpperCase()) : 'PLATINO',
+    ROLES[player.role]?.toUpperCase() || (card.jersey ? 'MAGLIA DA GIOCO' : ''),
+    player.number != null ? `N° ${player.number}` : '',
+  ].filter(Boolean)
+  const w = { tone: toneOf(card), phase: 'dark', i: 0, text: '', name: card.special?.title && !card.player_id ? card.special.title : player.name, skipped: false }
+  walk.value = w
+  await wpause(500)
+  for (let i = 0; i < clues.length && !walk.value?.skipped; i++) {
+    walk.value = { ...walk.value, phase: 'clue', i, text: clues[i] }
+    await wpause(520)
+  }
+  if (!walk.value?.skipped) {
+    walk.value = { ...walk.value, phase: 'name' }
+    await wpause(800)
+  }
+  if (!walk.value?.skipped) {
+    walk.value = { ...walk.value, phase: 'slam' }
+    await wpause(650)
+  }
+  walk.value = null
+}
+
 const COLORS = ['#ffd54a', '#ffffff', '#9fe6ff', '#ff9ad5', '#d9a845']
 function confetto(n) {
   const angle = (n / 26) * Math.PI * 2
@@ -94,16 +143,25 @@ onMounted(async () => {
     await wait(650)
     stage.value = 'reveal'
     await wait(350)
-    shown.value = 1
+    await advance()
   } catch (e) {
     error.value = e.message
   }
 })
 onUnmounted(() => document.body.classList.remove('no-scroll'))
 
-function next() {
-  if (shown.value < cards.value.length) shown.value++
-  else stage.value = 'done'
+async function advance() {
+  if (walk.value) return
+  if (shown.value >= cards.value.length) {
+    stage.value = 'done'
+    return
+  }
+  const c = cards.value[shown.value]
+  if (!reduceMotion && isPull(c) && !walked.has(shown.value)) {
+    walked.add(shown.value)
+    await walkout(c)
+  }
+  shown.value++
 }
 </script>
 
@@ -171,6 +229,37 @@ function next() {
 .big { padding: 14px; font-size: 1.05rem; }
 .err { position: absolute; left: 16px; right: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); background: #b3261e; padding: 12px; border-radius: 12px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 
+/* walkout */
+.walkout { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; overflow: hidden; cursor: pointer;
+  --a: #ffd54a; --b: #fff; background: #000; animation: wdark 0.35s ease-out; }
+.walkout.w-platinum { --a: #9fe6ff; --b: #ffc6f0; }
+.walkout.w-totw { --a: #ffffff; --b: #d9a845; }
+.walkout.w-diamond { --a: #7fd8ff; --b: #ffffff; }
+.walkout.w-special { --a: #ffd54a; --b: #ff9ad5; }
+.beams { position: absolute; inset: 0; pointer-events: none; }
+.beams i { position: absolute; top: -10%; bottom: -10%; width: 7vw; left: calc((var(--i) - 1) * 11vw); transform: skewX(-12deg) scaleY(0);
+  background: linear-gradient(to bottom, transparent, var(--a), transparent); opacity: 0.55; filter: blur(2px);
+  animation: beam 0.8s calc(var(--i) * 45ms) ease-out forwards; }
+.p-clue .beams i, .p-name .beams i, .p-slam .beams i { animation: beam 0.8s calc(var(--i) * 45ms) ease-out forwards, sway 1.6s calc(var(--i) * 80ms) ease-in-out infinite alternate; }
+.clue { position: relative; max-width: 94vw; font-size: clamp(1.3rem, 7vw, 3rem); font-weight: 900; letter-spacing: 0.1em; text-align: center; padding: 0 8px; overflow-wrap: anywhere;
+  color: #fff; text-shadow: 0 0 18px var(--a), 0 0 42px var(--a), 0 0 80px var(--b); animation: clue 0.62s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.wname { position: relative; max-width: 94vw; font-size: clamp(1.7rem, 9vw, 3.8rem); overflow-wrap: anywhere; font-weight: 900; text-transform: uppercase; text-align: center; padding: 0 12px;
+  letter-spacing: 0.04em; color: #fff; text-shadow: 0 0 20px var(--a), 0 0 60px var(--a), 0 4px 0 rgb(0 0 0 / 0.5);
+  animation: wname 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.wname.slam { animation: slam 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.shock { position: absolute; left: 50%; top: 50%; width: 30vmin; height: 30vmin; margin: -15vmin 0 0 -15vmin; border-radius: 50%;
+  border: 6px solid var(--a); box-shadow: 0 0 40px var(--a), inset 0 0 40px var(--b); animation: shock 0.75s ease-out forwards; }
+.p-slam { animation: wflash 0.75s ease-out; }
+.skip { position: absolute; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; margin: 0;
+  font-size: 0.75rem; color: rgb(255 255 255 / 0.55); letter-spacing: 0.08em; }
+@keyframes wdark { from { background: #fff; } to { background: #000; } }
+@keyframes beam { to { transform: skewX(-12deg) scaleY(1); } }
+@keyframes sway { to { opacity: 0.2; transform: skewX(-12deg) scaleY(1) translateX(2vw); } }
+@keyframes clue { 0% { transform: scale(2.4); opacity: 0; filter: blur(8px); letter-spacing: 0.4em; } 45% { opacity: 1; filter: blur(0); } 100% { transform: scale(1); letter-spacing: 0.1em; } }
+@keyframes wname { from { transform: translateY(24px) scale(0.6); opacity: 0; } }
+@keyframes slam { 0% { transform: scale(1); } 35% { transform: scale(1.35); filter: brightness(2.5); } 100% { transform: scale(1); } }
+@keyframes shock { from { transform: scale(0.2); opacity: 1; } to { transform: scale(7); opacity: 0; } }
+@keyframes wflash { 0% { background: #fff; } 100% { background: #000; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes charge { 0% { transform: scale(1); } 60% { transform: scale(1.04) rotate(-2deg); } 75% { transform: scale(1.06) rotate(3deg); } 88% { transform: scale(1.08) rotate(-4deg); } 100% { transform: scale(1.1) rotate(0); } }
 @keyframes build { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1.2); } }

@@ -27,6 +27,16 @@ export const RELEASES = [
         text: 'Le bustine regalate ogni giorno si accumulano fino a 4: se ne hai già 4 da aprire, quella nuova non arriva finché non ne apri una. Non si recuperano i giorni saltati. Le bustine per le giocate vinte e quelle in regalo dell\'admin arrivano sempre.',
       },
       {
+        icon: '🤝',
+        title: 'Scambi anche per il Team of the Week',
+        text: 'In Scambi c\'è il nuovo tasto «🌟 TOTW»: un tuo doppione di una carta del Team of the Week per un doppione di un compagno, anche di settimane o giocatori diversi. Le proposte ricevute mostrano la partita e la volta numero quanto.',
+      },
+      {
+        icon: '🎬',
+        title: 'Walkout per le carte rare',
+        text: 'Quando nella bustina c\'è una carta rara (platino, Team of the Week, edizione speciale, maglia diamante o figurina extra) parte il walkout: buio, raggi di luce, tre indizi (tipo di carta, ruolo, numero), il nome e poi l\'impatto. Tocca per saltarlo.',
+      },
+      {
         icon: 'ℹ️',
         title: 'Probabilità in un pop-up',
         text: 'Toccando «Probabilità» sulla bustina si apre un pop-up fermo al centro, con le percentuali ben leggibili. La pagina sotto non scorre.',

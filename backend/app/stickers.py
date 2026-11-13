@@ -819,23 +819,38 @@ def answer_trade(user, trade_id, accept):
     if not Trade.query.filter(Trade.id == trade.id, Trade.status == "pending").update(
             {Trade.status: "accepted"}, synchronize_session=False):
         raise ValueError("Questo scambio è già chiuso")
-    give = _row(trade.from_user_id, trade.give_player_id, trade.rarity)
-    want = _row(trade.to_user_id, trade.want_player_id, trade.rarity)
+    if trade.kind == "totw":
+        give = _crow(trade.from_user_id, trade.give_card_id)
+        want = _crow(trade.to_user_id, trade.want_card_id)
+    else:
+        give = _row(trade.from_user_id, trade.give_player_id, trade.rarity)
+        want = _row(trade.to_user_id, trade.want_player_id, trade.rarity)
     if not give or give.count < 2 or not want or want.count < 2:
         trade.status = "cancelled"
         db.session.commit()
         raise ValueError("Uno dei due doppioni non c'è più: lo scambio è decaduto")
-    _move(trade.from_user_id, trade.to_user_id, trade.give_player_id, trade.rarity)
-    _move(trade.to_user_id, trade.from_user_id, trade.want_player_id, trade.rarity)
+    if trade.kind == "totw":
+        _move_card(trade.from_user_id, trade.to_user_id, trade.give_card_id)
+        _move_card(trade.to_user_id, trade.from_user_id, trade.want_card_id)
+    else:
+        _move(trade.from_user_id, trade.to_user_id, trade.give_player_id, trade.rarity)
+        _move(trade.to_user_id, trade.from_user_id, trade.want_player_id, trade.rarity)
     trade.status = "accepted"
     return trade
 
 
-def trade_dict(t, names):
-    return {"id": t.id, "from": {"id": t.from_user_id, "name": t.from_user.name},
+def trade_dict(t, names, cards=None, me=None):
+    """cards: {id carta: ExpansionCard} per gli scambi del Team of the Week; me: chi guarda (per «ce l'hai già»)."""
+    def side(player_id, card_id):
+        if t.kind == "totw" and card_id in (cards or {}):
+            info = totw_card_info(cards[card_id])
+            have = bool(me and (_crow(me, card_id) or UserExpansionCard(count=0)).count > 0)
+            return {"id": card_id, "name": f"{names.get(info['player_id'], '?')} ★{info['nth']}", "player_id": info["player_id"],
+                    "special": info, "have": have}
+        return {"id": player_id, "name": names.get(player_id, "?"), "player_id": player_id, "special": None}
+    return {"id": t.id, "kind": t.kind, "from": {"id": t.from_user_id, "name": t.from_user.name},
             "to": {"id": t.to_user_id, "name": t.to_user.name}, "rarity": t.rarity,
-            "give": {"id": t.give_player_id, "name": names.get(t.give_player_id, "?")},
-            "want": {"id": t.want_player_id, "name": names.get(t.want_player_id, "?")},
+            "give": side(t.give_player_id, t.give_card_id), "want": side(t.want_player_id, t.want_card_id),
             "status": t.status, "created_at": t.created_at.isoformat() + "Z"}
 
 
@@ -843,9 +858,91 @@ def trades_of(user):
     names = {p.id: p.name for p in Player.query}
     q = Trade.query.filter((Trade.from_user_id == user.id) | (Trade.to_user_id == user.id)).order_by(Trade.id.desc())
     rows = q.limit(40).all()
-    return {"incoming": [trade_dict(t, names) for t in rows if t.to_user_id == user.id and t.status == "pending"],
-            "outgoing": [trade_dict(t, names) for t in rows if t.from_user_id == user.id and t.status == "pending"],
-            "history": [trade_dict(t, names) for t in rows if t.status != "pending"][:15]}
+    ids = {x for t in rows for x in (t.give_card_id, t.want_card_id) if x}
+    cards = {c.id: c for c in ExpansionCard.query.filter(ExpansionCard.id.in_(ids or [0]))}
+    d = lambda t: trade_dict(t, names, cards, user.id)
+    return {"incoming": [d(t) for t in rows if t.to_user_id == user.id and t.status == "pending"],
+            "outgoing": [d(t) for t in rows if t.from_user_id == user.id and t.status == "pending"],
+            "history": [d(t) for t in rows if t.status != "pending"][:15]}
+
+
+# ---------- scambi del Team of the Week ----------
+# Una carta del Team of the Week si scambia con un'altra carta del Team of the Week: un tuo doppione per un doppione
+# di un compagno, come per le figurine normali. Carte di settimane e giocatori diversi vanno bene.
+
+def _crow(user_id, card_id):
+    return UserExpansionCard.query.filter_by(user_id=user_id, card_id=card_id).first()
+
+
+def _totw_cards():
+    exps = Expansion.query.filter(Expansion.kind == "totw", Expansion.confirmed_at.isnot(None)).all()
+    return {c.id: c for e in exps for c in e.cards}
+
+
+def totw_card_info(card):
+    e = card.expansion
+    m = e.match
+    return {"id": card.id, "theme": "totw", "player_id": card.player_id, "title": card.title, "name": e.name,
+            "image_url": f"/media/{card.image}" if card.image else None, "nth": card.nth or 1,
+            "match": f"vs {m.opponent.name}" if m else e.name}
+
+
+def totw_market(user):
+    """Per proporre uno scambio del Team of the Week: i miei doppioni, i mancanti e i doppioni dei compagni."""
+    cards = _totw_cards()
+    owned = {}
+    for r in UserExpansionCard.query.filter(UserExpansionCard.card_id.in_(list(cards) or [0])):
+        owned.setdefault(r.user_id, {})[r.card_id] = r.count
+    mine = owned.get(user.id, {})
+    my_dupes = sorted(c for c, n in mine.items() if n >= 2)
+    others = []
+    for u in User.query.filter(User.id != user.id).order_by(User.name):
+        theirs = owned.get(u.id, {})
+        dupes = sorted(c for c, n in theirs.items() if n >= 2)
+        if dupes:
+            others.append({"user_id": u.id, "name": u.name, "dupes": dupes, "has": sorted(c for c, n in theirs.items() if n > 0),
+                           "useful": [c for c in dupes if mine.get(c, 0) == 0],
+                           "useful_for_them": [c for c in my_dupes if theirs.get(c, 0) == 0]})
+    others.sort(key=lambda o: (-len(o["useful"]), o["name"].lower()))
+    return {"kind": "totw", "cards": {str(c.id): totw_card_info(c) for c in cards.values()},
+            "my_dupes": my_dupes, "my_counts": {str(c): n for c, n in mine.items()},
+            "missing": sorted(c for c in cards if mine.get(c, 0) == 0), "others": others}
+
+
+def _move_card(from_id, to_id, card_id):
+    src = _crow(from_id, card_id)
+    src.count -= 1
+    dst = _crow(to_id, card_id)
+    if dst:
+        dst.count += 1
+    else:
+        db.session.add(UserExpansionCard(user_id=to_id, card_id=card_id, count=1))
+
+
+def propose_totw_trade(user, to_user_id, give, want):
+    other = db.session.get(User, int(to_user_id or 0))
+    if not other or other.id == user.id:
+        raise ValueError("Scegli un compagno")
+    cards = _totw_cards()
+    give, want = int(give or 0), int(want or 0)
+    if give not in cards or want not in cards:
+        raise ValueError("Carta non valida")
+    if give == want:
+        raise ValueError("Scegli due carte diverse")
+    mine, theirs = _crow(user.id, give), _crow(other.id, want)
+    if not mine or mine.count < 2:
+        raise ValueError("Puoi offrire solo un tuo doppione")
+    if not theirs or theirs.count < 2:
+        raise ValueError(f"{other.name} non ha più quel doppione")
+    pending = Trade.query.filter_by(from_user_id=user.id, status="pending")
+    if pending.count() >= MAX_PENDING_TRADES:
+        raise ValueError(f"Hai già {MAX_PENDING_TRADES} proposte in attesa: aspetta una risposta o ritirane una")
+    if pending.filter_by(to_user_id=other.id, kind="totw", give_card_id=give, want_card_id=want).first():
+        raise ValueError("Questa proposta l'hai già fatta")
+    trade = Trade(from_user_id=user.id, to_user_id=other.id, rarity=3, kind="totw", give_card_id=give, want_card_id=want,
+                  give_player_id=cards[give].player_id, want_player_id=cards[want].player_id)
+    db.session.add(trade)
+    return trade
 
 
 # ---------- bonus sulle scommesse ----------

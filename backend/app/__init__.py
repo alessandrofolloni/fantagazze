@@ -14,6 +14,7 @@ def _add_missing_columns():
         "user": {"is_scorer": "BOOLEAN NOT NULL DEFAULT false", "player_id": "INTEGER REFERENCES player(id)", "token_version": "INTEGER NOT NULL DEFAULT 0",
                  "privacy_accepted_at": "DATETIME", "privacy_version": "VARCHAR(10)"},
         "bet": {"boost": "INTEGER", "boost_pct": "INTEGER"},
+        "trade": {"kind": "VARCHAR(8) NOT NULL DEFAULT 'sticker'", "give_card_id": "INTEGER", "want_card_id": "INTEGER"},
         "pack": {"expansion_id": "INTEGER"},
         "expansion": {"packs_per_day": "INTEGER NOT NULL DEFAULT 1", "cards_per_pack": "INTEGER NOT NULL DEFAULT 1",
                       "kind": "VARCHAR(10) NOT NULL DEFAULT 'limited'", "match_id": "INTEGER", "drop_pct": "INTEGER NOT NULL DEFAULT 0",
