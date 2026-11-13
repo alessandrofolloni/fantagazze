@@ -71,12 +71,13 @@
           v-for="o in g.options"
           :key="o.id"
           class="option card"
-          :class="[o.outcome, { mine: o.my_bet }]"
-          :disabled="!data.accepting_bets || !!o.my_bet"
+          :class="[o.outcome, { mine: o.my_bet, inmulti: o.in_multiple }]"
+          :disabled="!data.accepting_bets || !!o.my_bet || o.in_multiple"
           @click="selected = o"
         >
           <div class="grow">
             <div class="label">{{ o.label }}</div>
+            <div v-if="o.in_multiple" class="small mine-line">🧩 È in una tua multipla: da sola non si gioca</div>
             <div v-if="o.proposed_by" class="small muted">💡 proposta da {{ o.proposed_by }}</div>
             <div v-if="store.slip.some((x) => x.id === o.id)" class="small in-slip">🧩 nella tua multipla</div>
             <div v-if="o.my_bet" class="small mine-line">
@@ -201,6 +202,7 @@ onUnmounted(() => clearInterval(timer))
 }
 .option:disabled { opacity: 1; cursor: default; }
 .option.mine { border-color: var(--yellow); }
+.option.inmulti { opacity: 0.6; }
 .option.won { border-color: var(--green); }
 .option.lost { opacity: 0.65; }
 .label { font-weight: 600; }

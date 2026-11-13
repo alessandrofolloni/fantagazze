@@ -725,7 +725,8 @@ def list_expansions():
     exps = Expansion.query.order_by(Expansion.starts_on.desc(), Expansion.id.desc()).all()
     done = {e.match_id for e in exps if e.kind == "totw"}
     settled = Match.query.filter(Match.status == "settled", Match.is_test.is_(False)).order_by(Match.starts_at.desc()).limit(10)
-    matches = [{"id": m.id, "label": f"vs {m.opponent.name} ({m.sets_won}-{m.sets_lost})", "has_totw": m.id in done}
+    matches = [{"id": m.id, "label": f"vs {m.opponent.name} ({m.sets_won}-{m.sets_lost})", "has_totw": m.id in done,
+                "players": [s.player_id for s in m.stats if s.played]}
                for m in settled]
     return jsonify(expansions=[expansion_dict(e, admin=True) for e in exps], themes=THEMES, totw_matches=matches)
 
@@ -738,7 +739,8 @@ def propose_totw():
     match = db.get_or_404(Match, int(_body().get("match_id") or 0))
     if match.status != "settled":
         raise ValueError("Il Team of the Week si fa a giornata chiusa")
-    exp = stickers.propose_totw(match)
+    ids = _body().get("player_ids")
+    exp = stickers.set_totw(match, ids) if ids else stickers.propose_totw(match)
     if not exp:
         raise ValueError("Nel referto non c'è nessuno che ha giocato")
     db.session.commit()

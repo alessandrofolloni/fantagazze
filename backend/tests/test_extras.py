@@ -326,3 +326,29 @@ def test_player_link_and_my_stats(client, admin, seeded):
     # eliminando il giocatore il collegamento sparisce, senza errori
     assert client.delete(f"/api/admin/players/{a.id}", headers=admin).status_code == 200
     assert me(luigi)["player_id"] is None
+
+
+def test_single_and_multiple_never_share_an_option(client, admin, seeded):
+    """Una scommessa o è in una multipla o è giocata da sola: mai tutte e due, in nessun ordine."""
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    a, b, c = _opts(mid, "custom", "team_aces_min", "win")
+    single = lambda o, h=mario: client.post("/api/bets", headers=h, json={"option_id": o.id, "stake": 50})
+    multi = lambda ids: client.post("/api/multiples", headers=mario, json={"option_ids": [o.id for o in ids], "stake": 100})
+    detail = lambda: {o["id"]: o for o in client.get(f"/api/matches/{mid}", headers=mario).json["options"]}
+    assert not any(o["in_multiple"] for o in detail().values())
+    # multipla prima: la singola sulle stesse scommesse è rifiutata, quella su un'altra no
+    m = multi([a, b])
+    assert m.status_code == 201
+    assert single(a).status_code == 400 and single(b).status_code == 400
+    assert detail()[a.id]["in_multiple"] and detail()[b.id]["in_multiple"] and not detail()[c.id]["in_multiple"]
+    assert single(c).status_code == 201
+    # singola prima: la multipla con quella scommessa è rifiutata
+    assert multi([c, a]).status_code == 400
+    # annullando la multipla (fino all'inizio) le scommesse tornano libere
+    assert client.delete(f"/api/multiples/{m.json['multiple']['id']}", headers=mario).status_code == 200
+    assert not detail()[a.id]["in_multiple"]
+    assert single(a).status_code == 201
+    # un altro utente non è toccato dalla multipla di Mario
+    luigi = register(client, "luigi@test.it", "Luigi")
+    assert single(b, luigi).status_code == 201

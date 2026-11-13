@@ -669,3 +669,28 @@ def test_admin_creates_fixed_extra_cards_with_chances(client, admin, seeded, mon
     assert client.delete(f"/api/admin/extras/{cid}", headers=admin).status_code == 200
     assert ExtraCard.query.count() == 0 and UserExtraCard.query.count() == 0
     assert client.get("/api/stickers", headers=mario).json["extras"] == []
+
+
+def test_team_of_the_week_manual_pick(client, admin, seeded):
+    ps = [p for p in stickers.collectable_players() if p.role != "A"]
+    a, b, c = (p.id for p in ps[:3])
+    mid = _totw_match(client, admin, {a: 15, b: 9, c: 4})
+    data = client.get("/api/admin/expansions", headers=admin).json
+    played = next(m for m in data["totw_matches"] if m["id"] == mid)["players"]
+    assert set(played) == {a, b, c}  # nel menu solo chi ha giocato quella partita
+    pick = lambda ids: client.post("/api/admin/totw", headers=admin, json={"match_id": mid, "player_ids": ids})
+    assert pick([a, b, c]).status_code == 400  # sempre 2: né di più
+    assert pick([c]).status_code == 400  # né di meno
+    assert pick([a, 999999]).status_code == 400  # giocatore che non esiste
+    res = pick([a, c])  # scelti a mano al posto dei 2 migliori
+    assert res.status_code == 200 and [x["player_id"] for x in res.json["expansion"]["cards"]] == [a, c]
+    res = pick([b, c])  # si può rifare finché non è confermato
+    assert [x["player_id"] for x in res.json["expansion"]["cards"]] == [b, c]
+    # non si pubblica con meno di 2 giocatori
+    exp_id, first = res.json["expansion"]["id"], res.json["expansion"]["cards"][0]["id"]
+    client.delete(f"/api/admin/expansions/{exp_id}/cards/{first}", headers=admin)
+    assert client.post(f"/api/admin/expansions/{exp_id}/publish", headers=admin).status_code == 400
+    res = pick([b, c])
+    assert len([e for e in client.get("/api/admin/expansions", headers=admin).json["expansions"] if e["kind"] == "totw"]) == 1
+    client.post(f"/api/admin/expansions/{res.json['expansion']['id']}/publish", headers=admin)
+    assert pick([a]).status_code == 400  # confermato: non si cambia più

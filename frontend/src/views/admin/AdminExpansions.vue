@@ -23,8 +23,16 @@
           <option :value="null" disabled>Proponi da una partita chiusa…</option>
           <option v-for="m in totwMatches" :key="m.id" :value="m.id">{{ m.label }}{{ m.has_totw ? ' · già fatto' : '' }}</option>
         </select>
-        <button class="btn-light btn-small" :disabled="!totwMatch || busy">Proponi</button>
+        <button class="btn-light btn-small" :disabled="!totwMatch || busy || picked.length === 1">{{ picked.length ? 'Crea con i miei 2' : 'Proponi' }}</button>
       </form>
+      <div v-if="totwMatch" class="small" style="margin-top: 8px">
+        <b>Scegli tu i 2</b> <span class="muted">· lascia vuoto per la proposta automatica</span>
+        <div class="row wrap" style="gap: 8px; margin-top: 4px">
+          <label v-for="p in pickable" :key="p.id" class="row" style="margin: 0; gap: 4px">
+            <input v-model="picked" type="checkbox" :value="p.id" :disabled="picked.length >= 2 && !picked.includes(p.id)" /> {{ p.name }}
+          </label>
+        </div>
+      </div>
     </div>
     <div v-for="e in totws" :key="e.id" class="card exp totw" :class="{ draft: e.status === 'da_confermare' }">
       <div class="row between">
@@ -164,6 +172,12 @@ const limited = computed(() => expansions.value.filter((e) => e.kind !== 'totw')
 const totws = computed(() => expansions.value.filter((e) => e.kind === 'totw'))
 const totwMatches = ref([])
 const totwMatch = ref(null)
+const picked = ref([])
+// per scegliere a mano: solo chi ha giocato quella partita
+const pickable = computed(() => {
+  const played = totwMatches.value.find((m) => m.id === totwMatch.value)?.players || []
+  return players.value.filter((p) => !played.length || played.includes(p.id))
+})
 const themes = ref({})
 const players = ref([])
 const error = ref('')
@@ -208,8 +222,9 @@ const create = () =>
 const toggle = (e) => run(() => api(`/admin/expansions/${e.id}`, { method: 'PUT', body: { active: !e.active } }), e.active ? 'Sospesa' : 'Riattivata')
 const proposeTotw = () =>
   run(async () => {
-    await api('/admin/totw', { method: 'POST', body: { match_id: totwMatch.value } })
+    await api('/admin/totw', { method: 'POST', body: { match_id: totwMatch.value, player_ids: picked.value } })
     totwMatch.value = null
+    picked.value = []
   }, 'Team of the Week proposto: controllalo e pubblicalo')
 const publishTotw = (e) => run(() => api(`/admin/expansions/${e.id}/publish`, { method: 'POST' }), 'Pubblicato: ora si trova nelle bustine')
 const setTotw = (e, body) => run(() => api(`/admin/expansions/${e.id}`, { method: 'PUT', body }), 'Salvato')

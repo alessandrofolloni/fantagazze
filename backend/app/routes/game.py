@@ -198,8 +198,13 @@ def match_detail(match_id):
     reveal = not match.accepting_bets  # chi ha giocato cosa si vede solo a scommesse chiuse
     options = []
     levels = stickers.boost_levels(g.user.id) if features.on("stickers") else {}
+    # scommesse della partita che l'utente ha già dentro una multipla in corso: da sole non si giocano
+    in_multiple = {leg.option_id for leg in MultipleLeg.query.join(Multiple, MultipleLeg.multiple_id == Multiple.id)
+                   .filter(Multiple.user_id == g.user.id, Multiple.status == "pending",
+                           MultipleLeg.option_id.in_([o.id for o in match.options] or [0]))}
     for option in match.options:
         data = option.to_dict()
+        data["in_multiple"] = option.id in in_multiple
         rarity, pct, odds, special = stickers.boost_for(g.user.id, option, levels)
         if rarity is not None:  # la mia figurina del giocatore: quota maggiorata solo per me
             data["boost"] = {"rarity": rarity, "pct": pct, "odds": odds, "special": special}

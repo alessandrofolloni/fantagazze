@@ -30,7 +30,9 @@
         <strong>{{ formatPoints(potential) }} pt</strong>
       </div>
 
-      <button class="btn-block btn-yellow" :disabled="loading || !valid">
+      <p v-if="inSlip" class="small muted" style="margin: 8px 0">🧩 Questa scommessa è nella multipla che stai preparando: non si gioca anche da sola.
+        Toglila dalla multipla se vuoi puntarla singola.</p>
+      <button class="btn-block btn-yellow" :disabled="loading || !valid || inSlip">
         {{ loading ? 'Invio…' : `Punta ${formatPoints(stake || 0)} punti` }}
       </button>
       <button type="button" class="btn-block btn-light" style="margin-top: 8px" :disabled="!!slipBlock" :title="slipBlock" @click="addToSlip">
@@ -71,6 +73,7 @@ const RARITY = ['di bronzo', "d'argento", "d'oro", 'di platino']
 const potential = computed(() => (valid.value ? Math.round(stake.value * odds.value) : 0))
 
 const slipBlock = computed(() => slipProblem(props.option))
+const inSlip = computed(() => store.slip.some((o) => o.id === props.option.id))
 function addToSlip() {
   const o = props.option
   store.slip.push({ id: o.id, label: o.label, odds: o.odds, match_id: o.match_id, template: o.template, player_id: o.player_id })
@@ -78,6 +81,7 @@ function addToSlip() {
 }
 
 async function place() {
+  if (inSlip.value) return
   error.value = ''
   loading.value = true
   try {

@@ -1029,13 +1029,32 @@ def propose_totw(match):
     return exp
 
 
+def set_totw(match, player_ids):
+    """Team of the Week scelto a mano dall'admin: sempre 2 giocatori della squadra."""
+    ids = list(dict.fromkeys(int(x) for x in player_ids))
+    players = Player.query.filter(Player.id.in_(ids)).all() if ids else []
+    if len(players) != len(ids) or len(ids) != TOTW_SIZE:
+        raise ValueError(f"Il Team of the Week ha sempre {TOTW_SIZE} giocatori: scegline {TOTW_SIZE} della squadra")
+    exp = Expansion.query.filter_by(kind="totw", match_id=match.id).first()
+    if exp and exp.confirmed_at:
+        raise ValueError("Questo Team of the Week è già confermato")
+    if not exp:
+        day = _today()
+        exp = Expansion(kind="totw", match_id=match.id, theme="totw", active=False, starts_on=day, ends_on=day,
+                        packs_per_day=0, cards_per_pack=1, drop_pct=TOTW_DROP_PCT,
+                        name=f"Team of the Week vs {match.opponent.name}"[:60])
+        db.session.add(exp)
+    exp.cards = [ExpansionCard(player_id=pid, title="") for pid in ids]
+    return exp
+
+
 def publish_totw(exp):
     """L'admin conferma: da ora il Team of the Week si trova nelle bustine. Ogni carta segna la volta numero
     quanto per quel giocatore (contando i Team of the Week già pubblicati)."""
     if exp.kind != "totw":
         raise ValueError("Non è un Team of the Week")
-    if not exp.cards:
-        raise ValueError("Scegli almeno un giocatore")
+    if len(exp.cards) != TOTW_SIZE:
+        raise ValueError(f"Il Team of the Week ha sempre {TOTW_SIZE} giocatori: ora ne ha {len(exp.cards)}")
     if not exp.confirmed_at:
         for card in exp.cards:
             card.nth = 1 + db.session.query(ExpansionCard.id).join(Expansion).filter(
