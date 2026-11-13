@@ -155,6 +155,14 @@ Ogni giocatore e l'allenatore hanno una figurina in 4 rarità, sempre più diffi
   - Senza foto la figurina resta grigia.
 - Le figurine si spengono in Admin → Funzioni.
 
+### Carte Icon
+
+Una rarità in più, le **leggende**: in Admin → Giocatori, riquadro **👑 Carte Icon**, si scrive il **nome** (non deve essere un giocatore attuale) e si carica l'**avatar**. La carta si crea da sola:
+
+- **grafica Icon:** fondo crema e oro con motivo a losanghe, cornice perlata con gemme dorate e un riflesso che scorre, marchio **ICON** in alto a sinistra e fascia chiara con il nome e «★ LEGGENDA ★»;
+- **avatar in bianco e nero** (con un velo caldo appena percettibile): lo sfondo verde o a tinta unita si toglie da solo e la maglia che c'è nell'avatar resta quella, senza sovrapporne altre. Una foto con lo sfondo pieno riempie la carta, sempre in bianco e nero;
+- **probabilità** scelta dall'admin (di base 0,3% a bustina, al massimo 20%): escono **in più** delle figurine normali, al massimo una Icon per bustina, con il walkout e una sezione «Icon» nell'album.
+
 ### Bonus sulle scommesse
 
 Chi ha la figurina di un giocatore vede le scommesse su di lui con la **quota maggiorata**: bronzo +5%, argento +10%, oro +15%, platino +25%. Conta solo la figurina migliore. Le carte delle edizioni speciali e del Team of the Week valgono come un oro (+15%). La quota maggiorata compare già nella pagina della partita e nella schedina, e resta fissata al momento della giocata. Le percentuali stanno in `backend/app/stickers.py` (`BOOST_PCT`).

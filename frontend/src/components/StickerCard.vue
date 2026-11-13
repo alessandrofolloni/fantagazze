@@ -6,6 +6,7 @@
     <div class="frame">
       <div class="art">
         <div class="bg" />
+        <div v-if="icon" class="icon-mark" aria-hidden="true"><b>ICON</b><i>★</i></div>
         <img class="crest" src="/brand/logo-tondo.png" alt="" />
         <span v-if="owned && player.number != null" class="big-num">{{ player.number }}</span>
         <img v-if="owned && (special?.image_url || player.avatar_url)" class="who" :src="special?.image_url || player.avatar_url" :alt="player.name" loading="lazy" />
@@ -13,9 +14,10 @@
           <circle cx="50" cy="40" r="21" /><path d="M10 120 C12 84 30 72 50 72 C70 72 88 84 90 120 Z" />
         </svg>
         <span v-else class="q">?</span>
-        <div v-if="owned" class="band">
+        <!-- anche se non l'hai trovata, il nome c'è: così sai chi ti manca -->
+        <div class="band" :class="{ unknown: !owned }">
           <b>{{ special?.title || surname }}</b>
-          <span v-if="special" class="edition">{{ totw ? (small ? '★ TOTW' : '★ Team of the Week') : `${THEME_ICON[special.theme] || '✨'} ${special.name}` }}<i
+          <span v-if="special" class="edition">{{ totw ? (small ? '★ TOTW' : '★ Team of the Week') : icon ? '★ LEGGENDA ★' : `${THEME_ICON[special.theme] || '✨'} ${special.name}` }}<i
             v-if="special.nth > 1" class="nth" :title="`Team of the Week per la ${special.nth}ª volta`">{{ special.nth }}</i></span>
           <span v-else>{{ role }}</span>
         </div>
@@ -27,7 +29,7 @@
         <span v-if="isNew" class="new">NUOVA!</span>
         <i v-if="owned && rarity === 3" class="holo" />
       </div>
-      <CardFrame :rarity="rarity" :black="special?.theme === 'totw'" />
+      <CardFrame :rarity="rarity" :black="special?.theme === 'totw'" :icon="icon" />
       <i v-if="owned && rarity >= 1" class="sheen" />
       <template v-if="owned && rarity >= 2">
         <i v-for="n in rarity === 3 ? 7 : 4" :key="n" class="spark" :style="sparkStyle(n)" />
@@ -58,6 +60,7 @@ const RARITY = ['Bronzo', 'Argento', 'Oro', 'Platino']
 // immagine a tutta pagina (illustrazione piena): riempie la carta invece di stare al centro
 const fullArt = computed(() => !!props.special?.image_url?.includes('-full.'))
 const totw = computed(() => props.special?.theme === 'totw')
+const icon = computed(() => props.special?.theme === 'icon')
 const surname = computed(() => props.player.name || '')
 const role = computed(() => (props.player.role === 'A' ? 'Allenatore' : ROLES[props.player.role] || ''))
 // scintille in punti fissi della cornice, ognuna con il suo ritmo
@@ -141,6 +144,9 @@ const sparkStyle = (n) => {
 .missing .frame { filter: grayscale(0.9) brightness(0.6); animation: none; box-shadow: 0 2px 6px rgb(0 0 0 / 0.2); }
 .missing .art { background: #2c2f35; }
 .missing .bg { opacity: 0.25; }
+.missing .band { box-shadow: none; }
+.missing .band b { color: #3b3b3b; }
+.missing .q { z-index: 1; }
 .q { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2.6rem; font-weight: 900; color: #8a8f98; z-index: 2; }
 /* piccola (album) */
 .small .frame { border-radius: 4.6% / 3.3%; }
@@ -204,6 +210,31 @@ const sparkStyle = (n) => {
 .th-totw .band .edition { background: linear-gradient(90deg, #b8862b, #ffe9a8 45%, #d9a845 70%, #fff3c4); -webkit-background-clip: text;
   background-clip: text; color: transparent; }
 .th-totw.sticker .ribbon { color: var(--text); }
+/* ICON (stile leggende): crema e oro, avatar in bianco e nero stampato sulla carta, fascia chiara con filo dorato */
+.th-icon .frame { background: #8a6a22; --glow: rgb(255 236 170 / 0.85); }
+.th-icon .bg { background:
+  radial-gradient(ellipse at 50% 24%, rgb(255 255 255 / 0.95), transparent 58%),
+  repeating-linear-gradient(118deg, rgb(179 140 60 / 0.11) 0 2px, transparent 2px 16px),
+  repeating-linear-gradient(62deg, rgb(255 255 255 / 0.38) 0 1px, transparent 1px 22px),
+  linear-gradient(165deg, #fbf5e2 0%, #efe2bb 46%, #e4d29a 72%, #cdb676 100%); }
+.th-icon:not(.full) .who { mix-blend-mode: multiply; filter: drop-shadow(0 6px 8px rgb(70 48 10 / 0.3)); }
+.th-icon .ghost { fill: #c9b88a; }
+.th-icon .holo { display: none; }
+.th-icon .sheen { background: linear-gradient(105deg, transparent 38%, rgb(255 244 200 / 0.55) 47%, rgb(255 255 255 / 0.85) 50%, rgb(255 244 200 / 0.55) 53%, transparent 62%); background-size: 260% 100%; animation-duration: 3.6s; }
+.th-icon .spark { filter: drop-shadow(0 0 4px #ffe9a8); }
+.th-icon .band { background: linear-gradient(180deg, #fffdf5, #f1e4bd); border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(168 130 50 / 0.75), 0 3px 8px rgb(60 40 10 / 0.45); }
+.th-icon .band b { color: #2b2110; letter-spacing: 0.06em; }
+.th-icon .band .edition { color: #8c6a1f; letter-spacing: 0.18em; }
+.th-icon.sticker .ribbon { color: #a47c24; }
+.th-icon .dup { top: auto; bottom: 21%; left: 6%; right: auto; }
+.icon-mark { position: absolute; top: 4.5%; left: 6%; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; }
+.icon-mark b { font-size: 1.08rem; font-weight: 900; letter-spacing: 0.16em; padding: 0 0 2px 0.16em; border-bottom: 1px solid rgb(168 130 50 / 0.75);
+  background: linear-gradient(180deg, #a87818, #e8c766 48%, #8c6a1f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.icon-mark i { font-style: normal; font-size: 0.72rem; color: #b98a2a; }
+.small .icon-mark b { font-size: 0.6rem; letter-spacing: 0.1em; }
+.small .icon-mark i { font-size: 0.45rem; }
+
 .band .nth { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; margin-left: 0.5em; padding: 0 0.3em;
   border-radius: 999px; font-style: normal; font-weight: 900; letter-spacing: 0; vertical-align: middle;
   background: linear-gradient(135deg, #ffe9a8, #d9a845); color: #000; -webkit-text-fill-color: #000; }

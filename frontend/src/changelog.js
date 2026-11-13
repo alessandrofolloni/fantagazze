@@ -2,6 +2,40 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '3.5',
+    date: '2026-11-13',
+    title: 'Carte Icon',
+    items: [
+      {
+        icon: '👑',
+        title: 'Le carte Icon',
+        text: 'Una nuova rarità: le leggende. Carta crema e oro con cornice perlata, marchio ICON e avatar in bianco e nero. Escono in più nelle bustine normali (al massimo una per bustina), hanno il loro walkout e la loro sezione «Icon» nell\'album.',
+      },
+      {
+        icon: '🔎',
+        title: 'Il nome anche sulle carte che mancano',
+        text: 'Nell\'album, le carte non ancora trovate mostrano il nome del giocatore sotto il «?»: così sai subito chi ti manca. Vale per tutte: normali, Team of the Week, extra e Icon.',
+      },
+      {
+        icon: '📦',
+        title: 'Pagina Bustine sempre ferma',
+        text: 'La pagina delle bustine non scorre più: la bustina si adatta allo spazio, su qualsiasi schermo.',
+      },
+      {
+        icon: '🛠️',
+        title: 'Crea una Icon con nome e avatar',
+        admin: true,
+        text: 'In Admin → Giocatori, «Carte Icon»: scrivi il nome, carichi l\'avatar (con sfondo verde o a tinta unita si toglie da solo) e scegli la probabilità. La carta si crea da sola con i colori Icon e l\'avatar diventa in bianco e nero, mantenendo la sua maglia. Non deve essere un giocatore attuale.',
+      },
+      {
+        icon: '🖼️',
+        title: 'Figurine extra a tutta carta',
+        admin: true,
+        text: 'Le illustrazioni piene (con il loro sfondo) riempiono tutta la carta; il nome può andare su due righe. Per le figurine già caricate, ricarica l\'immagine.',
+      },
+    ],
+  },
+  {
     version: '3.4',
     date: '2026-11-13',
     title: 'Giocate più chiare e Team of the Week',

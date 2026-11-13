@@ -592,6 +592,7 @@ class ExtraCard(db.Model):
     title = db.Column(db.String(40), nullable=False)  # es. «Il Capitano»
     label = db.Column(db.String(30), default="", nullable=False)  # scritta piccola nella fascia, es. «Extra»
     image = db.Column(db.String(120))
+    kind = db.Column(db.String(8), default="extra", nullable=False)  # extra | icon (leggende, avatar in bianco e nero)
     # se è la versione speciale di un giocatore: compare con il suo nome e dà il bonus delle carte speciali su di lui
     player_id = db.Column(db.Integer, db.ForeignKey("player.id"))
     pct = db.Column(db.Float, default=0.5, nullable=False)  # probabilità (%) per bustina

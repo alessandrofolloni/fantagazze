@@ -49,8 +49,48 @@
       </filter>
     </defs>
 
+    <!-- ICON (stile leggende): perla e oro, incisioni finissime, gemme dorate agli angoli e un riflesso che scorre -->
+    <g v-if="icon">
+      <linearGradient :id="`${id}-ic`" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fffdf3" /><stop offset=".22" stop-color="#f2e4b8" /><stop offset=".45" stop-color="#c9a95a" />
+        <stop offset=".6" stop-color="#fff6d8" /><stop offset=".8" stop-color="#b08a38" /><stop offset="1" stop-color="#f4e8c2" />
+      </linearGradient>
+      <linearGradient :id="`${id}-icg`" x1="0" y1="0" x2="1" y2="0" spreadMethod="reflect">
+        <stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset=".47" stop-color="#fff" stop-opacity="0" />
+        <stop offset=".5" stop-color="#fff" stop-opacity=".85" /><stop offset=".53" stop-color="#fff" stop-opacity="0" />
+        <stop offset="1" stop-color="#fff" stop-opacity="0" />
+        <animateTransform attributeName="gradientTransform" type="translate" from="-1 0" to="1 0" dur="3.6s" repeatCount="indefinite" />
+      </linearGradient>
+      <radialGradient :id="`${id}-icgem`" cx=".35" cy=".3" r=".8">
+        <stop offset="0" stop-color="#fffbe8" /><stop offset=".4" stop-color="#e9c766" /><stop offset="1" stop-color="#7a5a14" />
+      </radialGradient>
+      <pattern :id="`${id}-icp`" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <path d="M0 6 H12 M6 0 V12" stroke="#8a6a22" stroke-width=".6" opacity=".32" /><circle cx="6" cy="6" r="1.1" fill="#fffbe8" opacity=".6" />
+      </pattern>
+      <rect x="2" y="2" width="296" height="416" rx="13" fill="none" stroke="#ffe9a8" stroke-width="5" opacity=".6" :filter="`url(#${id}-glow)`">
+        <animate attributeName="opacity" values=".3;.8;.3" dur="2.8s" repeatCount="indefinite" />
+      </rect>
+      <path :d="band(15)" :fill="`url(#${id}-ic)`" fill-rule="evenodd" />
+      <path :d="band(15)" :fill="`url(#${id}-icp)`" fill-rule="evenodd" />
+      <path :d="band(15)" :fill="`url(#${id}-icg)`" fill-rule="evenodd" />
+      <rect x="1.5" y="1.5" width="297" height="417" rx="13" fill="none" stroke="#6e531a" stroke-width="1.4" />
+      <rect x="6.5" y="6.5" width="287" height="407" rx="10" fill="none" stroke="#fff3c8" stroke-width=".9" opacity=".9" />
+      <rect x="15" y="15" width="270" height="390" rx="6" fill="none" stroke="#8a6a22" stroke-width="1.6" />
+      <rect x="19" y="19" width="262" height="382" rx="4" fill="none" stroke="#fff3c8" stroke-width=".8" opacity=".85" />
+      <g v-for="t in CORNERS" :key="t" :transform="t">
+        <path d="M2 2 L32 2 L22 12 L12 22 L2 32 Z" fill="#fffbe8" opacity=".35" />
+        <polygon points="14,4 24,14 14,24 4,14" :fill="`url(#${id}-icgem)`" stroke="#fff3c8" stroke-width="1" />
+        <polygon points="14,8 17,14 14,20 11,14" fill="#fffbe8" opacity=".7" />
+      </g>
+      <polygon points="150,2 160,10 150,18 140,10" :fill="`url(#${id}-icgem)`" stroke="#fff3c8" stroke-width="1" />
+      <polygon points="150,402 160,410 150,418 140,410" :fill="`url(#${id}-icgem)`" stroke="#fff3c8" stroke-width="1" />
+      <circle v-for="b in ['0s', '-3s']" :key="b" r="2.6" fill="#fff8d8" :filter="`url(#${id}-glow)`">
+        <animateMotion dur="6s" repeatCount="indefinite" :begin="b" path="M14 9 H286 Q291 9 291 14 V406 Q291 411 286 411 H14 Q9 411 9 406 V14 Q9 9 14 9 Z" />
+      </circle>
+    </g>
+
     <!-- NERO LUCENTE (Team of the Week): laccato nero con un riflesso che scorre e un filo bianco -->
-    <g v-if="black">
+    <g v-else-if="black">
       <linearGradient :id="`${id}-bk`" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="#000" /><stop offset=".3" stop-color="#2b2b2b" /><stop offset=".45" stop-color="#050505" />
         <stop offset=".7" stop-color="#3a3a3a" /><stop offset="1" stop-color="#000" />
@@ -146,7 +186,7 @@
 </template>
 
 <script setup>
-defineProps({ rarity: { type: Number, default: 0 }, black: Boolean })
+defineProps({ rarity: { type: Number, default: 0 }, black: Boolean, icon: Boolean })
 let counter = 0
 const id = `cf${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
 // angoli: il fregio è disegnato per l'angolo in alto a sinistra e poi specchiato

@@ -92,7 +92,7 @@ let skipWalkNow = null
 // una carta «pull»: platino, o una speciale uscita da una bustina normale (una bustina speciale ne ha sempre una:
 // lì lo fa solo la prima volta che la trovi)
 const isPull = (c) => !!c && (c.jersey || c.extra || (c.special && (!props.pack.expansion_id || c.new)) || (c.rarity >= 3 && !c.special))
-const toneOf = (c) => (c.special?.theme === 'totw' ? 'totw' : c.jersey || c.special?.theme === 'diamante' || c.extra ? 'diamond' : c.special ? 'special' : 'platinum')
+const toneOf = (c) => (c.special?.theme === 'icon' ? 'icon' : c.special?.theme === 'totw' ? 'totw' : c.jersey || c.special?.theme === 'diamante' || c.extra ? 'diamond' : c.special ? 'special' : 'platinum')
 const wpause = (ms) => Promise.race([wait(ms), new Promise((r) => (skipWalkNow = r))])
 function skipWalk() {
   skipWalkNow?.()
@@ -103,7 +103,7 @@ async function walkout(card) {
   const player = playerOf(card)
   const clues = [
     card.special ? (card.special.theme === 'totw' ? 'TEAM OF THE WEEK' : specialLabel(card.special).toUpperCase()) : 'PLATINO',
-    ROLES[player.role]?.toUpperCase() || (card.jersey ? 'MAGLIA DA GIOCO' : ''),
+    card.special?.theme === 'icon' ? 'LEGGENDA' : ROLES[player.role]?.toUpperCase() || (card.jersey ? 'MAGLIA DA GIOCO' : ''),
     player.number != null ? `N° ${player.number}` : '',
   ].filter(Boolean)
   const w = { tone: toneOf(card), phase: 'dark', i: 0, text: '', name: card.special?.title && !card.player_id ? card.special.title : player.name, skipped: false }
@@ -236,6 +236,7 @@ async function advance() {
 .walkout.w-totw { --a: #ffffff; --b: #d9a845; }
 .walkout.w-diamond { --a: #7fd8ff; --b: #ffffff; }
 .walkout.w-special { --a: #ffd54a; --b: #ff9ad5; }
+.walkout.w-icon { --a: #f3d98a; --b: #ffffff; }
 .beams { position: absolute; inset: 0; pointer-events: none; }
 .beams i { position: absolute; top: -10%; bottom: -10%; width: 7vw; left: calc((var(--i) - 1) * 11vw); transform: skewX(-12deg) scaleY(0);
   background: linear-gradient(to bottom, transparent, var(--a), transparent); opacity: 0.55; filter: blur(2px);

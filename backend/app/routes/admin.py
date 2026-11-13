@@ -262,7 +262,7 @@ def jersey_delete(kind):
 # ---------- Figurine extra ----------
 
 def _extra_dict(c):
-    return {"id": c.id, "title": c.title, "label": c.label, "pct": c.pct, "active": c.active, "player_id": c.player_id,
+    return {"id": c.id, "kind": c.kind, "title": c.title, "label": c.label, "pct": c.pct, "active": c.active, "player_id": c.player_id,
             "image_url": f"/media/{c.image}" if c.image else None}
 
 
@@ -298,18 +298,27 @@ def _apply_extra(card, data):
 def list_extras():
     from ..models import ExtraCard
     cards = ExtraCard.query.order_by(ExtraCard.id).all()
-    return jsonify(extras=[_extra_dict(c) for c in cards], max=stickers.MAX_EXTRAS, max_pct=stickers.MAX_JERSEY_PCT)
+    return jsonify(extras=[_extra_dict(c) for c in cards], max=stickers.MAX_EXTRAS, max_icons=stickers.MAX_ICONS,
+                   max_pct=stickers.MAX_JERSEY_PCT)
 
 
 @bp.post("/extras")
 @admin_required
 def create_extra():
-    """Nuova figurina extra, come le maglie diamante: poi si carica l'immagine e comincia a uscire nelle bustine."""
+    """Nuova figurina extra (come le maglie diamante) o carta Icon (kind="icon": solo nome e avatar): poi si carica
+    l'immagine e comincia a uscire nelle bustine."""
     from ..models import ExtraCard
-    if ExtraCard.query.count() >= stickers.MAX_EXTRAS:
-        raise ValueError(f"Al massimo {stickers.MAX_EXTRAS} figurine extra: togline una")
-    card = ExtraCard(title="", pct=0.5)
-    _apply_extra(card, {"label": "Extra", **_body()})
+    data = _body()
+    kind = "icon" if data.get("kind") == "icon" else "extra"
+    limit = stickers.MAX_ICONS if kind == "icon" else stickers.MAX_EXTRAS
+    if ExtraCard.query.filter_by(kind=kind).count() >= limit:
+        raise ValueError(f"Al massimo {limit} {'carte Icon' if kind == 'icon' else 'figurine extra'}: togline una")
+    card = ExtraCard(title="", pct=0.3 if kind == "icon" else 0.5, kind=kind)
+    if kind == "icon":
+        data = {k: v for k, v in data.items() if k not in ("label", "player_id")}  # il nome e l'avatar bastano
+        _apply_extra(card, data)
+    else:
+        _apply_extra(card, {"label": "Extra", **data})
     db.session.add(card)
     db.session.commit()
     return jsonify(extra=_extra_dict(card)), 201

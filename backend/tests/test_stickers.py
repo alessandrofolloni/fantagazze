@@ -838,3 +838,42 @@ def test_full_art_images_fill_the_card(client, admin, seeded):
     assert "-full." not in url2
     saved2 = Image.open(io.BytesIO(client.get(url2).data)).convert("RGBA")
     assert saved2.getpixel((3, 3))[3] == 0
+
+
+def test_icon_cards_black_and_white_with_only_name_and_avatar(client, admin, seeded, monkeypatch):
+    """Una carta Icon si crea con solo nome e avatar: l'avatar diventa bianco e nero (con la sua maglia), la carta
+    esce in più nelle bustine, al massimo una a bustina."""
+    from PIL import Image as PI
+    mario = register(client, "mario@test.it", "Mario")
+    assert client.post("/api/admin/extras", headers=mario, json={"kind": "icon", "title": "Zeta Leggenda"}).status_code == 403
+    assert client.post("/api/admin/extras", headers=admin, json={"kind": "icon", "title": "x"}).status_code == 400
+    res = client.post("/api/admin/extras", headers=admin, json={"kind": "icon", "title": "Zeta Leggenda", "label": "ignorata"})
+    assert res.status_code == 201 and res.json["extra"]["kind"] == "icon" and res.json["extra"]["label"] == ""
+    cid = res.json["extra"]["id"]
+    # avatar a colori su sfondo verde: sfondo tolto, soggetto in bianco e nero
+    img = PI.new("RGB", (400, 500), (0, 177, 64))
+    for x in range(100, 300):
+        for y in range(120, 500):
+            img.putpixel((x, y), (200, 30, 40))  # maglia rossa
+    for x in range(160, 240):
+        for y in range(40, 130):
+            img.putpixel((x, y), (230, 190, 160))  # volto
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    data = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    url = client.post(f"/api/admin/extras/{cid}/image", headers=admin, json={"image": data}).json["extra"]["image_url"]
+    out = PI.open(io.BytesIO(client.get(url).data)).convert("RGBA")
+    assert out.size == (720, 960) and out.getpixel((3, 3))[3] == 0  # sfondo tolto
+    opaque = [out.getpixel((x, y)) for x in range(0, 720, 20) for y in range(0, 960, 20) if out.getpixel((x, y))[3] == 255]
+    assert opaque and all(abs(r - g) < 14 and abs(g - b) < 22 for r, g, b, _ in opaque)  # in bianco e nero (velo caldo)
+    # esce nelle bustine e finisce nell'album con il tema Icon
+    from app.models import ExtraCard
+    ExtraCard.query.update({ExtraCard.pct: 100})
+    db.session.commit()
+    monkeypatch.setattr(stickers, "JERSEY_DROP_PCT", 0)
+    album = client.get("/api/stickers", headers=mario).json
+    assert any(o["kind"] == "icon" and o["name"] == "Zeta Leggenda" for o in album["special_odds"])
+    cards = client.post(f"/api/stickers/packs/{album['packs'][0]['id']}/open", headers=mario).json["cards"]
+    icon = next(c for c in cards if c.get("extra") == cid)
+    assert icon["special"]["theme"] == "icon" and icon["special"]["title"] == "Zeta Leggenda" and icon["player_id"] is None
+    assert [e["kind"] for e in client.get("/api/stickers", headers=mario).json["extras"]] == ["icon"]

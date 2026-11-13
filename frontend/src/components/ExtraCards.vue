@@ -58,7 +58,7 @@ async function run(fn) {
 const load = () =>
   run(async () => {
     const res = await api('/admin/extras')
-    cards.value = res.extras
+    cards.value = res.extras.filter((c) => c.kind !== 'icon')
     limit.value = res.max
     max.value = res.max_pct
   })

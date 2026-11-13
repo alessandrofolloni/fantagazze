@@ -118,14 +118,27 @@
       </details>
 
       <!-- figurine extra create dall'admin, al pari delle maglie -->
-      <details v-if="album.extras?.length" class="card exp th-diamante fold">
+      <details v-if="iconCards.length" class="card exp th-icon fold">
+        <summary class="row between">
+          <b>👑 Icon</b>
+          <span class="small">{{ iconCards.filter((x) => x.count).length }}/{{ iconCards.length }}</span>
+        </summary>
+        <div class="small exp-when">Le leggende: carte rarissime, escono in più nelle bustine normali.</div>
+        <div class="grid exp-grid">
+          <div v-for="x in iconCards" :key="x.id" class="cell">
+            <StickerCard :player="jerseyPlayer(x)" :rarity="3" :owned="x.count > 0" :count="x.count" small :special="x.special" />
+          </div>
+        </div>
+      </details>
+
+      <details v-if="extraCards.length" class="card exp th-diamante fold">
         <summary class="row between">
           <b>✨ Figurine extra</b>
-          <span class="small">{{ album.extras.filter((x) => x.count).length }}/{{ album.extras.length }}</span>
+          <span class="small">{{ extraCards.filter((x) => x.count).length }}/{{ extraCards.length }}</span>
         </summary>
         <div class="small exp-when">Rare: escono in più, ogni tanto, nelle bustine normali.</div>
         <div class="grid exp-grid">
-          <div v-for="x in album.extras" :key="x.id" class="cell">
+          <div v-for="x in extraCards" :key="x.id" class="cell">
             <StickerCard :player="x.player_id ? playerById(x.player_id) : jerseyPlayer(x)" :rarity="3" :owned="x.count > 0" :count="x.count" small :special="x.special" />
           </div>
         </div>
@@ -195,6 +208,8 @@ const album = ref(null)
 const error = ref('')
 const view = ref(-1)
 const detail = ref(null)
+const iconCards = computed(() => (album.value?.extras || []).filter((x) => x.kind === 'icon'))
+const extraCards = computed(() => (album.value?.extras || []).filter((x) => x.kind !== 'icon'))
 const swappable = computed(() => (album.value?.exchange || []).filter((e) => canSwap(e)))
 const wished = (pid, r) => !!album.value?.wishes?.some((w) => w.player_id === pid && w.rarity === r)
 async function toggleCardWish(c) {
@@ -319,6 +334,7 @@ onMounted(load)
 .exp.th-natale { border-color: #c0182f; background: linear-gradient(135deg, color-mix(in srgb, #1f7a3d 14%, var(--card)), var(--card)); }
 .exp.th-halloween { border-color: #ff7a00; } .exp.th-pasqua { border-color: #ffb6dc; } .exp.th-estate { border-color: #2bb3d9; } .exp.th-playoff { border-color: #d9a845; }
 .exp.th-totw { border-color: #000; background: linear-gradient(135deg, color-mix(in srgb, #000 12%, var(--card)), var(--card)); }
+.exp.th-icon { border-color: #b98a2a; background: linear-gradient(135deg, color-mix(in srgb, #f3e4b0 32%, var(--card)), var(--card)); }
 .exp.th-carnevale { border-color: #ff4fa3; } .exp.th-tots { border-color: #2f8bff; }
 .exp-when { margin: 4px 0 8px; color: var(--muted); }
 .exp-grid { margin-bottom: 0; }

@@ -47,7 +47,7 @@ onUnmounted(() => {
   document.body.classList.remove('no-scroll')
   window.removeEventListener('keydown', onKey)
 })
-const ICON = { totw: '⭐', edizione: '✨', diamante: '💎' }
+const ICON = { totw: '⭐', edizione: '✨', diamante: '💎', icon: '👑', extra: '✨' }
 const fmt = (v) => String(Math.round(v * 100) / 100).replace('.', ',')
 </script>
 

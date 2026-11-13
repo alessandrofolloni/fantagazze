@@ -408,7 +408,7 @@ def special_odds():
     out = [{"name": e.name, "pct": e.drop_pct, "kind": "totw" if e.kind == "totw" else "edizione"} for e in drop_pool()]
     if jersey_images():
         out.append({"name": "Maglia diamante", "pct": round(jersey_pct(), 2), "kind": "diamante"})
-    out += [{"name": c.title, "pct": round(c.pct, 2), "kind": "extra"} for c in extra_cards()]
+    out += [{"name": c.title, "pct": round(c.pct, 2), "kind": "icon" if c.kind == "icon" else "extra"} for c in extra_cards()]
     return out
 
 
@@ -459,9 +459,13 @@ def open_pack(pack):
     if images and _rng.uniform(0, 100) < jersey_pct():
         cards.append(give_jersey(pack.user_id, _rng.choice(sorted(images)), images))
     # figurine extra dell'admin: ognuna con la sua probabilità, al massimo due per bustina
-    got = 0
+    got = icons = 0
     for card in extra_cards():
-        if got < MAX_EXTRA_PER_PACK and _rng.uniform(0, 100) < card.pct:
+        if card.kind == "icon":  # le Icon: al massimo una per bustina, a parte dalle altre extra
+            if icons < MAX_ICON_PER_PACK and _rng.uniform(0, 100) < card.pct:
+                cards.append(give_extra(pack.user_id, card))
+                icons += 1
+        elif got < MAX_EXTRA_PER_PACK and _rng.uniform(0, 100) < card.pct:
             cards.append(give_extra(pack.user_id, card))
             got += 1
     pack.opened_at = utcnow()
@@ -587,6 +591,8 @@ def counters():
 # ---------- figurine extra ----------
 
 MAX_EXTRAS = 12  # figurine extra per squadra
+MAX_ICONS = 12  # carte Icon per squadra
+MAX_ICON_PER_PACK = 1
 MAX_EXTRA_PER_PACK = 2
 
 
@@ -597,9 +603,10 @@ def extra_cards():
 
 
 def extra_card(card, new=False):
-    return {"extra": card.id, "player_id": card.player_id, "rarity": 3, "new": new,
-            "special": {"theme": "diamante", "name": card.label or "Extra", "title": card.title,
-                        "image_url": f"/media/{card.image}" if card.image else None}}
+    icon = card.kind == "icon"
+    return {"extra": card.id, "kind": card.kind, "player_id": None if icon else card.player_id, "rarity": 3, "new": new,
+            "special": {"theme": "icon" if icon else "diamante", "name": "ICON" if icon else (card.label or "Extra"),
+                        "title": card.title, "image_url": f"/media/{card.image}" if card.image else None}}
 
 
 def give_extra(user_id, card):
@@ -646,8 +653,33 @@ def prepare_card_image(image):
     return img, False
 
 
+def prepare_icon_image(image):
+    """Avatar di una carta Icon (720x960): sfondo tolto, soggetto grande in basso, in bianco e nero (con un velo
+    caldo appena percettibile, come le foto d'epoca). Se lo sfondo non si può togliere (foto piena) la foto intera
+    in bianco e nero riempie la carta. Restituisce (immagine, a tutta pagina)."""
+    from PIL import ImageEnhance
+    cut, how = remove_background(image)
+    size = (720, 960)
+    if not how and cut.getchannel("A").getextrema()[0] >= 250:
+        base, full = prepare_card_image(image)[0], True
+    else:
+        box = cut.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
+        if box:
+            cut = cut.crop(box)
+        subject = ImageOps.contain(cut, (size[0], int(size[1] * 0.92)), Image.LANCZOS)
+        base = Image.new("RGBA", size, (0, 0, 0, 0))
+        base.alpha_composite(subject, ((size[0] - subject.width) // 2, int(size[1] * 0.96) - subject.height))
+        full = False
+    alpha = base.getchannel("A")
+    gray = ImageOps.autocontrast(ImageOps.grayscale(base.convert("RGB")), cutoff=1)
+    gray = ImageEnhance.Contrast(gray).enhance(1.15)
+    tone = ImageOps.colorize(gray, black="#14110c", mid="#9d9484", white="#fbf8ee").convert("RGBA")
+    tone.putalpha(alpha)
+    return tone, full
+
+
 def save_extra_image(card, image):
-    img, full = prepare_card_image(image)
+    img, full = prepare_icon_image(image) if card.kind == "icon" else prepare_card_image(image)
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
     name = f"extras/{card.id}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}{FULL_ART if full else ''}.png"
