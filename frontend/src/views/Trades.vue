@@ -46,24 +46,53 @@
         </div>
       </div>
       <div class="card">
-        <b>2 · In cambio chiedi</b>
-        <p v-if="!data.market.others.length" class="small muted">Nessun compagno ha doppioni {{ RARITY[rarity].toLowerCase() }} in questo momento.</p>
-        <div v-for="o in data.market.others" :key="o.user_id" class="mate">
-          <div class="small"><b>{{ o.name }}</b> <span class="muted">· {{ o.useful.length ? `${o.useful.length} che ti mancano` : 'nessuna che ti manca' }}</span></div>
-          <div v-if="o.wants.length" class="small wish">♥ Cerca: {{ o.wants.map((p) => playerOf(p).name).join(', ') }}<template v-if="o.wants_from_me.length"> · <b>ce l'hai tu!</b></template></div>
-          <div class="small" :class="o.useful_for_them.length ? 'ok' : 'muted'">
-            {{ o.useful_for_them.length ? `🎁 Hai ${o.useful_for_them.length} ${o.useful_for_them.length === 1 ? 'doppione che gli manca' : 'doppioni che gli mancano'}` : 'Non hai doppioni che gli mancano' }}
+        <b>2 · Con chi scambi</b>
+        <p v-if="!data.market.others.length" class="small muted">Nessun compagno ha doppioni o desideri da mostrarti in questo momento.</p>
+        <template v-else>
+          <select v-model="mateId" class="mate-select" @change="want = null">
+            <option :value="null" disabled>Scegli un compagno…</option>
+            <option v-for="o in data.market.others" :key="o.user_id" :value="o.user_id">
+              {{ o.name }} · {{ o.useful.length ? `${o.useful.length} ti ${o.useful.length === 1 ? 'manca' : 'mancano'}` : 'niente che ti manca' }}{{ o.useful_for_them.length ? ` · ${o.useful_for_them.length} tuoi gli servono` : '' }}
+            </option>
+          </select>
+
+          <div v-if="mate" class="mate-panel">
+            <!-- cosa ha di doppio: ti manca in evidenza -->
+            <div class="small"><b>{{ mate.name }} ha di doppio</b>
+              <span class="muted">· {{ mate.useful.length ? `${mate.useful.length} che ti ${mate.useful.length === 1 ? 'manca' : 'mancano'}` : 'nessuna che ti manca' }}</span></div>
+            <p v-if="!mate.dupes.length" class="small muted">Non ha doppioni {{ RARITY[rarity].toLowerCase() }}.</p>
+            <div v-else class="strip">
+              <button v-for="pid in mate.dupes" :key="pid" class="pick" :class="{ on: want && want.player === pid, useful: mate.useful.includes(pid) }"
+                @click="want = { user: mate.user_id, player: pid, name: mate.name }">
+                <StickerCard :player="playerOf(pid)" :rarity="rarity" small />
+                <span v-if="mate.useful.includes(pid)" class="need">ti manca</span>
+              </button>
+            </div>
+
+            <!-- e a lui cosa manca tra i tuoi doppioni -->
+            <div class="line-info small" :class="mate.useful_for_them.length ? 'ok' : 'muted'">
+              <template v-if="mate.useful_for_them.length">
+                🎁 Tra i tuoi doppioni gli {{ mate.useful_for_them.length === 1 ? 'manca' : 'mancano' }}:
+                <b>{{ mate.useful_for_them.map((p) => playerOf(p).name).join(', ') }}</b>
+              </template>
+              <template v-else>Tra i tuoi doppioni non ce ne sono che gli mancano.</template>
+            </div>
+            <div v-if="give && mate.has.includes(give)" class="small warn">⚠️ {{ mate.name }} ha già {{ playerOf(give).name }}: difficile che accetti</div>
+            <div v-else-if="give" class="small ok">✅ {{ mate.name }} non ha {{ playerOf(give).name }}</div>
+
+            <!-- la sua lista dei desideri -->
+            <div class="wishlist">
+              <div class="small"><b>♥ Cosa cerca {{ mate.name }}</b></div>
+              <p v-if="!mate.wishes_all.length" class="small muted">Non ha segnato figurine che cerca.</p>
+              <div v-else class="chips">
+                <span v-for="w in mate.wishes_all" :key="`${w.player_id}:${w.rarity}`" class="wchip" :class="[`r${w.rarity}`, { mine: wishIsMine(w) }]">
+                  {{ playerOf(w.player_id).name }} · {{ RARITY[w.rarity] }}<template v-if="wishIsMine(w)"> ✓ ce l'hai doppia</template>
+                </span>
+              </div>
+              <p v-if="mate.wishes_all.length" class="small muted">Con ✓ ce l'hai doppia: puoi offrirla in cambio.</p>
+            </div>
           </div>
-          <div v-if="give && o.has.includes(give)" class="small warn">⚠️ {{ o.name }} ha già {{ playerOf(give).name }}: difficile che accetti</div>
-          <div v-else-if="give" class="small ok">✅ {{ o.name }} non ha {{ playerOf(give).name }}</div>
-          <div class="strip">
-            <button v-for="pid in o.dupes" :key="pid" class="pick" :class="{ on: want && want.user === o.user_id && want.player === pid, useful: o.useful.includes(pid) }"
-              @click="want = { user: o.user_id, player: pid, name: o.name }">
-              <StickerCard :player="playerOf(pid)" :rarity="rarity" small />
-              <span v-if="o.useful.includes(pid)" class="need">ti manca</span>
-            </button>
-          </div>
-        </div>
+        </template>
       </div>
       <button class="btn-block btn-yellow big" :disabled="!give || !want || busy" @click="propose">
         {{ give && want ? `Proponi a ${want.name}: ${playerOf(give).name} ⇄ ${playerOf(want.player).name}` : 'Scegli cosa dai e cosa chiedi' }}
@@ -94,7 +123,7 @@
 <script setup>
 import SectionTabs from '../components/SectionTabs.vue'
 import { stickerTabs } from '../sections'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api, refreshMe } from '../api'
 import StickerCard from '../components/StickerCard.vue'
 import { checkAchievements } from '../achievements'
@@ -109,6 +138,10 @@ const busy = ref(false)
 const rarity = ref(0)
 const give = ref(null)
 const want = ref(null)
+const mateId = ref(null)
+const mate = computed(() => data.value?.market.others.find((o) => o.user_id === mateId.value) || null)
+// quello che cerca il compagno e che ho doppio io: lo posso offrire
+const wishIsMine = (w) => (album.value?.owned[`${w.player_id}:${w.rarity}`] || 0) >= 2
 
 const playerOf = (id) => album.value?.players.find((p) => p.id === id) || { name: '?', number: null }
 const hasIt = (pid, r) => (album.value?.owned[`${pid}:${r}`] || 0) > 0
@@ -126,6 +159,7 @@ async function load() {
 function setRarity(i) {
   rarity.value = i
   give.value = want.value = null
+  mateId.value = null
   load()
 }
 async function run(fn, message) {
@@ -171,7 +205,13 @@ h2 { margin: 18px 0 8px; }
 .pick.on { border-color: var(--yellow); background: color-mix(in srgb, var(--yellow) 18%, transparent); }
 .pick.useful { box-shadow: inset 0 0 0 1px var(--green); }
 .need { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); background: var(--green); color: #fff; font-size: 0.6rem; font-weight: 800; padding: 1px 6px; border-radius: 999px; white-space: nowrap; z-index: 8; }
-.mate { margin-top: 10px; }
+.mate-select { width: 100%; margin-top: 8px; }
+.mate-panel { margin-top: 12px; }
+.line-info { margin-top: 8px; }
+.wishlist { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.wchip { background: #ffe3ea; color: #8a1a3b; border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; font-weight: 600; }
+.wchip.mine { background: var(--green-bg); color: var(--green); }
 .big { padding: 14px; margin-top: 6px; }
 .trade .who { margin-bottom: 8px; }
 .swap { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; max-width: 320px; margin: 0 auto; }

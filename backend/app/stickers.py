@@ -665,20 +665,24 @@ def market(user, rarity):
     players = collectable_players()
     mine = set(_dupes_of(user.id, rarity, players))
     have = {s.player_id for s in UserSticker.query.filter_by(user_id=user.id, rarity=rarity) if s.count > 0}
-    wanted = {}
-    for w in Wish.query.filter(Wish.rarity == rarity):
-        wanted.setdefault(w.user_id, set()).add(w.player_id)
+    wanted, wanted_all = {}, {}
+    for w in Wish.query.all():
+        wanted_all.setdefault(w.user_id, []).append({"player_id": w.player_id, "rarity": w.rarity})
+        if w.rarity == rarity:
+            wanted.setdefault(w.user_id, set()).add(w.player_id)
     others = []
     for u in User.query.filter(User.id != user.id).order_by(User.name):
         dupes = _dupes_of(u.id, rarity, players)
         wants = sorted(wanted.get(u.id, set()))
-        if dupes or (set(wants) & mine):
+        if dupes or (set(wants) & mine) or wanted_all.get(u.id):
             their = {s.player_id for s in UserSticker.query.filter_by(user_id=u.id, rarity=rarity) if s.count > 0}
             others.append({"user_id": u.id, "name": u.name, "dupes": dupes, "has": sorted(their),
                            "useful": [pid for pid in dupes if pid not in have],
                            # i miei doppioni che a lui mancano: scambio utile anche per lui
                            "useful_for_them": [pid for pid in sorted(mine) if pid not in their],
-                           "wants": wants, "wants_from_me": [pid for pid in wants if pid in mine]})
+                           "wants": wants, "wants_from_me": [pid for pid in wants if pid in mine],
+                           # tutta la sua lista dei desideri (ogni rarità)
+                           "wishes_all": wanted_all.get(u.id, [])})
     others.sort(key=lambda o: (-len(o["useful"]) - len(o["wants_from_me"]), o["name"].lower()))
     wanted_by = {}  # quali dei miei doppioni cercano i compagni
     for o in others:

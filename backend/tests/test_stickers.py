@@ -592,6 +592,7 @@ def test_wishes_show_up_in_trades(client, admin, seeded):
     market = client.get("/api/stickers/trades?rarity=0", headers=mario).json["market"]
     row = next(o for o in market["others"] if o["name"] == "Luigi")
     assert row["wants"] == [pid] and row["wants_from_me"] == [pid] and market["wanted_by"][str(pid)] == ["Luigi"]
+    assert row["wishes_all"] == [{"player_id": pid, "rarity": 0}]  # tutta la sua lista, di ogni rarità
     # chi ha già la figurina non la cerca; il cuore si toglie con un secondo tocco; c'è un tetto
     assert client.post("/api/stickers/wishes", headers=mario, json={"player_id": pid, "rarity": 0}).status_code == 400
     assert client.post("/api/stickers/wishes", headers=luigi, json={"player_id": pid, "rarity": 0}).json["on"] is False

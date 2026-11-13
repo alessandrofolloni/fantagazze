@@ -35,7 +35,7 @@ export const RELEASES = [
       {
         icon: '♥',
         title: 'Figurine cercate',
-        text: 'Nell\'album tocca una figurina che ti manca e premi «♥ Cerco»: i compagni lo vedono negli scambi e sanno cosa ti serve. Nei doppioni, il pulsante per scambiarli sta in evidenza.',
+        text: 'Nell\'album tocca una figurina che ti manca e premi «♥ Cerco»: i compagni lo vedono negli scambi e sanno cosa ti serve. Nei doppioni, il pulsante per scambiarli sta in evidenza. Negli scambi scegli il compagno da un menu e vedi cosa ha di doppio (con «ti manca» in evidenza), cosa dei tuoi gli serve e la sua lista dei desideri.',
       },
       {
         icon: '🏹',
