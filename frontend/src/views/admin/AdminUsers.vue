@@ -30,7 +30,7 @@
           <label class="small link-player">Giocatore collegato
             <select :value="u.player_id ?? ''" @change="linkPlayer(u, $event.target.value)">
               <option value="">Nessuno</option>
-              <option v-for="p in players" :key="p.id" :value="p.id">{{ p.number != null ? `${p.number} ` : '' }}{{ p.name }}</option>
+              <option v-for="p in freePlayers(u)" :key="p.id" :value="p.id">{{ p.number != null ? `${p.number} ` : '' }}{{ p.name }}</option>
             </select>
           </label>
         </div>
@@ -72,6 +72,11 @@ import AdminNav from '../../components/AdminNav.vue'
 
 const users = ref([])
 const players = ref([])
+// nel menu solo i giocatori ancora liberi (e quello già collegato a questa persona): niente doppi collegamenti
+const freePlayers = (u) => {
+  const taken = new Set(users.value.filter((x) => x.player_id && x.id !== u.id).map((x) => x.player_id))
+  return players.value.filter((p) => !taken.has(p.id))
+}
 const error = ref('')
 const notice = ref('')
 const adjusting = ref(null)
