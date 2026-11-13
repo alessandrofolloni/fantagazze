@@ -92,7 +92,7 @@ def create_app(config=Config):
     # immagini caricate: avatar delle figurine (nomi con impronta, quindi non indovinabili e mai vecchi in cache)
     @app.get("/media/<path:path>")
     def media(path):
-        if not path.startswith(("avatars/", "jerseys/")):
+        if not path.startswith(("avatars/", "jerseys/", "extras/")):
             return jsonify(error="Not found"), 404
         res = send_from_directory(app.config["UPLOAD_DIR"], path, max_age=31536000)
         return res

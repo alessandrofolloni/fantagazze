@@ -649,7 +649,8 @@ def test_admin_creates_fixed_extra_cards_with_chances(client, admin, seeded, mon
     db.session.commit()
     # senza immagine non esce
     assert stickers.extra_cards() == []
-    assert client.post(f"/api/admin/extras/{cid}/image", headers=admin, json={"image": data}).json["extra"]["image_url"]
+    url = client.post(f"/api/admin/extras/{cid}/image", headers=admin, json={"image": data}).json["extra"]["image_url"]
+    assert url.startswith("/media/extras/") and client.get(url).status_code == 200  # l'immagine si scarica davvero
     assert [c.id for c in stickers.extra_cards()] == [cid]
     # esce in più nella bustina (100%) e finisce nell'album
     monkeypatch.setattr(stickers, "JERSEY_DROP_PCT", 0)

@@ -179,7 +179,9 @@ const sparkStyle = (n) => {
 .th-diamante .frame { background: linear-gradient(135deg, #d9f6ff, #6fc7ec 40%, #e9fbff 55%, #4aa6d6); --glow: rgb(140 225 255 / 0.95);
   animation: glow 1.6s ease-in-out infinite; }
 .th-diamante .bg { background: conic-gradient(from 30deg, #0d2b45, #1d5f8a, #0d2b45, #2b86b8, #0d2b45, #1d5f8a, #0d2b45); }
-.th-diamante .who { object-fit: contain; }
+/* carta diamante: l'immagine sta al centro dello spazio libero (sopra la fascia del nome), senza lo stemma di mezzo */
+.th-diamante .who { top: 5%; bottom: 20%; height: auto; object-fit: contain; object-position: 50% 50%; }
+.th-diamante .crest { display: none; }
 .th-diamante .band { background: linear-gradient(#e9fbff, #9fdcf5); }
 .th-diamante .band b { color: #0d2b45; } .th-diamante .band span { color: #1d5f8a; }
 .th-diamante .ribbon, .th-diamante .theme-tag { color: #4aa6d6; }
