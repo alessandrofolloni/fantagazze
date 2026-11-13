@@ -33,7 +33,8 @@ Image.MAX_IMAGE_PIXELS = 40_000_000  # niente immagini enormi fatte apposta per 
 
 # figurine diamante della maglia da gioco: una per casa, una per trasferta, circa 1 bustina su 150
 JERSEYS = {"home": "Maglia casa", "away": "Maglia trasferta"}
-JERSEY_DROP_PCT = 100 / 150
+JERSEY_DROP_PCT = 100 / 150  # valore di base
+MAX_JERSEY_PCT = 20  # tetto: oltre non sarebbe più «rarissima»
 
 # ---------- file ----------
 
@@ -365,11 +366,40 @@ def rarity_chances():
     return [sum(o[i] for o in odds) / len(odds) for i in range(len(RARITIES))]
 
 
+def jersey_pct():
+    """Probabilità (%) che una bustina normale contenga una maglia diamante: scelta dall'admin, di base circa 1 su 150."""
+    row = db.session.get(Setting, "jersey_pct")
+    try:
+        return min(MAX_JERSEY_PCT, max(0.0, float(row.value))) if row and row.value != "" else JERSEY_DROP_PCT
+    except ValueError:
+        return JERSEY_DROP_PCT
+
+
+def set_jersey_pct(pct):
+    """Salva la probabilità della maglia diamante (da 0 a {MAX_JERSEY_PCT}%); vuoto torna al valore di base."""
+    row = db.session.get(Setting, "jersey_pct") or Setting(key="jersey_pct", value="")
+    if pct is None or pct == "":
+        if row.value:
+            db.session.delete(row)
+        db.session.commit()
+        return jersey_pct()
+    try:
+        value = float(pct)
+    except (TypeError, ValueError):
+        raise ValueError("La probabilità della maglia diamante deve essere un numero")
+    if not 0 <= value <= MAX_JERSEY_PCT:
+        raise ValueError(f"La probabilità della maglia diamante va da 0 a {MAX_JERSEY_PCT}%")
+    row.value = str(value)
+    db.session.add(row)
+    db.session.commit()
+    return jersey_pct()
+
+
 def special_odds():
     """Cosa può uscire in più nelle bustine normali, con la probabilità: carte speciali e maglie diamante."""
     out = [{"name": e.name, "pct": e.drop_pct, "kind": "totw" if e.kind == "totw" else "edizione"} for e in drop_pool()]
     if jersey_images():
-        out.append({"name": "Maglia diamante", "pct": round(JERSEY_DROP_PCT, 2), "kind": "diamante"})
+        out.append({"name": "Maglia diamante", "pct": round(jersey_pct(), 2), "kind": "diamante"})
     return out
 
 
@@ -417,7 +447,7 @@ def open_pack(pack):
             break
     # rarissima: la maglia diamante (solo se l'admin ha caricato la foto della maglia)
     images = jersey_images()
-    if images and _rng.uniform(0, 100) < JERSEY_DROP_PCT:
+    if images and _rng.uniform(0, 100) < jersey_pct():
         cards.append(give_jersey(pack.user_id, _rng.choice(sorted(images)), images))
     pack.opened_at = utcnow()
     pack.contents_json = json.dumps(cards)

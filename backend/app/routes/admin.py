@@ -906,7 +906,9 @@ def update_pack_settings():
 def pack_config_get():
     cfg = stickers.pack_config()
     return jsonify(cards=cfg["cards"], odds=cfg["odds"], default=[list(o) for o in stickers.DEFAULT_SLOT_ODDS],
-                   max_cards=stickers.MAX_PACK_CARDS, rarities=[label for _, label, _ in stickers.RARITIES])
+                   max_cards=stickers.MAX_PACK_CARDS, rarities=[label for _, label, _ in stickers.RARITIES],
+                   jersey_pct=stickers.jersey_pct(), jersey_default=round(stickers.JERSEY_DROP_PCT, 2),
+                   jersey_max=stickers.MAX_JERSEY_PCT)
 
 
 @bp.put("/pack-config")
@@ -916,8 +918,11 @@ def pack_config_set():
     data = _body()
     if data.get("reset"):
         stickers.set_pack_config(0, None)
+        stickers.set_jersey_pct(None)
     else:
         stickers.set_pack_config(int(data.get("cards") or 0), data.get("odds") or [])
+        if "jersey_pct" in data:
+            stickers.set_jersey_pct(data["jersey_pct"])
     return pack_config_get()
 
 

@@ -14,7 +14,7 @@ export const RELEASES = [
       {
         icon: '🎛️',
         title: 'Bustine configurabili dall\'admin',
-        text: 'In Admin → Funzioni dell\'app → «Contenuto delle bustine» scegli quante carte ha una bustina (da 1 a 6) e con che probabilità esce ogni rarità, carta per carta. «Valori di base» ripristina tutto.',
+        text: 'In Admin → Funzioni dell\'app → «Contenuto delle bustine» scegli quante carte ha una bustina (da 1 a 6) e con che probabilità esce ogni rarità, carta per carta; lì scegli anche la probabilità della maglia diamante (di base circa 1 su 150, 0 la spegne). «Valori di base» ripristina tutto.',
         admin: true,
       },
       {

@@ -598,3 +598,15 @@ def test_wishes_show_up_in_trades(client, admin, seeded):
     assert client.post("/api/stickers/wishes", headers=luigi, json={"player_id": 99999, "rarity": 0}).status_code == 400
     assert client.post("/api/stickers/wishes", headers=luigi, json={"player_id": pid, "rarity": 9}).status_code == 400
     assert lu.id and client.get("/api/stickers", headers=luigi).json["wishes"] == []
+
+def test_admin_sets_the_diamond_jersey_chance(client, admin, seeded):
+    from conftest import register
+    mario = register(client, "mario@test.it", "Mario")
+    cfg = client.get("/api/admin/pack-config", headers=admin).json
+    assert cfg["jersey_pct"] == round(100 / 150, 2) or abs(cfg["jersey_pct"] - 100 / 150) < 0.001
+    body = {"cards": cfg["cards"], "odds": cfg["odds"]}
+    assert client.put("/api/admin/pack-config", headers=mario, json={**body, "jersey_pct": 5}).status_code == 403
+    assert client.put("/api/admin/pack-config", headers=admin, json={**body, "jersey_pct": 99}).status_code == 400
+    assert client.put("/api/admin/pack-config", headers=admin, json={**body, "jersey_pct": "x"}).status_code == 400
+    assert client.put("/api/admin/pack-config", headers=admin, json={**body, "jersey_pct": 2.5}).json["jersey_pct"] == 2.5
+    assert client.put("/api/admin/pack-config", headers=admin, json={"reset": True}).json["jersey_pct"] == cfg["jersey_pct"]

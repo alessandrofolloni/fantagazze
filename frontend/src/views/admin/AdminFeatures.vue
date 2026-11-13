@@ -43,7 +43,10 @@
               </tr>
             </tbody>
           </table>
-          <div class="row">
+          <label for="jersey">Maglia diamante: probabilità per bustina (%)</label>
+        <input id="jersey" v-model.number="cfg.jersey_pct" type="number" min="0" :max="cfg.jersey_max" step="0.01" required />
+        <p class="small muted">Si aggiunge alle carte normali, solo se hai caricato la foto della maglia. Di base {{ String(cfg.jersey_default).replace('.', ',') }}% (circa 1 bustina su 150); 0 la spegne.</p>
+        <div class="row">
             <button class="btn-small" :disabled="saving">Salva</button>
             <button type="button" class="btn-light btn-small" @click="resetPackConfig">Valori di base</button>
           </div>
@@ -102,7 +105,7 @@ async function toggle(key, value) {
   }
 }
 
-const cfg = reactive({ cards: 3, max: 6, odds: [], rarities: [], default: [] })
+const cfg = reactive({ cards: 3, max: 6, odds: [], rarities: [], default: [], jersey_pct: 0.67, jersey_default: 0.67, jersey_max: 20 })
 const sum = (o) => o.reduce((a, b) => a + (Number(b) || 0), 0)
 function resize() {
   const n = Math.min(cfg.max, Math.max(1, Number(cfg.cards) || 1))
@@ -116,7 +119,7 @@ async function loadPackConfig() {
 async function savePackConfig() {
   error.value = notice.value = ''
   try {
-    Object.assign(cfg, await api('/admin/pack-config', { method: 'PUT', body: { cards: cfg.cards, odds: cfg.odds } }))
+    Object.assign(cfg, await api('/admin/pack-config', { method: 'PUT', body: { cards: cfg.cards, odds: cfg.odds, jersey_pct: cfg.jersey_pct } }))
     notice.value = 'Contenuto delle bustine salvato'
   } catch (e) {
     error.value = e.message
