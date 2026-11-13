@@ -2,6 +2,39 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '3.4',
+    date: '2026-11-13',
+    title: 'Giocate più chiare e Team of the Week',
+    items: [
+      {
+        icon: '🧩',
+        title: 'Singola o multipla, mai tutte e due',
+        text: 'Una scommessa già dentro una multipla non si gioca anche da sola, e viceversa. Nella pagina della partita le scommesse bloccate sono grigie e dicono perché; mentre prepari una multipla, «Punta» resta spento per quelle scommesse.',
+      },
+      {
+        icon: '🔔',
+        title: 'Giocate doppie annullate in automatico',
+        text: 'Se avevi già una scommessa sia da sola sia in una multipla, l\'app annulla quella fatta dopo (se la partita non è ancora iniziata), ti restituisce i punti e ti manda una notifica: puoi rifarla. Lo vedi anche nei movimenti.',
+      },
+      {
+        icon: '🌟',
+        title: 'Team of the Week: sempre 2 carte',
+        text: 'Ogni settimana i 2 migliori della partita diventano carte del Team of the Week. Nel motivo che vede l\'admin contano solo gli errori veri, senza le murate prese.',
+      },
+      {
+        icon: 'ℹ️',
+        title: 'Probabilità in un pop-up',
+        text: 'Toccando «Probabilità» sulla bustina si apre un pop-up fermo al centro, con le percentuali ben leggibili. La pagina sotto non scorre.',
+      },
+      {
+        icon: '🛠️',
+        title: 'Scegli tu il Team of the Week',
+        admin: true,
+        text: 'In Admin → Espansioni, dopo aver scelto la partita puoi indicare tu i 2 giocatori («Crea con i miei 2») invece della proposta automatica; per pubblicare servono sempre 2 giocatori.',
+      },
+    ],
+  },
+  {
     version: '3.3',
     date: '2026-11-13',
     title: 'Figurine più generose e quote che si aggiornano',
