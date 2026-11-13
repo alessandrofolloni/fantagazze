@@ -49,6 +49,12 @@ rm -f "$APP/primo-database.db"
 # crea le tabelle nuove, aggiunge le colonne nate con l'aggiornamento e controlla che le impostazioni siano lette
 CODE="$(cd / && "$PY" -c "import sys; sys.path.insert(0, '$BACK'); from wsgi import app; print(app.config['INVITE_CODE'])")"
 
+# giocate fatte prima di una regola e oggi non più permesse (per esempio la stessa scommessa da sola e in una multipla):
+# quelle di partite non ancora iniziate vengono annullate, i punti tornano e chi le aveva fatte riceve una notifica.
+# Se non c'è niente da correggere non fa nulla; un errore qui non ferma l'installazione.
+say "Controllo le giocate non permesse"
+(cd "$BACK" && FLASK_APP=wsgi "$PY" -m flask controlla-giocate --applica) || echo "  (controllo saltato: non è un problema)"
+
 say "Collego la web app e la riavvio"
 cat > "$WSGI" <<EOF
 # Scritto da fantavolley/installa.sh

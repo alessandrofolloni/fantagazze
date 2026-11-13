@@ -352,3 +352,91 @@ def test_single_and_multiple_never_share_an_option(client, admin, seeded):
     # un altro utente non è toccato dalla multipla di Mario
     luigi = register(client, "luigi@test.it", "Luigi")
     assert single(b, luigi).status_code == 201
+
+
+def _old_plays(mario, mid):
+    """Giocate «vecchie», fatte quando la regola non c'era: si inseriscono direttamente nel database."""
+    from app.models import Bet, Multiple, MultipleLeg, User
+    uid = User.query.filter_by(email="mario@test.it").first().id
+    a, b, c = _opts(mid, "custom", "team_aces_min", "win")
+    return uid, a, b, c, Bet, Multiple, MultipleLeg
+
+
+def test_check_cancels_old_dangerous_plays_and_notifies(client, admin, seeded, monkeypatch):
+    from datetime import timedelta
+    from app import checks, push
+    from app.models import Match, User, utcnow
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    uid, a, b, c, Bet, Multiple, MultipleLeg = _old_plays(mario, mid)
+    user = db.session.get(User, uid)
+    user.balance = 1000
+    now = utcnow()
+    # singola su a (prima) e multipla [a, b] (dopo): la stessa scommessa due volte
+    db.session.add(Bet(user_id=uid, option_id=a.id, stake=100, odds=2.0, created_at=now - timedelta(minutes=5)))
+    m = Multiple(user_id=uid, stake=200, odds=4.0, created_at=now, legs=[MultipleLeg(option_id=a.id, odds=2.0),
+                                                                           MultipleLeg(option_id=b.id, odds=2.0)])
+    db.session.add(m)
+    # una multipla con due scommesse sul risultato della stessa partita
+    win3 = _opts(mid, "win_3_0")[0]
+    m2 = Multiple(user_id=uid, stake=50, odds=4.0, legs=[MultipleLeg(option_id=c.id, odds=2.0),
+                                                         MultipleLeg(option_id=win3.id, odds=2.0)])
+    db.session.add(m2)
+    db.session.commit()
+    sent = []
+    monkeypatch.setattr(push, "send", lambda ids, title, body, url="/": sent.append((ids, title, body)) or 1)
+    problems = checks.find()
+    assert {(p["kind"], p["id"]) for p in problems} == {("multiple", m.id), ("multiple", m2.id)}  # annulla la giocata fatta dopo
+    assert all(p["open"] for p in problems)
+    before = db.session.get(User, uid).balance
+    done, manual = checks.apply(problems)
+    assert len(done) == 2 and not manual
+    assert db.session.get(User, uid).balance == before + 200 + 50  # punti restituiti
+    assert Multiple.query.count() == 0 and Bet.query.filter_by(user_id=uid).count() == 1  # resta la singola
+    assert sent and sent[0][0] == [uid] and "annullat" in sent[0][1].lower()
+    assert checks.find() == []  # di nuovo pulito: non fa niente la seconda volta
+    # ora si può rifare la multipla con un'altra scommessa, mai con quella già giocata da sola
+    assert client.post("/api/multiples", headers=mario, json={"option_ids": [a.id, b.id], "stake": 50}).status_code == 400
+    assert client.post("/api/multiples", headers=mario, json={"option_ids": [b.id, c.id], "stake": 50}).status_code == 201
+
+
+def test_check_reports_but_keeps_plays_of_started_matches(client, admin, seeded):
+    from datetime import timedelta
+    from app import checks
+    from app.models import Match, User, utcnow
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    uid, a, b, c, Bet, Multiple, MultipleLeg = _old_plays(mario, mid)
+    db.session.add(Bet(user_id=uid, option_id=a.id, stake=100, odds=2.0, created_at=utcnow() - timedelta(minutes=5)))
+    db.session.add(Multiple(user_id=uid, stake=200, odds=4.0, legs=[MultipleLeg(option_id=a.id, odds=2.0),
+                                                                    MultipleLeg(option_id=b.id, odds=2.0)]))
+    db.session.commit()
+    db.session.get(Match, mid).starts_at = utcnow() - timedelta(minutes=5)  # partita già iniziata
+    db.session.commit()
+    problems = checks.find()
+    assert len(problems) == 1 and not problems[0]["open"]
+    balance = db.session.get(User, uid).balance
+    done, manual = checks.apply(problems)
+    assert done == [] and len(manual) == 1 and db.session.get(User, uid).balance == balance  # non si tocca niente
+    assert Multiple.query.count() == 1
+
+
+def test_check_command_runs_clean_and_applies(app, client, admin, seeded, monkeypatch):
+    """Il comando usato da installa.sh: senza problemi non fa niente, con --applica annulla e lo scrive."""
+    from datetime import timedelta
+    from app import push
+    from app.models import Bet, Multiple, MultipleLeg, User, utcnow
+    mid = _open(client, admin)
+    register(client, "mario@test.it", "Mario")
+    runner = app.test_cli_runner()
+    assert "Nessuna giocata da correggere" in runner.invoke(args=["controlla-giocate", "--applica"]).output
+    uid, a, b, c, *_ = _old_plays(None, mid)
+    db.session.add(Bet(user_id=uid, option_id=a.id, stake=100, odds=2.0, created_at=utcnow() - timedelta(minutes=5)))
+    db.session.add(Multiple(user_id=uid, stake=200, odds=4.0, legs=[MultipleLeg(option_id=a.id, odds=2.0),
+                                                                    MultipleLeg(option_id=b.id, odds=2.0)]))
+    db.session.commit()
+    monkeypatch.setattr(push, "send", lambda *x, **k: 1)
+    out = runner.invoke(args=["controlla-giocate"]).output  # anteprima: non cambia niente
+    assert "annullabile" in out and Multiple.query.count() == 1
+    out = runner.invoke(args=["controlla-giocate", "--applica"]).output
+    assert "Annullate 1" in out and Multiple.query.count() == 0

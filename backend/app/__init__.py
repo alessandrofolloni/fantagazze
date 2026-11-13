@@ -127,6 +127,27 @@ def create_app(config=Config):
         path, removed = backup_database(folder, keep)
         click.echo(f"Copia salvata: {path} (cancellate {removed} copie vecchie)")
 
+    @app.cli.command("controlla-giocate")
+    @click.option("--applica", is_flag=True, help="Annulla davvero quelle ancora annullabili e restituisci i punti")
+    def check_plays(applica):
+        """Elenca le giocate in attesa che oggi non sarebbero permesse (per esempio la stessa scommessa da sola e in
+        una multipla). Senza --applica non cambia niente; con --applica annulla quelle di partite non ancora
+        iniziate, restituisce i punti e avvisa chi le aveva fatte."""
+        from . import checks
+
+        problems = checks.find()
+        if not problems:
+            click.echo("Nessuna giocata da correggere.")
+            return
+        for p in problems:
+            stato = "annullabile" if p["open"] else "partita già iniziata: da gestire a mano"
+            click.echo(f"- {p['user']}: {p['label']} ({p['stake']} pt) · {p['why']} · {stato}")
+        if not applica:
+            click.echo(f"\n{len(problems)} da correggere. Per annullarle: flask --app wsgi controlla-giocate --applica")
+            return
+        done, manual = checks.apply(problems)
+        click.echo(f"\nAnnullate {len(done)}, punti restituiti. Da gestire a mano: {len(manual)}.")
+
     @app.cli.command("make-admin")
     @click.argument("email")
     def make_admin(email):
