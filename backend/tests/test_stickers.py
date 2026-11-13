@@ -695,3 +695,30 @@ def test_team_of_the_week_manual_pick(client, admin, seeded):
     assert len([e for e in client.get("/api/admin/expansions", headers=admin).json["expansions"] if e["kind"] == "totw"]) == 1
     client.post(f"/api/admin/expansions/{res.json['expansion']['id']}/publish", headers=admin)
     assert pick([a]).status_code == 400  # confermato: non si cambia più
+
+
+def test_daily_packs_stop_at_four_waiting(client, admin, seeded, monkeypatch):
+    """Al massimo 4 bustine in attesa: oltre, quelle regalate ogni giorno non arrivano. Le altre arrivano sempre."""
+    from app.models import User
+    mario = register(client, "mario@test.it", "Mario")
+    uid = User.query.filter_by(email="mario@test.it").first().id
+    user = db.session.get(User, uid)
+    pending = lambda: Pack.query.filter_by(user_id=uid, opened_at=None).count()
+    assert stickers.MAX_PENDING_PACKS == 4
+    for day in range(1, 8):  # sette giorni senza aprire niente
+        monkeypatch.setattr(stickers, "today_rome", lambda d=day: f"2030-01-0{d}")
+        stickers.ensure_daily(user)
+    assert pending() == 4
+    assert client.get("/api/stickers", headers=mario).json["pending_cap"] == 4
+    # quelle regalate dall'admin e quelle delle giocate vinte arrivano comunque
+    assert client.post("/api/admin/stickers/gift", headers=admin, json={"user_ids": [uid], "count": 3}).status_code == 200
+    assert pending() == 7
+    # aprendone una torna spazio, ma solo quando la prossima finestra la regala (non si recuperano i giorni saltati)
+    for p in Pack.query.filter_by(user_id=uid, opened_at=None).all()[:6]:
+        client.post(f"/api/stickers/packs/{p.id}/open", headers=mario)
+    assert pending() == 1
+    monkeypatch.setattr(stickers, "today_rome", lambda: "2030-01-09")
+    stickers.ensure_daily(user)
+    assert pending() == 2  # una sola per il giorno nuovo, non quelle dei giorni saltati
+    stickers.ensure_daily(user)
+    assert pending() == 2  # mai due nello stesso giorno

@@ -17,13 +17,16 @@
         <span v-if="available > 1" class="stack-n">×{{ available }}</span>
       </div>
       <button class="info-btn" @click="oddsOpen = true">ℹ️ Probabilità</button>
+      <p v-if="album.pending_cap && available >= album.pending_cap" class="why cap">
+        ⏸️ Hai {{ available }} bustine in attesa (il massimo è {{ album.pending_cap }}): aprine una per ricevere le prossime.
+      </p>
       <p v-if="available" class="why">{{ { win: '🏆 ', gift: '🎁 ', exp: '✨ ' }[album.packs[0].reason] || '📅 ' }}{{ album.packs[0].note }}</p>
 
       <button v-if="available" class="open-btn" @click="open">Apri</button>
       <div v-else class="wait">
         <span>Prossima bustina tra</span>
         <b>{{ countdown }}</b>
-        <small>Una bustina ogni giorno, più una per ogni giocata vinta</small>
+        <small>Una bustina ogni giorno, più una per ogni giocata vinta. Se ne accumulano al massimo {{ album.pending_cap }}.</small>
         <small>In ogni bustina {{ album.pack_size }} {{ album.pack_size === 1 ? 'figurina' : 'figurine' }} di giocatori diversi: le prime quasi sempre bronzo o argento, le ultime con più possibilità di oro e platino.</small>
       </div>
     </template>
@@ -113,6 +116,7 @@ onUnmounted(() => clearInterval(timer))
 .pack.off { filter: grayscale(0.85) brightness(0.9); opacity: 0.6; cursor: default; }
 .stack-n { position: absolute; top: 4%; right: -2%; background: #e53935; color: #fff; font-weight: 900; padding: 4px 10px; border-radius: 999px; box-shadow: 0 3px 10px rgb(0 0 0 / 0.3); }
 .info-btn { position: relative; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 0.85rem; }
+.why.cap { color: var(--amber-text, #b26a00); font-weight: 700; }
 .why { position: relative; margin: 0; color: var(--muted); font-size: 0.85rem; text-align: center; max-width: 320px; }
 .open-btn {
   position: relative; width: min(80vw, 320px); padding: 16px; border-radius: 16px; font-size: 1.25rem; font-weight: 900;

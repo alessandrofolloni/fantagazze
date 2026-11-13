@@ -22,6 +22,11 @@ export const RELEASES = [
         text: 'Ogni settimana i 2 migliori della partita diventano carte del Team of the Week. Nel motivo che vede l\'admin contano solo gli errori veri, senza le murate prese.',
       },
       {
+        icon: '📦',
+        title: 'Al massimo 4 bustine in attesa',
+        text: 'Le bustine regalate ogni giorno si accumulano fino a 4: se ne hai già 4 da aprire, quella nuova non arriva finché non ne apri una. Non si recuperano i giorni saltati. Le bustine per le giocate vinte e quelle in regalo dell\'admin arrivano sempre.',
+      },
+      {
         icon: 'ℹ️',
         title: 'Probabilità in un pop-up',
         text: 'Toccando «Probabilità» sulla bustina si apre un pop-up fermo al centro, con le percentuali ben leggibili. La pagina sotto non scorre.',

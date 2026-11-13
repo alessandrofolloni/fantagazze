@@ -270,6 +270,9 @@ def next_daily_at():
     return datetime.fromtimestamp(nxt, timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+MAX_PENDING_PACKS = 4  # bustine in attesa oltre le quali non ne arrivano di nuove regalate ogni giorno
+
+
 def ensure_daily(user):
     """La bustina del giorno: compare la prima volta che l'utente apre l'app quel giorno. La prima volta in
     assoluto arriva anche una bustina di benvenuto, una sola per persona."""
@@ -279,18 +282,23 @@ def ensure_daily(user):
         db.session.add(Pack(user_id=user.id, reason="gift", note="Bustina di benvenuto: in regalo per iniziare l'album",
                             source=welcome))
         added = True
+    # al massimo MAX_PENDING_PACKS bustine in attesa: oltre, quelle regalate ogni giorno non arrivano finché non se ne
+    # apre qualcuna (quelle guadagnate con le giocate vinte e quelle regalate dall'admin arrivano sempre)
+    room = MAX_PENDING_PACKS - Pack.query.filter_by(user_id=user.id, opened_at=None).count()
     source = f"daily:{user.id}:{_slot(pack_hours())}"
-    if not Pack.query.filter_by(source=source).first():
+    if room > 0 and not Pack.query.filter_by(source=source).first():
         db.session.add(Pack(user_id=user.id, reason="daily", note="Bustina del giorno", source=source))
         added = True
+        room -= 1
     # espansioni in corso: in più una bustina speciale al giorno, con una sola carta dell'espansione
     for exp in active_expansions():
         for n in range(exp.packs_per_day if exp.packs_per_day is not None else 1):
             src = f"exp:{exp.id}:{user.id}:{today_rome()}" + (f":{n}" if n else "")
-            if not Pack.query.filter_by(source=src).first():
+            if room > 0 and not Pack.query.filter_by(source=src).first():
                 db.session.add(Pack(user_id=user.id, reason="exp", expansion_id=exp.id, source=src,
                                     note=f"Bustina speciale {exp.name}"))
                 added = True
+                room -= 1
     if added:
         db.session.commit()
 
@@ -526,6 +534,7 @@ def collection(user):
         "total": total,
         "packs": [p.to_dict() for p in packs],
         "pack_size": pack_config()["cards"],
+        "pending_cap": MAX_PENDING_PACKS,
         "slot_odds": pack_config()["odds"],
         "special_odds": special_odds(),
         "next_daily_at": next_daily_at(),
