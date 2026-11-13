@@ -812,3 +812,29 @@ def test_wishes_for_team_of_the_week_cards(client, admin, seeded):
     db.session.commit()
     assert client.get("/api/stickers", headers=mario).json["card_wishes"] == []
     assert WishCard.query.filter_by(user_id=m).count() == 1  # la riga resta ma non conta più
+
+
+def test_full_art_images_fill_the_card(client, admin, seeded):
+    """Un'illustrazione piena (con il suo sfondo) riempie la carta; un soggetto su sfondo piatto o trasparente no."""
+    def png(img):
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    full = Image.new("RGB", (400, 400))  # sfondo a sfumatura: niente da togliere
+    for x in range(400):
+        for y in range(400):
+            full.putpixel((x, y), (120 + x // 4, 30 + y // 8, 60 + (x + y) // 10))
+    cid = client.post("/api/admin/extras", headers=admin, json={"title": "Stemma"}).json["extra"]["id"]
+    url = client.post(f"/api/admin/extras/{cid}/image", headers=admin, json={"image": png(full)}).json["extra"]["image_url"]
+    assert "-full." in url
+    saved = Image.open(io.BytesIO(client.get(url).data)).convert("RGBA")
+    assert saved.size == (720, 960) and saved.getpixel((3, 3))[3] == 255 and saved.getpixel((716, 956))[3] == 255  # riempie tutto
+    # soggetto trasparente: resta al centro con i margini trasparenti, niente «-full»
+    alpha = Image.new("RGBA", (400, 400), (0, 0, 0, 0))
+    for x in range(120, 280):
+        for y in range(80, 330):
+            alpha.putpixel((x, y), (190, 20, 40, 255))
+    url2 = client.post(f"/api/admin/extras/{cid}/image", headers=admin, json={"image": png(alpha)}).json["extra"]["image_url"]
+    assert "-full." not in url2
+    saved2 = Image.open(io.BytesIO(client.get(url2).data)).convert("RGBA")
+    assert saved2.getpixel((3, 3))[3] == 0

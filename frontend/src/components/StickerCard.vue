@@ -2,7 +2,7 @@
   <!-- Figurina stile album dei calciatori: cornice di metallo secondo la rarità (bronzo, argento, oro, platino),
        sfondo con i colori della squadra, numero grande, stemma, giocatore e fascia con il nome.
        Senza avatar: sagoma grigia. Non trovata: retro scuro con il punto di domanda. -->
-  <div class="sticker" :class="[`r${rarity}`, { missing: !owned, small }, special ? `special th-${special.theme}` : '']">
+  <div class="sticker" :class="[`r${rarity}`, { missing: !owned, small, full: fullArt }, special ? `special th-${special.theme}` : '']">
     <div class="frame">
       <div class="art">
         <div class="bg" />
@@ -55,6 +55,8 @@ const props = defineProps({
 })
 const flakeStyle = (n) => ({ left: `${(n * 37) % 100}%`, animationDelay: `${(n * 0.41) % 4}s`, animationDuration: `${3 + (n % 4)}s` })
 const RARITY = ['Bronzo', 'Argento', 'Oro', 'Platino']
+// immagine a tutta pagina (illustrazione piena): riempie la carta invece di stare al centro
+const fullArt = computed(() => !!props.special?.image_url?.includes('-full.'))
 const totw = computed(() => props.special?.theme === 'totw')
 const surname = computed(() => props.player.name || '')
 const role = computed(() => (props.player.role === 'A' ? 'Allenatore' : ROLES[props.player.role] || ''))
@@ -182,6 +184,13 @@ const sparkStyle = (n) => {
 /* carta diamante: l'immagine sta al centro dello spazio libero (sopra la fascia del nome), senza lo stemma di mezzo */
 .th-diamante .who { top: 5%; bottom: 20%; height: auto; object-fit: contain; object-position: 50% 50%; }
 .th-diamante .crest { display: none; }
+.sticker.full .who { top: 0; bottom: 0; left: 0; right: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; filter: none; }
+.sticker.full .big-num { display: none; }
+.sticker.full .dup { top: 3%; right: 4%; }
+/* nome delle carte speciali: fino a due righe, mai tagliato a metà */
+.special .band b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  text-overflow: clip; text-align: center; line-height: 1.06; }
+.small.special .band b { font-size: 0.56rem; }
 .th-diamante .band { background: linear-gradient(#e9fbff, #9fdcf5); }
 .th-diamante .band b { color: #0d2b45; } .th-diamante .band span { color: #1d5f8a; }
 .th-diamante .ribbon, .th-diamante .theme-tag { color: #4aa6d6; }

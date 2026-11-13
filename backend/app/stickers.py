@@ -618,24 +618,39 @@ def extras_of(user):
     return [{**extra_card(c), "id": c.id, "count": owned.get(c.id, 0)} for c in extra_cards()]
 
 
+FULL_ART = "-full"  # nel nome del file: l'immagine riempie tutta la carta (la carta la mostra a tutta pagina)
+
+
 def prepare_card_image(image):
-    """Immagine di una carta speciale: sfondo verde o a tinta unita tolto, ritagliata e messa al centro (720x960)."""
-    cut, _how = remove_background(image)
+    """Immagine di una carta speciale (720x960). Restituisce (immagine, a tutta pagina).
+    - sfondo verde o a tinta unita: tolto, il soggetto ritagliato e messo al centro;
+    - già trasparente: ritagliata e messa al centro;
+    - illustrazione piena con il suo sfondo (per esempio un'immagine quadrata): riempie la carta, con lo sfondo
+      sfocato preso dall'immagine stessa e l'immagine intera, nitida, davanti (sopra la fascia del nome)."""
+    from PIL import ImageFilter
+    cut, how = remove_background(image)
+    size = (720, 960)
+    if not how and cut.getchannel("A").getextrema()[0] >= 250:
+        src = image.convert("RGB")
+        canvas = ImageOps.fit(src, size, Image.LANCZOS).filter(ImageFilter.GaussianBlur(28)).convert("RGBA")
+        free = int(size[1] * 0.80)  # la fascia del nome copre il fondo: l'immagine sta nello spazio sopra
+        fg = ImageOps.contain(src, (size[0], free), Image.LANCZOS).convert("RGBA")
+        canvas.alpha_composite(fg, ((size[0] - fg.width) // 2, (free - fg.height) // 2 + int(size[1] * 0.015)))
+        return canvas, True
     box = cut.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
     if box:
         cut = cut.crop(box)
-    size = (720, 960)
     inner = ImageOps.contain(cut, (int(size[0] * 0.92), int(size[1] * 0.92)), Image.LANCZOS)
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     img.alpha_composite(inner, ((size[0] - inner.width) // 2, (size[1] - inner.height) // 2))
-    return img
+    return img, False
 
 
 def save_extra_image(card, image):
-    img = prepare_card_image(image)
+    img, full = prepare_card_image(image)
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
-    name = f"extras/{card.id}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}.png"
+    name = f"extras/{card.id}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}{FULL_ART if full else ''}.png"
     (upload_dir() / "extras").mkdir(parents=True, exist_ok=True)
     (upload_dir() / name).write_bytes(buf.getvalue())
     card.image = name
@@ -677,10 +692,10 @@ def save_jersey(kind, image, raw):
     centro, salvata con l'impronta nel nome (niente cache vecchia)."""
     if kind not in JERSEYS:
         raise ValueError("Maglia non valida")
-    img = prepare_card_image(image)
+    img, full = prepare_card_image(image)
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
-    name = f"jerseys/{kind}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}.png"
+    name = f"jerseys/{kind}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}{FULL_ART if full else ''}.png"
     folder = upload_dir() / "jerseys"
     folder.mkdir(parents=True, exist_ok=True)
     (upload_dir() / name).write_bytes(buf.getvalue())
