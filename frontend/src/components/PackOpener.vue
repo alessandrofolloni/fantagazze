@@ -67,7 +67,7 @@ const cards = ref([])
 const shown = ref(0)
 const error = ref('')
 const byId = computed(() => Object.fromEntries((props.players || []).map((p) => [p.id, p])))
-const playerOf = (c) => (c.jersey ? jerseyPlayer(c) : byId.value[c.player_id] || { name: '?', number: null })
+const playerOf = (c) => (c.jersey || (c.extra && !c.player_id) ? jerseyPlayer(c) : byId.value[c.player_id] || { name: '?', number: null })
 const current = computed(() => (shown.value ? cards.value[shown.value - 1] : null))
 const newCount = computed(() => cards.value.filter((c) => c.new).length)
 // i raggi dietro prendono il colore della figurina più rara della bustina: un indizio, non la sorpresa

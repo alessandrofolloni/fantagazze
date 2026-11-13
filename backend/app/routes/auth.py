@@ -8,7 +8,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from .. import ledger, mailer, moderation, privacy, security
 from ..auth import login_required, make_token
 from ..models import (Bet, BetOption, EasterEgg, Feedback, Multiple, Pack, PasswordReset, Prediction, Proposal,
-                      PushSubscription, ScoutEvent, Trade, Transaction, User, UserExpansionCard, UserJersey,
+                      PushSubscription, ScoutEvent, Trade, Transaction, User, UserExpansionCard, UserExtraCard, UserJersey,
                       UserSticker, db, utcnow)
 
 bp = Blueprint("auth", __name__)
@@ -204,6 +204,7 @@ def delete_account():
     UserSticker.query.filter_by(user_id=uid).delete()
     UserExpansionCard.query.filter_by(user_id=uid).delete()
     UserJersey.query.filter_by(user_id=uid).delete()
+    UserExtraCard.query.filter_by(user_id=uid).delete()
     EasterEgg.query.filter_by(user_id=uid).delete()
     Trade.query.filter((Trade.from_user_id == uid) | (Trade.to_user_id == uid)).delete(synchronize_session=False)
     Feedback.query.filter_by(user_id=uid).delete()

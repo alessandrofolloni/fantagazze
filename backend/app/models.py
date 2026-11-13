@@ -572,6 +572,29 @@ class UserJersey(db.Model):
     first_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 
+class ExtraCard(db.Model):
+    """Figurina extra creata dall'admin, al pari delle maglie diamante: con la sua immagine e la sua probabilità di
+    uscire (in più) in una bustina normale."""
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(40), nullable=False)  # es. «Il Capitano»
+    label = db.Column(db.String(30), default="", nullable=False)  # scritta piccola nella fascia, es. «Extra»
+    image = db.Column(db.String(120))
+    # se è la versione speciale di un giocatore: compare con il suo nome e dà il bonus delle carte speciali su di lui
+    player_id = db.Column(db.Integer, db.ForeignKey("player.id"))
+    pct = db.Column(db.Float, default=0.5, nullable=False)  # probabilità (%) per bustina
+    active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
+class UserExtraCard(db.Model):
+    __table_args__ = (db.UniqueConstraint("user_id", "card_id"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    card_id = db.Column(db.Integer, db.ForeignKey("extra_card.id"), nullable=False)
+    count = db.Column(db.Integer, default=1, nullable=False)
+    first_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
 class EasterEgg(db.Model):
     """Segreti nascosti nell'app trovati da un utente: sbloccano obiettivi rari."""
     __table_args__ = (db.UniqueConstraint("user_id", "key"),)

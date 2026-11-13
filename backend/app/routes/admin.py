@@ -175,7 +175,7 @@ def delete_player(player_id):
     """Elimina un giocatore dalla squadra per sempre: spariscono le sue statistiche, le sue figurine e gli scambi che
     lo riguardano. Le giocate ancora aperte sulle sue scommesse vengono rimborsate. Le azioni dello scout restano
     (il punteggio non cambia), senza il nome. Per chi ha solo smesso di giocare basta 'Togli dalla rosa'."""
-    from ..models import ExpansionCard, PlayerStat, ScoutEvent, Trade, UserExpansionCard, UserSticker, Wish
+    from ..models import ExpansionCard, ExtraCard, PlayerStat, ScoutEvent, Trade, UserExpansionCard, UserSticker, Wish
     player = db.get_or_404(Player, player_id)
     options = BetOption.query.filter_by(player_id=player.id).all()
     settlement.drop_multiples_with(options, f"Multipla annullata: tolto {player.name} dalla squadra")
@@ -193,6 +193,7 @@ def delete_player(player_id):
     PlayerStat.query.filter_by(player_id=player.id).delete()
     UserSticker.query.filter_by(player_id=player.id).delete()
     Wish.query.filter_by(player_id=player.id).delete()
+    ExtraCard.query.filter_by(player_id=player.id).update({ExtraCard.player_id: None})  # resta una figurina extra, senza giocatore
     User.query.filter_by(player_id=player.id).update({User.player_id: None})
     Trade.query.filter((Trade.give_player_id == player.id) | (Trade.want_player_id == player.id)).delete(synchronize_session=False)
     ScoutEvent.query.filter_by(player_id=player.id).update({ScoutEvent.player_id: None})
@@ -254,6 +255,95 @@ def jersey_delete(kind):
         db.session.delete(row)
         db.session.commit()
     return jerseys()
+
+
+# ---------- Figurine extra ----------
+
+def _extra_dict(c):
+    return {"id": c.id, "title": c.title, "label": c.label, "pct": c.pct, "active": c.active, "player_id": c.player_id,
+            "image_url": f"/media/{c.image}" if c.image else None}
+
+
+def _apply_extra(card, data):
+    from .. import moderation
+    if "title" in data:
+        title = (data.get("title") or "").strip()
+        if not 2 <= len(title) <= 40:
+            raise ValueError("Il nome della figurina deve avere tra 2 e 40 caratteri")
+        moderation.check_text(title, "Il nome")
+        card.title = title
+    if "label" in data:
+        label = (data.get("label") or "").strip()[:30]
+        moderation.check_text(label, "La scritta")
+        card.label = label
+    if "pct" in data:
+        try:
+            pct = float(data["pct"])
+        except (TypeError, ValueError):
+            raise ValueError("La probabilità deve essere un numero")
+        if not 0 <= pct <= stickers.MAX_JERSEY_PCT:
+            raise ValueError(f"La probabilità va da 0 a {stickers.MAX_JERSEY_PCT}%")
+        card.pct = pct
+    if "active" in data:
+        card.active = bool(data["active"])
+    if "player_id" in data:
+        pid = data["player_id"]
+        card.player_id = None if pid in (None, "") else db.get_or_404(Player, pid).id
+
+
+@bp.get("/extras")
+@admin_required
+def list_extras():
+    from ..models import ExtraCard
+    cards = ExtraCard.query.order_by(ExtraCard.id).all()
+    return jsonify(extras=[_extra_dict(c) for c in cards], max=stickers.MAX_EXTRAS, max_pct=stickers.MAX_JERSEY_PCT)
+
+
+@bp.post("/extras")
+@admin_required
+def create_extra():
+    """Nuova figurina extra, come le maglie diamante: poi si carica l'immagine e comincia a uscire nelle bustine."""
+    from ..models import ExtraCard
+    if ExtraCard.query.count() >= stickers.MAX_EXTRAS:
+        raise ValueError(f"Al massimo {stickers.MAX_EXTRAS} figurine extra: togline una")
+    card = ExtraCard(title="", pct=0.5)
+    _apply_extra(card, {"label": "Extra", **_body()})
+    db.session.add(card)
+    db.session.commit()
+    return jsonify(extra=_extra_dict(card)), 201
+
+
+@bp.put("/extras/<int:card_id>")
+@admin_required
+def update_extra(card_id):
+    from ..models import ExtraCard
+    card = db.get_or_404(ExtraCard, card_id)
+    _apply_extra(card, _body())
+    db.session.commit()
+    return jsonify(extra=_extra_dict(card))
+
+
+@bp.post("/extras/<int:card_id>/image")
+@admin_required
+def extra_image(card_id):
+    from ..models import ExtraCard
+    card = db.get_or_404(ExtraCard, card_id)
+    image, raw = stickers.decode_image(_body().get("image"))
+    stickers.save_extra_image(card, image)
+    db.session.commit()
+    return jsonify(extra=_extra_dict(card))
+
+
+@bp.delete("/extras/<int:card_id>")
+@admin_required
+def delete_extra(card_id):
+    """Elimina la figurina: sparisce anche dagli album di chi l'aveva trovata."""
+    from ..models import ExtraCard, UserExtraCard
+    card = db.get_or_404(ExtraCard, card_id)
+    UserExtraCard.query.filter_by(card_id=card.id).delete()
+    db.session.delete(card)
+    db.session.commit()
+    return jsonify(ok=True)
 
 
 # ---------- Avversari ----------

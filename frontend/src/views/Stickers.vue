@@ -114,6 +114,20 @@
         </div>
       </details>
 
+      <!-- figurine extra create dall'admin, al pari delle maglie -->
+      <details v-if="album.extras?.length" class="card exp th-diamante fold">
+        <summary class="row between">
+          <b>✨ Figurine extra</b>
+          <span class="small">{{ album.extras.filter((x) => x.count).length }}/{{ album.extras.length }}</span>
+        </summary>
+        <div class="small exp-when">Rare: escono in più, ogni tanto, nelle bustine normali.</div>
+        <div class="grid exp-grid">
+          <div v-for="x in album.extras" :key="x.id" class="cell">
+            <StickerCard :player="x.player_id ? playerById(x.player_id) : jerseyPlayer(x)" :rarity="3" :owned="x.count > 0" :count="x.count" small :special="x.special" />
+          </div>
+        </div>
+      </details>
+
       <!-- Team of the Week: un solo raccoglitore con le carte di tutte le settimane -->
 
       <!-- espansioni a tempo limitato -->

@@ -47,6 +47,12 @@ export const RELEASES = [
         title: 'Guida iniziale rifatta',
         text: 'La guida che vedi al primo accesso è nuova: Home, barra in basso, scommesse, figurine, bonus e scambi. La rivedi da «Come funziona» nel menu.',
       },
+      {
+        icon: '✨',
+        title: 'Figurine extra fisse, come le maglie',
+        text: 'In Admin → Giocatori, «Figurine extra»: crei versioni speciali fisse (non a tempo) con nome, immagine e probabilità per bustina. Escono in più nelle bustine normali, come la maglia diamante. Se la leghi a un giocatore, chi la trova ha anche il bonus delle carte speciali su di lui.',
+        admin: true,
+      },
     ],
   },
   {

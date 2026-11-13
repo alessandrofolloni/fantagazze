@@ -358,6 +358,12 @@ def test_team_of_the_week(client, admin, seeded):
     totw = next(e for e in data["expansions"] if e["kind"] == "totw")
     assert totw["status"] == "da_confermare" and [x["player_id"] for x in totw["cards"]] == [a, b]
     assert "15 punti" in totw["cards"][0]["why"] and totw["drop_pct"] == 30
+    # gli errori nel motivo sono solo quelli veri: le murate prese non si contano
+    from app.models import PlayerStat
+    st = PlayerStat.query.filter_by(match_id=totw["match_id"], player_id=a).first()
+    st.attack_errors, st.serve_errors, st.other_errors, st.blocked = 1, 2, 0, 5
+    db.session.commit()
+    assert stickers.rating_why(st).endswith("3 errori")
     assert stickers.drop_pool() == []
     assert client.get("/api/stickers", headers=mario).json["totw"] is None
     # l'admin cambia un giocatore e conferma
@@ -611,3 +617,55 @@ def test_admin_sets_the_diamond_jersey_chance(client, admin, seeded):
     assert client.put("/api/admin/pack-config", headers=admin, json={**body, "jersey_pct": "x"}).status_code == 400
     assert client.put("/api/admin/pack-config", headers=admin, json={**body, "jersey_pct": 2.5}).json["jersey_pct"] == 2.5
     assert client.put("/api/admin/pack-config", headers=admin, json={"reset": True}).json["jersey_pct"] == cfg["jersey_pct"]
+
+
+def test_admin_creates_fixed_extra_cards_with_chances(client, admin, seeded, monkeypatch):
+    """Figurine extra fisse come le maglie: l'admin le crea con immagine e probabilità; escono in più nelle bustine e
+    stanno nell'album. Se sono la versione speciale di un giocatore danno anche il bonus delle carte speciali."""
+    import base64
+    import io
+
+    from conftest import register
+    from PIL import Image
+
+    from app import stickers
+    from app.models import ExtraCard, Player, User, UserExtraCard, db
+    mario = register(client, "mario@test.it", "Mario")
+    me = User.query.filter_by(name="Mario").one()
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 80), (200, 20, 20)).save(buf, "PNG")
+    data = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    # solo l'admin; nome e probabilità controllati; parolacce no
+    assert client.post("/api/admin/extras", headers=mario, json={"title": "Il Capitano"}).status_code == 403
+    assert client.post("/api/admin/extras", headers=admin, json={"title": "x"}).status_code == 400
+    assert client.post("/api/admin/extras", headers=admin, json={"title": "Il merda"}).status_code == 400
+    assert client.post("/api/admin/extras", headers=admin, json={"title": "Il Capitano", "pct": 99}).status_code == 400
+    player = Player.query.filter(Player.role != "A").first()
+    res = client.post("/api/admin/extras", headers=admin, json={"title": "Il Capitano", "label": "Capitano", "pct": 5,
+                                                                 "player_id": player.id})
+    assert res.status_code == 201, res.json
+    cid = res.json["extra"]["id"]
+    ExtraCard.query.update({ExtraCard.pct: 100})  # il tetto dell'admin è 20%: qui forzo una bustina fortunata
+    db.session.commit()
+    # senza immagine non esce
+    assert stickers.extra_cards() == []
+    assert client.post(f"/api/admin/extras/{cid}/image", headers=admin, json={"image": data}).json["extra"]["image_url"]
+    assert [c.id for c in stickers.extra_cards()] == [cid]
+    # esce in più nella bustina (100%) e finisce nell'album
+    monkeypatch.setattr(stickers, "JERSEY_DROP_PCT", 0)
+    album = client.get("/api/stickers", headers=mario).json
+    assert any(o["kind"] == "extra" and o["name"] == "Il Capitano" and o["pct"] == 100 for o in album["special_odds"])
+    pid = album["packs"][0]["id"]
+    cards = client.post(f"/api/stickers/packs/{pid}/open", headers=mario).json["cards"]
+    extra = next(c for c in cards if c.get("extra") == cid)
+    assert extra["new"] and extra["special"]["title"] == "Il Capitano" and extra["player_id"] == player.id
+    mine = client.get("/api/stickers", headers=mario).json["extras"]
+    assert mine[0]["id"] == cid and mine[0]["count"] == 1
+    # versione speciale del giocatore: bonus delle carte speciali (bronzo + 5% senza altre figurine)
+    assert stickers.boost_levels(me.id)[player.id][2] is True
+    # spenta, non esce più; eliminata sparisce dagli album
+    assert client.put(f"/api/admin/extras/{cid}", headers=admin, json={"active": False}).json["extra"]["active"] is False
+    assert stickers.extra_cards() == []
+    assert client.delete(f"/api/admin/extras/{cid}", headers=admin).status_code == 200
+    assert ExtraCard.query.count() == 0 and UserExtraCard.query.count() == 0
+    assert client.get("/api/stickers", headers=mario).json["extras"] == []

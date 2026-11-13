@@ -15,7 +15,7 @@ from PIL import Image, ImageOps
 
 from . import moderation
 from .models import (Wish, Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Setting, Trade, User,
-                     UserExpansionCard, UserJersey, UserSticker, db, utcnow)
+                     ExtraCard, UserExpansionCard, UserExtraCard, UserJersey, UserSticker, db, utcnow)
 
 ROME = ZoneInfo("Europe/Rome")
 # chiave, nome, probabilità media (%): sempre più rare
@@ -400,6 +400,7 @@ def special_odds():
     out = [{"name": e.name, "pct": e.drop_pct, "kind": "totw" if e.kind == "totw" else "edizione"} for e in drop_pool()]
     if jersey_images():
         out.append({"name": "Maglia diamante", "pct": round(jersey_pct(), 2), "kind": "diamante"})
+    out += [{"name": c.title, "pct": round(c.pct, 2), "kind": "extra"} for c in extra_cards()]
     return out
 
 
@@ -449,6 +450,12 @@ def open_pack(pack):
     images = jersey_images()
     if images and _rng.uniform(0, 100) < jersey_pct():
         cards.append(give_jersey(pack.user_id, _rng.choice(sorted(images)), images))
+    # figurine extra dell'admin: ognuna con la sua probabilità, al massimo due per bustina
+    got = 0
+    for card in extra_cards():
+        if got < MAX_EXTRA_PER_PACK and _rng.uniform(0, 100) < card.pct:
+            cards.append(give_extra(pack.user_id, card))
+            got += 1
     pack.opened_at = utcnow()
     pack.contents_json = json.dumps(cards)
     return cards
@@ -525,6 +532,7 @@ def collection(user):
         "expansions": expansions_for(user),
         "totw": totw_binder(user),
         "jerseys": jerseys_of(user.id),
+        "extras": extras_of(user),
         "exchange": _exchange_state(user.id, players),
         "wishes": wishes_of(user.id),
         "exchange_cost": EXCHANGE_COST,
@@ -566,6 +574,63 @@ def counters():
     return out
 
 
+# ---------- figurine extra ----------
+
+MAX_EXTRAS = 12  # figurine extra per squadra
+MAX_EXTRA_PER_PACK = 2
+
+
+def extra_cards():
+    """Le figurine extra attive e con l'immagine (le altre non escono ancora)."""
+    return ExtraCard.query.filter(ExtraCard.active.is_(True),
+                                  ExtraCard.image.isnot(None), ExtraCard.pct > 0).order_by(ExtraCard.id).all()
+
+
+def extra_card(card, new=False):
+    return {"extra": card.id, "player_id": card.player_id, "rarity": 3, "new": new,
+            "special": {"theme": "diamante", "name": card.label or "Extra", "title": card.title,
+                        "image_url": f"/media/{card.image}" if card.image else None}}
+
+
+def give_extra(user_id, card):
+    row = UserExtraCard.query.filter_by(user_id=user_id, card_id=card.id).first()
+    new = row is None
+    if new:
+        row = UserExtraCard(user_id=user_id, card_id=card.id, count=0)
+        db.session.add(row)
+    row.count += 1
+    return extra_card(card, new)
+
+
+def extras_of(user):
+    """Le figurine extra nell'album: trovata o no, e quante copie."""
+    owned = {e.card_id: e.count for e in UserExtraCard.query.filter_by(user_id=user.id)}
+    return [{**extra_card(c), "id": c.id, "count": owned.get(c.id, 0)} for c in extra_cards()]
+
+
+def prepare_card_image(image):
+    """Immagine di una carta speciale: sfondo verde o a tinta unita tolto, ritagliata e messa al centro (720x960)."""
+    cut, _how = remove_background(image)
+    box = cut.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
+    if box:
+        cut = cut.crop(box)
+    size = (720, 960)
+    inner = ImageOps.contain(cut, (int(size[0] * 0.92), int(size[1] * 0.92)), Image.LANCZOS)
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    img.alpha_composite(inner, ((size[0] - inner.width) // 2, (size[1] - inner.height) // 2))
+    return img
+
+
+def save_extra_image(card, image):
+    img = prepare_card_image(image)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    name = f"extras/{card.id}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}.png"
+    (upload_dir() / "extras").mkdir(parents=True, exist_ok=True)
+    (upload_dir() / name).write_bytes(buf.getvalue())
+    card.image = name
+
+
 # ---------- maglia diamante ----------
 
 def jersey_images():
@@ -602,14 +667,7 @@ def save_jersey(kind, image, raw):
     centro, salvata con l'impronta nel nome (niente cache vecchia)."""
     if kind not in JERSEYS:
         raise ValueError("Maglia non valida")
-    cut, _how = remove_background(image)
-    box = cut.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
-    if box:
-        cut = cut.crop(box)
-    size = (720, 960)
-    inner = ImageOps.contain(cut, (int(size[0] * 0.92), int(size[1] * 0.92)), Image.LANCZOS)
-    img = Image.new("RGBA", size, (0, 0, 0, 0))
-    img.alpha_composite(inner, ((size[0] - inner.width) // 2, (size[1] - inner.height) // 2))
+    img = prepare_card_image(image)
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
     name = f"jerseys/{kind}-{hashlib.sha1(buf.getvalue()).hexdigest()[:12]}.png"
@@ -798,6 +856,11 @@ def boost_levels(user_id):
             UserExpansionCard, UserExpansionCard.card_id == ExpansionCard.id).filter(
             UserExpansionCard.user_id == user_id, UserExpansionCard.count > 0):
         special.add(pid)
+    # le versioni speciali fisse di un giocatore (figurine extra con il giocatore) valgono come carte speciali
+    for (pid,) in db.session.query(ExtraCard.player_id).join(
+            UserExtraCard, UserExtraCard.card_id == ExtraCard.id).filter(
+            UserExtraCard.user_id == user_id, UserExtraCard.count > 0, ExtraCard.player_id.isnot(None)):
+        special.add(pid)
     out = {}
     for pid in set(base) | special:
         rarity = max(base.get(pid, -1), 0 if pid in special else -1)
@@ -934,7 +997,8 @@ def rating_why(st):
     good = extra.get("rec_pp", 0) + extra.get("rec_p", 0) + extra.get("def_pp", 0) + extra.get("def_p", 0)
     if good:
         parts.append(f"{good} ricezioni/difese buone")
-    errors = (st.attack_errors or 0) + (st.serve_errors or 0) + (st.blocked or 0) + (st.other_errors or 0) + extra.get("rec_err", 0)
+    # errori veri: le murate prese non sono errori (restano a parte, nel voto)
+    errors = (st.attack_errors or 0) + (st.serve_errors or 0) + (st.other_errors or 0) + extra.get("rec_err", 0)
     parts.append(f"{errors} errori")
     return ", ".join(parts)
 
