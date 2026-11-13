@@ -772,3 +772,43 @@ def test_team_of_the_week_cards_can_be_traded(client, admin, seeded):
     assert hist[0]["status"] == "accepted" and hist[0]["kind"] == "totw"
     # le figurine normali continuano a funzionare accanto
     assert client.get("/api/stickers/trades", headers=mario).json["market"]["rarity"] == 0
+
+
+def test_wishes_for_team_of_the_week_cards(client, admin, seeded):
+    """Il cuore «cerco» anche sulle carte del Team of the Week: i compagni lo vedono negli scambi."""
+    from app.models import UserExpansionCard, User, WishCard
+    ps = [p for p in stickers.collectable_players() if p.role != "A"]
+    a, b, c = (p.id for p in ps[:3])
+    _totw_match(client, admin, {a: 15, b: 9, c: 4})
+    e1 = next(e for e in client.get("/api/admin/expansions", headers=admin).json["expansions"] if e["kind"] == "totw")
+    client.post(f"/api/admin/expansions/{e1['id']}/publish", headers=admin)
+    c1, c2 = (x["id"] for x in e1["cards"])
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    m, l = (User.query.filter_by(email=e).first().id for e in ("mario@test.it", "luigi@test.it"))
+    wish = lambda h, cid: client.post("/api/stickers/wishes", headers=h, json={"card_id": cid})
+    assert wish(mario, 999999).status_code == 400  # carta che non esiste
+    # il raccoglitore mostra anche le carte che non ho, con il cuore spento
+    binder = client.get("/api/stickers", headers=mario).json["totw"]
+    assert binder["total"] == 2 and all(not x["wished"] for x in binder["cards"])
+    r = wish(mario, c1)
+    assert r.status_code == 200 and r.json["on"] is True and r.json["card_wishes"] == [c1]
+    assert [x["wished"] for x in client.get("/api/stickers", headers=mario).json["totw"]["cards"]] == [True, False]
+    # Luigi ha il doppione di c1: nel mercato vede che Mario lo cerca
+    db.session.add(UserExpansionCard(user_id=l, card_id=c1, count=2))
+    db.session.commit()
+    mk = client.get("/api/stickers/trades?kind=totw", headers=luigi).json["market"]
+    assert mk["others"][0]["name"] == "Mario" and mk["others"][0]["wishes"] == [c1] and mk["others"][0]["wants_from_me"] == [c1]
+    assert mk["wanted_by"] == {str(c1): ["Mario"]}
+    # una carta che ho già non si cerca
+    db.session.add(UserExpansionCard(user_id=m, card_id=c2, count=1))
+    db.session.commit()
+    assert wish(mario, c2).status_code == 400
+    # di nuovo il cuore lo toglie
+    assert wish(mario, c1).json["on"] is False and client.get("/api/stickers", headers=mario).json["card_wishes"] == []
+    # quando la ottengo, il desiderio sparisce da solo
+    wish(mario, c1)
+    db.session.add(UserExpansionCard(user_id=m, card_id=c1, count=1))
+    db.session.commit()
+    assert client.get("/api/stickers", headers=mario).json["card_wishes"] == []
+    assert WishCard.query.filter_by(user_id=m).count() == 1  # la riga resta ma non conta più

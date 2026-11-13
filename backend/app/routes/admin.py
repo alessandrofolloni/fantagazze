@@ -175,7 +175,7 @@ def delete_player(player_id):
     """Elimina un giocatore dalla squadra per sempre: spariscono le sue statistiche, le sue figurine e gli scambi che
     lo riguardano. Le giocate ancora aperte sulle sue scommesse vengono rimborsate. Le azioni dello scout restano
     (il punteggio non cambia), senza il nome. Per chi ha solo smesso di giocare basta 'Togli dalla rosa'."""
-    from ..models import ExpansionCard, ExtraCard, PlayerStat, ScoutEvent, Trade, UserExpansionCard, UserSticker, Wish
+    from ..models import ExpansionCard, ExtraCard, PlayerStat, ScoutEvent, Trade, UserExpansionCard, UserSticker, Wish, WishCard
     player = db.get_or_404(Player, player_id)
     options = BetOption.query.filter_by(player_id=player.id).all()
     settlement.drop_multiples_with(options, f"Multipla annullata: tolto {player.name} dalla squadra")
@@ -188,6 +188,8 @@ def delete_player(player_id):
         db.session.delete(option)
     cards = [c.id for c in ExpansionCard.query.filter_by(player_id=player.id)]
     if cards:
+        WishCard.query.filter(WishCard.card_id.in_(cards)).delete(synchronize_session=False)
+        Trade.query.filter(Trade.give_card_id.in_(cards) | Trade.want_card_id.in_(cards)).delete(synchronize_session=False)
         UserExpansionCard.query.filter(UserExpansionCard.card_id.in_(cards)).delete(synchronize_session=False)
         ExpansionCard.query.filter(ExpansionCard.id.in_(cards)).delete(synchronize_session=False)
     PlayerStat.query.filter_by(player_id=player.id).delete()
@@ -802,12 +804,14 @@ def update_expansion(exp_id):
 @admin_required
 def delete_expansion(exp_id):
     """Si cancella solo se nessuno ha ancora trovato una sua carta; altrimenti la si sospende."""
-    from ..models import Expansion, ExpansionCard, Pack, UserExpansionCard
+    from ..models import Expansion, ExpansionCard, Pack, UserExpansionCard, WishCard
     exp = db.get_or_404(Expansion, exp_id)
     ids = [c.id for c in exp.cards]
     if ids and UserExpansionCard.query.filter(UserExpansionCard.card_id.in_(ids)).count():
         raise ValueError("Qualcuno ha già trovato delle carte: invece di cancellarla, sospendila")
     Pack.query.filter_by(expansion_id=exp.id, opened_at=None).delete()
+    if ids:
+        WishCard.query.filter(WishCard.card_id.in_(ids)).delete(synchronize_session=False)
     db.session.delete(exp)
     db.session.commit()
     return jsonify(ok=True)
@@ -854,7 +858,7 @@ def add_expansion_card(exp_id):
 @admin_required
 def delete_expansion_card(exp_id, card_id):
     """Toglie una carta, solo se nessuno l'ha ancora trovata."""
-    from ..models import ExpansionCard, UserExpansionCard
+    from ..models import ExpansionCard, UserExpansionCard, WishCard
     from ..stickers import expansion_dict
     card = db.get_or_404(ExpansionCard, card_id)
     if card.expansion_id != exp_id:
@@ -862,6 +866,7 @@ def delete_expansion_card(exp_id, card_id):
     if UserExpansionCard.query.filter_by(card_id=card.id).count():
         raise ValueError("Qualcuno ha già trovato questa carta: non si può togliere")
     exp = card.expansion
+    WishCard.query.filter_by(card_id=card.id).delete()
     db.session.delete(card)
     db.session.commit()
     return jsonify(expansion=expansion_dict(exp, admin=True))
@@ -921,7 +926,7 @@ def adjust(user_id):
 def delete_user(user_id):
     """Elimina un account e tutti i suoi dati: giocate, multiple, movimenti, figurine, bustine, scambi…
     Le giornate già chiuse restano com'erano; la classifica semplicemente non lo mostra più."""
-    from ..models import Feedback, MultipleLeg, Pack, ScoutEvent, Trade, UserExpansionCard, UserSticker
+    from ..models import Feedback, MultipleLeg, Pack, ScoutEvent, Trade, UserExpansionCard, UserSticker, Wish, WishCard
     user = db.get_or_404(User, user_id)
     if user.id == g.user.id:
         raise ValueError("Non puoi eliminare te stesso")
@@ -929,7 +934,7 @@ def delete_user(user_id):
     if multi_ids:
         MultipleLeg.query.filter(MultipleLeg.multiple_id.in_(multi_ids)).delete(synchronize_session=False)
     for model in (Multiple, Bet, Prediction, PushSubscription, Transaction, Proposal, Feedback, Pack, UserSticker,
-                  UserExpansionCard):
+                  UserExpansionCard, Wish, WishCard):
         model.query.filter_by(user_id=user.id).delete(synchronize_session=False)
     Trade.query.filter((Trade.from_user_id == user.id) | (Trade.to_user_id == user.id)).delete(synchronize_session=False)
     BetOption.query.filter_by(proposed_by_id=user.id).update({BetOption.proposed_by_id: None})

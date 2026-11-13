@@ -1,7 +1,7 @@
 <template>
   <!-- Bustine: a tutto schermo, la bustina al centro e sotto il pulsante per aprirla
        o, se non ce ne sono, il conto alla rovescia per quella del giorno dopo. -->
-  <div class="packs-page">
+  <div ref="root" class="packs-page" :style="{ '--avail': avail }">
     <div class="rays" aria-hidden="true" />
     <router-link to="/figurine" class="to-album">🃏 Album</router-link>
 
@@ -12,9 +12,12 @@
       <div class="count" :class="{ zero: !available }">
         <b>{{ available }}</b> {{ available === 1 ? 'bustina da aprire' : 'bustine da aprire' }}
       </div>
-      <div class="pack" :class="{ off: !available }" @click="available && open()">
-        <PackArt :subtitle="nextTheme ? 'Edizione limitata' : `${album.pack_size} figurine`" :theme="nextTheme" :idle="!!available" />
-        <span v-if="available > 1" class="stack-n">×{{ available }}</span>
+      <!-- la bustina prende lo spazio che resta: la pagina non scorre mai -->
+      <div class="pack-zone">
+        <div class="pack" :class="{ off: !available }" @click="available && open()">
+          <PackArt :subtitle="nextTheme ? 'Edizione limitata' : `${album.pack_size} figurine`" :theme="nextTheme" :idle="!!available" />
+          <span v-if="available > 1" class="stack-n">×{{ available }}</span>
+        </div>
       </div>
       <button class="info-btn" @click="oddsOpen = true">ℹ️ Probabilità</button>
       <p v-if="album.pending_cap && available >= album.pending_cap" class="why cap">
@@ -38,7 +41,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api, store } from '../api'
 import { checkAchievements } from '../achievements'
 import PackArt from '../components/PackArt.vue'
@@ -90,13 +93,43 @@ onMounted(() => {
   }, 1000)
 })
 onUnmounted(() => clearInterval(timer))
+
+// pagina ferma: alta esattamente quanto lo spazio tra la barra in alto e quella in basso, mai di più
+const root = ref(null)
+const avail = ref('')
+function lock() {
+  document.body.classList.add('no-scroll')
+  window.scrollTo(0, 0)
+}
+function measure() {
+  const nav = document.querySelector('.bottom-nav')
+  if (!root.value || !nav) return
+  const top = root.value.getBoundingClientRect().top + window.scrollY
+  avail.value = `${Math.max(300, Math.floor(nav.getBoundingClientRect().top - top))}px`
+}
+onMounted(() => {
+  lock()
+  measure()
+  setTimeout(measure, 300)
+  window.addEventListener('resize', measure)
+  window.addEventListener('orientationchange', measure)
+  window.visualViewport?.addEventListener('resize', measure)
+})
+onUnmounted(() => {
+  document.body.classList.remove('no-scroll')
+  window.removeEventListener('resize', measure)
+  window.removeEventListener('orientationchange', measure)
+  window.visualViewport?.removeEventListener('resize', measure)
+})
+// apertura e probabilità tolgono il blocco quando si chiudono: lo rimetto
+watch([opening, oddsOpen], () => setTimeout(lock, 0))
 </script>
 
 <style scoped>
 .packs-page {
-  position: relative; min-height: calc(100vh - 120px); min-height: calc(100dvh - 120px); overflow-x: clip;
-  display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px;
-  padding: 56px 16px calc(100px + env(safe-area-inset-bottom)); color: #fff;
+  position: relative; height: calc(100dvh - 190px); height: var(--avail, calc(100dvh - 190px)); overflow: hidden; touch-action: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, 1.5dvh, 14px);
+  padding: 44px 16px 8px; color: #fff;
   background: linear-gradient(150deg, #f4f1ec 0 30%, #e6e1da 30% 31%, #f4f1ec 31% 62%, #e6e1da 62% 63%, #f4f1ec 63%);
 }
 @media (prefers-color-scheme: dark) {
@@ -112,7 +145,8 @@ onUnmounted(() => clearInterval(timer))
 .count b { font-size: 1.6rem; color: var(--navy); margin-right: 2px; }
 @media (prefers-color-scheme: dark) { .count b { color: var(--yellow); } }
 .count.zero b { color: var(--muted); }
-.pack { position: relative; width: min(56vw, 280px, 32dvh); cursor: pointer; }
+.pack-zone { flex: 1 1 0; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; container-type: size; }
+.pack { position: relative; width: min(56vw, 280px, 32dvh); width: min(62vw, 280px, calc(100cqh * 5 / 7)); cursor: pointer; }
 .pack.off { filter: grayscale(0.85) brightness(0.9); opacity: 0.6; cursor: default; }
 .stack-n { position: absolute; top: 4%; right: -2%; background: #e53935; color: #fff; font-weight: 900; padding: 4px 10px; border-radius: 999px; box-shadow: 0 3px 10px rgb(0 0 0 / 0.3); }
 .info-btn { position: relative; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 0.85rem; }
@@ -125,8 +159,9 @@ onUnmounted(() => clearInterval(timer))
   box-shadow: 0 6px 18px rgb(201 162 39 / 0.45); animation: pulse 1.6s ease-in-out infinite, slide 3s linear infinite;
 }
 .wait { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--text); }
-.wait b { font-size: 2.2rem; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.wait b { font-size: clamp(1.6rem, 5dvh, 2.2rem); font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .wait small { color: var(--muted); }
+@media (max-height: 720px) { .wait small:last-child { display: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 50% { transform: scale(1.04); } }
 @keyframes slide { to { background-position: -200% 0; } }

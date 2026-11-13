@@ -29,7 +29,7 @@ export const RELEASES = [
       {
         icon: '🤝',
         title: 'Scambi anche per il Team of the Week',
-        text: 'In Scambi c\'è il nuovo tasto «🌟 TOTW»: un tuo doppione di una carta del Team of the Week per un doppione di un compagno, anche di settimane o giocatori diversi. Le proposte ricevute mostrano la partita e la volta numero quanto.',
+        text: 'In Scambi c\'è il nuovo tasto «🌟 TOTW»: un tuo doppione di una carta del Team of the Week per un doppione di un compagno, anche di settimane o giocatori diversi. Le proposte ricevute mostrano la partita e la volta numero quanto. Nell\'album, sulle carte che ti mancano, tocca «♡ Cerco»: i compagni vedono cosa cerchi quando propongono lo scambio.',
       },
       {
         icon: '🎬',

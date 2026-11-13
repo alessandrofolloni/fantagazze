@@ -14,7 +14,7 @@ from flask import current_app
 from PIL import Image, ImageOps
 
 from . import moderation
-from .models import (Wish, Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Setting, Trade, User,
+from .models import (WishCard, Wish, Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Setting, Trade, User,
                      ExtraCard, UserExpansionCard, UserExtraCard, UserJersey, UserSticker, db, utcnow)
 
 ROME = ZoneInfo("Europe/Rome")
@@ -544,6 +544,7 @@ def collection(user):
         "extras": extras_of(user),
         "exchange": _exchange_state(user.id, players),
         "wishes": wishes_of(user.id),
+        "card_wishes": card_wishes_of(user.id),
         "exchange_cost": EXCHANGE_COST,
     }
 
@@ -879,6 +880,29 @@ def _totw_cards():
     return {c.id: c for e in exps for c in e.cards}
 
 
+def card_wishes_of(user_id):
+    """Le carte del Team of the Week che l'utente cerca e ancora non ha."""
+    have = {r.card_id for r in UserExpansionCard.query.filter_by(user_id=user_id) if r.count > 0}
+    return [w.card_id for w in WishCard.query.filter_by(user_id=user_id).order_by(WishCard.id) if w.card_id not in have]
+
+
+def toggle_card_wish(user, card_id):
+    """Cuore su una carta del Team of the Week che cerchi (di nuovo per toglierlo). Solo carte che ancora non hai."""
+    if card_id not in _totw_cards():
+        raise ValueError("Carta non valida")
+    row = WishCard.query.filter_by(user_id=user.id, card_id=card_id).first()
+    if row:
+        db.session.delete(row)
+        return False
+    mine = _crow(user.id, card_id)
+    if mine and mine.count > 0:
+        raise ValueError("Questa carta ce l'hai già")
+    if Wish.query.filter_by(user_id=user.id).count() + WishCard.query.filter_by(user_id=user.id).count() >= MAX_WISHES:
+        raise ValueError(f"Puoi cercarne al massimo {MAX_WISHES}: togline una")
+    db.session.add(WishCard(user_id=user.id, card_id=card_id))
+    return True
+
+
 def totw_card_info(card):
     e = card.expansion
     m = e.match
@@ -888,24 +912,36 @@ def totw_card_info(card):
 
 
 def totw_market(user):
-    """Per proporre uno scambio del Team of the Week: i miei doppioni, i mancanti e i doppioni dei compagni."""
+    """Per proporre uno scambio del Team of the Week: i miei doppioni, i mancanti e i doppioni dei compagni, con
+    quello che cercano (il cuore) e quali dei miei doppioni gli servono."""
     cards = _totw_cards()
     owned = {}
     for r in UserExpansionCard.query.filter(UserExpansionCard.card_id.in_(list(cards) or [0])):
         owned.setdefault(r.user_id, {})[r.card_id] = r.count
+    wishes = {}
+    for w in WishCard.query.filter(WishCard.card_id.in_(list(cards) or [0])):
+        if owned.get(w.user_id, {}).get(w.card_id, 0) == 0:
+            wishes.setdefault(w.user_id, []).append(w.card_id)
     mine = owned.get(user.id, {})
     my_dupes = sorted(c for c, n in mine.items() if n >= 2)
     others = []
     for u in User.query.filter(User.id != user.id).order_by(User.name):
         theirs = owned.get(u.id, {})
         dupes = sorted(c for c, n in theirs.items() if n >= 2)
-        if dupes:
+        wants = wishes.get(u.id, [])
+        if dupes or wants:
             others.append({"user_id": u.id, "name": u.name, "dupes": dupes, "has": sorted(c for c, n in theirs.items() if n > 0),
                            "useful": [c for c in dupes if mine.get(c, 0) == 0],
-                           "useful_for_them": [c for c in my_dupes if theirs.get(c, 0) == 0]})
-    others.sort(key=lambda o: (-len(o["useful"]), o["name"].lower()))
+                           "useful_for_them": [c for c in my_dupes if theirs.get(c, 0) == 0],
+                           "wishes": wants, "wants_from_me": [c for c in wants if c in my_dupes]})
+    others.sort(key=lambda o: (-len(o["useful"]) - len(o["wants_from_me"]), o["name"].lower()))
+    wanted_by = {}  # quali dei miei doppioni cercano i compagni
+    for o in others:
+        for c in o["wants_from_me"]:
+            wanted_by.setdefault(str(c), []).append(o["name"])
     return {"kind": "totw", "cards": {str(c.id): totw_card_info(c) for c in cards.values()},
             "my_dupes": my_dupes, "my_counts": {str(c): n for c, n in mine.items()},
+            "my_wishes": card_wishes_of(user.id), "wanted_by": wanted_by,
             "missing": sorted(c for c in cards if mine.get(c, 0) == 0), "others": others}
 
 
@@ -1268,6 +1304,7 @@ def totw_binder(user):
     owned = {r.card_id: r.count for r in UserExpansionCard.query.filter_by(user_id=user.id)}
     exps = Expansion.query.filter(Expansion.kind == "totw", Expansion.confirmed_at.isnot(None)).order_by(
         Expansion.confirmed_at.desc()).all()
+    wished = set(card_wishes_of(user.id))
     cards, open_now = [], []
     for e in exps:
         is_open = totw_open(e)
@@ -1278,15 +1315,15 @@ def totw_binder(user):
             count = owned.get(c.id, 0)
             if is_open:
                 open_now.append(c.player_id)
-            if count or is_open:
-                cards.append({"id": c.id, "expansion_id": e.id, "player_id": c.player_id, "title": c.title,
-                              "image_url": f"/media/{c.image}" if c.image else None, "nth": c.nth or 1,
-                              "count": count, "match": label, "match_at": when, "open": is_open, "name": e.name})
+            cards.append({"id": c.id, "expansion_id": e.id, "player_id": c.player_id, "title": c.title,
+                          "image_url": f"/media/{c.image}" if c.image else None, "nth": c.nth or 1,
+                          "count": count, "match": label, "match_at": when, "open": is_open, "name": e.name,
+                          "wished": c.id in wished})
     if not cards:
         return None
     nxt = next((e for e in exps if totw_open(e)), None)
     until = next_match_after(nxt.match) if nxt and nxt.match and not nxt.force else None
-    return {"cards": cards, "found": sum(1 for c in cards if c["count"]), "open": open_now,
+    return {"cards": cards, "found": sum(1 for c in cards if c["count"]), "total": len(cards), "open": open_now,
             "drop_pct": nxt.drop_pct if nxt else 0, "until_label": f"vs {until.opponent.name}" if until else None}
 
 

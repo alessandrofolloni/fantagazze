@@ -80,6 +80,14 @@ def sticker_trades():
 def sticker_wish():
     """Cuore su una figurina che cerchi (o toglilo): i compagni la vedono negli scambi."""
     data = request.get_json(silent=True) or {}
+    if data.get("card_id") is not None:  # carta del Team of the Week
+        try:
+            card_id = int(data.get("card_id"))
+        except (TypeError, ValueError):
+            raise ValueError("Carta non valida")
+        on = stickers.toggle_card_wish(g.user, card_id)
+        db.session.commit()
+        return jsonify(on=on, wishes=stickers.wishes_of(g.user.id), card_wishes=stickers.card_wishes_of(g.user.id))
     try:
         on = stickers.toggle_wish(g.user, int(data.get("player_id")), int(data.get("rarity")))
     except (TypeError, ValueError) as e:

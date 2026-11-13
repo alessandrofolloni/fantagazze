@@ -491,6 +491,15 @@ class Wish(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
 
+class WishCard(db.Model):
+    """Carta del Team of the Week che l'utente cerca (il cuore nell'album): i compagni la vedono negli scambi."""
+    __table_args__ = (db.UniqueConstraint("user_id", "card_id"),)
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    card_id = db.Column(db.Integer, db.ForeignKey("expansion_card.id"), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+
 class UserSticker(db.Model):
     """Figurine trovate: per ogni giocatore e rarità quante copie ha l'utente."""
     __table_args__ = (db.UniqueConstraint("user_id", "player_id", "rarity"),)

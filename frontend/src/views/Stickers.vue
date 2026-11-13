@@ -41,7 +41,7 @@
       <details v-if="album.totw" class="card exp fold th-totw" :open="album.totw.open.length > 0 || album.totw.found > 0">
         <summary class="row between">
           <b>🌟 Team of the Week</b>
-          <span class="small">{{ album.totw.found }} {{ album.totw.found === 1 ? 'trovata' : 'trovate' }}</span>
+          <span class="small">{{ album.totw.found }}/{{ album.totw.total }}</span>
         </summary>
         <div class="small exp-when">{{ album.totw.open.length
           ? `Questa settimana: ${album.totw.open.map((id) => playerById(id).name).join(' e ')}, nelle bustine normali (${album.totw.drop_pct}% a bustina)${album.totw.until_label ? ` fino all'inizio della partita ${album.totw.until_label}` : ''}.`
@@ -51,6 +51,9 @@
             <StickerCard :player="playerById(c.player_id)" :rarity="3" :owned="c.count > 0" :count="c.count" small
               :special="{ theme: 'totw', name: c.name, title: c.title, image_url: c.image_url, nth: c.nth }" />
             <span class="totw-cap"><b>{{ c.match }}</b><span>{{ fmtShort(c.match_at) }} · {{ c.nth === 1 ? '1ª volta' : `${c.nth}ª volta` }}</span></span>
+            <!-- le carte che mi mancano si possono segnare come cercate: i compagni lo vedono negli scambi -->
+            <button v-if="!c.count" class="heart" :class="{ on: c.wished }" @click="toggleCardWish(c)">{{ c.wished ? '♥ La cerco' : '♡ Cerco' }}</button>
+            <span v-if="!c.count && !c.open" class="small muted center">solo scambiando</span>
           </div>
         </div>
       </details>
@@ -194,6 +197,16 @@ const view = ref(-1)
 const detail = ref(null)
 const swappable = computed(() => (album.value?.exchange || []).filter((e) => canSwap(e)))
 const wished = (pid, r) => !!album.value?.wishes?.some((w) => w.player_id === pid && w.rarity === r)
+async function toggleCardWish(c) {
+  error.value = ''
+  try {
+    const res = await api('/stickers/wishes', { method: 'POST', body: { card_id: c.id } })
+    c.wished = res.on
+    album.value.card_wishes = res.card_wishes
+  } catch (e) {
+    error.value = e.message
+  }
+}
 async function toggleWish(pid, r) {
   error.value = ''
   try {

@@ -9,8 +9,9 @@
         <b>1 · Tu dai</b>
         <p v-if="!market.my_dupes.length" class="small muted">Non hai doppioni del Team of the Week da offrire.</p>
         <div v-else class="strip">
-          <button v-for="id in market.my_dupes" :key="id" class="pick" :class="{ on: give === id }" @click="give = id">
+          <button v-for="id in market.my_dupes" :key="id" class="pick" :class="{ on: give === id, useful: !!market.wanted_by[id] }" @click="give = id">
             <StickerCard :player="playerOf(info(id).player_id)" :rarity="3" :count="market.my_counts[id]" small :special="info(id)" />
+            <span v-if="market.wanted_by[id]" class="need">♥ {{ market.wanted_by[id].join(', ') }}</span>
             <span class="cap">{{ info(id).match }}</span>
           </button>
         </div>
@@ -18,21 +19,23 @@
 
       <div class="card">
         <b>2 · Con chi scambi</b>
-        <p v-if="!market.others.length" class="small muted">Nessun compagno ha doppioni del Team of the Week in questo momento.</p>
+        <p v-if="!market.others.length" class="small muted">Nessun compagno ha doppioni o carte cercate del Team of the Week in questo momento.</p>
         <template v-else>
           <select v-model="mateId" class="mate-select" @change="want = null">
             <option :value="null" disabled>Scegli un compagno…</option>
             <option v-for="o in market.others" :key="o.user_id" :value="o.user_id">
-              {{ o.name }} · {{ o.useful.length ? `${o.useful.length} ${o.useful.length === 1 ? 'ti manca' : 'ti mancano'}` : 'niente che ti manca' }}
+              {{ o.name }} · {{ o.useful.length ? `${o.useful.length} ${o.useful.length === 1 ? 'ti manca' : 'ti mancano'}` : 'niente che ti manca' }}{{ o.wants_from_me.length ? ` · cerca ${o.wants_from_me.length} dei tuoi` : '' }}
             </option>
           </select>
           <div v-if="mate" class="mate-panel">
             <div class="small"><b>{{ mate.name }} ha di doppio</b>
               <span class="muted">· {{ mate.useful.length ? `${mate.useful.length} che ti ${mate.useful.length === 1 ? 'manca' : 'mancano'}` : 'nessuna che ti manca' }}</span></div>
-            <div class="strip">
+            <p v-if="!mate.dupes.length" class="small muted">Non ha doppioni del Team of the Week.</p>
+            <div v-else class="strip">
               <button v-for="id in mate.dupes" :key="id" class="pick" :class="{ on: want === id, useful: mate.useful.includes(id) }" @click="want = id">
                 <StickerCard :player="playerOf(info(id).player_id)" :rarity="3" small :special="info(id)" />
-                <span v-if="mate.useful.includes(id)" class="need">ti manca</span>
+                <span v-if="market.my_wishes.includes(id)" class="need">♥ la cerchi</span>
+                <span v-else-if="mate.useful.includes(id)" class="need">ti manca</span>
                 <span class="cap">{{ info(id).match }}</span>
               </button>
             </div>
@@ -42,6 +45,15 @@
                 <b>{{ mate.useful_for_them.map((id) => label(id)).join(', ') }}</b>
               </template>
               <template v-else>Tra i tuoi doppioni non ce ne sono che gli mancano.</template>
+            </div>
+            <div class="wishlist">
+              <div class="small"><b>♥ Cosa cerca {{ mate.name }}</b></div>
+              <p v-if="!mate.wishes.length" class="small muted">Non ha segnato carte del Team of the Week che cerca.</p>
+              <div v-else class="chips">
+                <span v-for="id in mate.wishes" :key="id" class="wchip" :class="{ mine: market.my_dupes.includes(id) }">
+                  {{ label(id) }}<template v-if="market.my_dupes.includes(id)"> ✓ ce l'hai doppia</template>
+                </span>
+              </div>
             </div>
             <div v-if="give && mate.has.includes(give)" class="small warn">⚠️ {{ mate.name }} ha già {{ label(give) }}: difficile che accetti</div>
             <div v-else-if="give" class="small ok">✅ {{ mate.name }} non ha {{ label(give) }}</div>
@@ -111,6 +123,10 @@ defineExpose({ load })
 .mate-select { width: 100%; margin-top: 8px; }
 .mate-panel { margin-top: 12px; }
 .warn { color: #b3261e; font-weight: 600; }
+.wishlist { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.wchip { background: #ffe3ea; color: #8a1a3b; border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; font-weight: 600; }
+.wchip.mine { background: var(--green-bg); color: var(--green); }
 .ok { color: #1b7a3a; font-weight: 600; }
 .big { padding: 14px; margin-top: 6px; }
 </style>
