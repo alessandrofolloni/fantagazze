@@ -8,8 +8,8 @@ export const RELEASES = [
     items: [
       {
         icon: '🎴',
-        title: 'La Home mostra la tua carta più preziosa',
-        text: 'In alto trovi la tua carta migliore (Icon, maglia diamante, extra, Team of the Week, poi le normali per rarità). Toccandola vai all\'album. Le sezioni sono scese sotto.',
+        title: 'La Home mostra la tua carta, grande',
+        text: 'In alto c\'è una tua carta, bella grande: scegli tu quale con «Scegli quale mostrare» (anche una non rarissima). Se non scegli, mostra la più preziosa. Toccandola vai all\'album; le sezioni sono scese sotto.',
       },
       {
         icon: '🗂️',
@@ -28,9 +28,9 @@ export const RELEASES = [
       },
       {
         icon: '📋',
-        title: 'Scout più comodo e anche senza internet',
+        title: 'Scout completo anche senza internet',
         admin: true,
-        text: '«+1 Loro» (merito loro) e «Errore loro» in un tocco, interfaccia invertibile, nomi dei giocatori fissi, comandi più grandi. Punti, errori, timeout e cartellini si salvano anche senza rete e partono appena torna.',
+        text: 'Lo Scout funziona in tutto senza rete: formazioni, cambi, punti, timeout, cartellini, frecce. Le partite si scaricano sul telefono quando c\'è internet; tutto quello che segni resta lì e parte da solo, nell\'ordine, appena torna la rete. Inoltre: «+1 Loro» in un tocco, interfaccia invertibile, nomi fissi, comandi più grandi.',
       },
       {
         icon: '🎲',

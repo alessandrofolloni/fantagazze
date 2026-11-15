@@ -12,7 +12,7 @@ def _add_missing_columns():
     """create_all non aggiunge colonne a tabelle esistenti: qui le colonne nate dopo la prima versione."""
     added = {
         "user": {"is_scorer": "BOOLEAN NOT NULL DEFAULT false", "player_id": "INTEGER REFERENCES player(id)", "token_version": "INTEGER NOT NULL DEFAULT 0",
-                 "privacy_accepted_at": "DATETIME", "privacy_version": "VARCHAR(10)"},
+                 "privacy_accepted_at": "DATETIME", "privacy_version": "VARCHAR(10)", "showcase": "VARCHAR(40)"},
         "bet": {"boost": "INTEGER", "boost_pct": "INTEGER"},
         "trade": {"kind": "VARCHAR(8) NOT NULL DEFAULT 'sticker'", "give_card_id": "INTEGER", "want_card_id": "INTEGER"},
         "pack": {"expansion_id": "INTEGER"},

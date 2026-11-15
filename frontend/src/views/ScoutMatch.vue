@@ -5,13 +5,13 @@
       <div class="row top-right">
         <a v-if="s?.report_url" :href="s.report_url" target="_blank" rel="noopener" class="btn btn-yellow btn-small">📄 PDF</a>
         <button type="button" class="btn-light btn-small" title="Inverti il lato dei comandi" @click="toggleMirror">↔ Lato</button>
-        <span class="sync small" :class="{ busy: pending > 0 || offline }">{{ offline ? (outbox.length ? `Offline · ${outbox.length} da inviare` : 'Offline') : pending > 0 ? 'Salvo…' : 'Salvato' }}</span>
+        <span class="sync small" :class="{ busy: outbox.length || offline }">{{ offline ? (outbox.length ? `Offline · ${outbox.length} da inviare` : 'Offline') : outbox.length ? 'Invio…' : 'Salvato' }}</span>
       </div>
     </div>
     <div v-if="offline || outbox.length" class="offline-bar">
       <b>📴 {{ offline ? 'Senza internet' : 'Invio in corso…' }}</b>
       <span class="small">{{ outbox.length ? `${outbox.length} ${outbox.length === 1 ? 'azione' : 'azioni'} da inviare: restano sul telefono e partono da sole appena torna la rete.` : 'Quando torna la rete tutto si aggiorna da solo.' }}</span>
-      <span v-if="offline" class="small">Senza rete puoi segnare punti, errori, timeout e cartellini; formazione e cambi servono la connessione.</span>
+      <span v-if="offline" class="small">Puoi continuare a scoutare tutto: formazioni, cambi, punti, timeout e cartellini restano sul telefono.</span>
       <button v-if="online && outbox.length && !flushing" type="button" class="btn-light btn-small" @click="flushOutbox">Invia ora</button>
     </div>
     <div v-if="outboxError" class="error">
@@ -19,7 +19,7 @@
       <div class="row wrap" style="margin-top: 6px"><button type="button" class="btn-light btn-small" @click="dropFirst">Scarta e continua</button>
         <button type="button" class="btn-light btn-small" @click="flushOutbox">Riprova</button></div>
     </div>
-    <div v-if="error && !offline" class="error">{{ error }}</div>
+    <div v-if="error" class="error">{{ error }}</div>
     <div v-if="!s" class="empty">{{ error ? '' : 'Caricamento…' }}</div>
 
     <template v-else>
@@ -31,7 +31,7 @@
       <button v-if="s.court_enabled" type="button" class="court-chip" :class="{ off: !arrowsOn }" @click="toggleArrows">
         🏹 Frecce {{ arrowsOn ? 'accese: dopo attacchi e battute trascini la freccia' : 'spente: i punti si segnano senza freccia (tocca per riaccenderle)' }}
       </button>
-      <router-link v-else-if="store.user.is_admin" to="/admin/funzioni" class="court-chip off">🏐 Campetto spento · accendilo in Admin → Funzioni</router-link>
+      <router-link v-else-if="store.user?.is_admin" to="/admin/funzioni" class="court-chip off">🏐 Campetto spento · accendilo in Admin → Funzioni</router-link>
 
       <!-- punto loro: di base un tocco solo (merito loro); il dettaglio (numero di chi attacca, freccia) è facoltativo -->
       <button v-if="!s.finished && s.has_lineup" type="button" class="court-chip" :class="{ off: !oppDetail }" @click="toggleOppDetail">
@@ -73,7 +73,7 @@
             <b>Partita finita {{ s.sets_won }}-{{ s.sets_lost }}.</b>
             <p class="small muted">Lo scout è completo. Se hai sbagliato qualcosa usa Annulla; poi l'admin controlla e chiude la giornata.</p>
             <a v-if="s.report_url" :href="s.report_url" target="_blank" rel="noopener" class="btn btn-light btn-block" style="margin-bottom: 8px">📄 Scarica il PDF con le statistiche</a>
-            <router-link v-if="store.user.is_admin" :to="`/admin/partite/${id}`" class="btn btn-yellow btn-block">Vai al referto e chiudi la giornata</router-link>
+            <router-link v-if="store.user?.is_admin" :to="`/admin/partite/${id}`" class="btn btn-yellow btn-block">Vai al referto e chiudi la giornata</router-link>
           </div>
 
           <!-- Formazione a inizio set -->
@@ -128,8 +128,8 @@
                 </div>
               </template>
             </div>
-            <button class="btn-block big-btn" :disabled="!lineupReady || (positionsOn && !lineup.serve) || offline" @click="startSet">
-              {{ offline ? 'Serve la rete per iniziare il set' : !lineupReady ? `Scegli ancora ${needed - lineup.court.length}` : positionsOn && !lineup.serve ? 'Chi batte per primo?' : `Inizia il set ${s.current_set}` }}
+            <button class="btn-block big-btn" :disabled="!lineupReady || (positionsOn && !lineup.serve)" @click="startSet">
+              {{ !lineupReady ? `Scegli ancora ${needed - lineup.court.length}` : positionsOn && !lineup.serve ? 'Chi batte per primo?' : `Inizia il set ${s.current_set}` }}
             </button>
           </section>
 
@@ -179,7 +179,7 @@
             <section class="card">
               <div class="actions-row">
                   <button class="btn-light btn-small" :disabled="s.set_timeouts >= 2 && s.set_opp_timeouts >= 2" @click="open('timeout')">⏱ Timeout</button>
-                  <button class="btn-light btn-small" :disabled="s.set_subs >= 6 || offline" @click="open('sub')">⇄ Cambio</button>
+                  <button class="btn-light btn-small" :disabled="s.set_subs >= 6" @click="open('sub')">⇄ Cambio</button>
                   <button class="btn-light btn-small" @click="open('card')">🟨🟥 Cartellino</button>
               </div>
               <b>In campo</b>
@@ -205,7 +205,7 @@
             </section>
           </template>
 
-          <button class="btn-light btn-block undo" :disabled="!logView.length || pending > 0 || (offline && !outbox.length)" @click="undo">
+          <button class="btn-light btn-block undo" :disabled="!logView.length" @click="undo">
             ↶ Annulla{{ logView.length ? `: ${logView[0].text}` : '' }}
           </button>
         </div>
@@ -462,12 +462,12 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { api, ROLES, store } from '../api'
 import { attackOf, cellValue, STAT_GROUPS } from '../statColumns'
 import CourtMap from '../components/CourtMap.vue'
+import { buildView, describe, makeEvent, ScoutError } from '../scoutEngine'
 
 
 const props = defineProps({ id: String })
 const s = ref(null)
 const error = ref('')
-const pending = ref(0)
 const sheet = ref(null)
 const action = ref('attack')
 const subOut = ref(null)
@@ -501,9 +501,9 @@ const saveFlag = (key, value) => {
     /* il telefono non salva: vale per questa partita */
   }
 }
-const mirror = ref(readFlag('fv_scout_mirror', true))
+const mirror = ref(readFlag('fv_scout_side', false))
 const oppDetail = ref(readFlag('fv_scout_oppdetail', false))
-const toggleMirror = () => saveFlag('fv_scout_mirror', (mirror.value = !mirror.value))
+const toggleMirror = () => saveFlag('fv_scout_side', (mirror.value = !mirror.value))
 const toggleOppDetail = () => saveFlag('fv_scout_oppdetail', (oppDetail.value = !oppDetail.value))
 // +1 Loro: un tocco e basta (merito loro), senza chiedere chi ha attaccato né la freccia
 function theirPoint() {
@@ -556,9 +556,7 @@ const nameOf = (id) => byId.value[id]?.name || ''
 const current = computed(() => {
   const sets = s.value?.sets || []
   if (s.value?.finished) return [s.value.sets_won, s.value.sets_lost]
-  const base = sets[sets.length - 1] || [0, 0]
-  const d = queuedDelta.value // le azioni ancora sul telefono contano subito
-  return [base[0] + d[0], base[1] + d[1]]
+  return sets[sets.length - 1] || [0, 0]
 })
 const isDone = (i) => s.value.finished || i < s.value.sets.length - 1
 
@@ -632,13 +630,69 @@ const statRows = computed(() =>
 )
 
 let lastSuggested = null
-function apply(data) {
+// ---- tutto sul telefono: la partita si ricalcola qui, la copia ufficiale è sul server e si aggiorna quando c'è rete ----
+const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
+const netDown = ref(false) // l'ultima richiesta non è arrivata
+const offline = computed(() => !online.value || netDown.value)
+const PACK_KEY = `fv_scout_pack_${props.id}`
+const OUTBOX_KEY = `fv_scout_outbox_${props.id}`
+const readJson = (key, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback
+  } catch {
+    return fallback
+  }
+}
+const writeJson = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* memoria piena: pazienza */
+  }
+}
+const pack = ref(readJson(PACK_KEY, null)) // ultima copia del server: partita, rosa, impostazioni ed eventi già registrati
+const outbox = ref(readJson(OUTBOX_KEY, [])) // azioni fatte sul telefono e non ancora arrivate: {cid, op: 'event'|'undo', body, ev, text}
+watch(outbox, (v) => writeJson(OUTBOX_KEY, v), { deep: true })
+const outboxError = ref('')
+const flushing = ref(false)
+const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
+const flagsOf = () => ({ court: !!pack.value?.court_enabled, positions: pack.value?.options?.scout_positions !== false })
+const rosterMap = () => Object.fromEntries((pack.value?.players || []).map((p) => [p.id, { role: p.role }]))
+const namesMap = () => Object.fromEntries((pack.value?.players || []).map((p) => [p.id, p.name]))
+// eventi del server + azioni ancora sul telefono, nell'ordine dei tocchi
+function localEvents() {
+  const list = [...(pack.value?.events || [])]
+  for (const item of outbox.value) {
+    if (item.op === 'undo') list.pop()
+    else if (item.ev) list.push({ ...item.ev, local: true })
+  }
+  return list
+}
+// azioni salvate dalla versione precedente (senza evento calcolato): le ricostruisco una a una
+function upgradeOutbox() {
+  const old = outbox.value
+  outbox.value = []
+  for (const item of old) {
+    if (item.op) {
+      outbox.value.push(item)
+      continue
+    }
+    try {
+      const ev = makeEvent(localEvents(), item.body, rosterMap(), item.cid, flagsOf())
+      outbox.value.push({ cid: item.cid, op: 'event', body: item.body, ev, text: item.text })
+    } catch {
+      /* non si può più applicare: la scarto */
+    }
+  }
+}
+function showView() {
+  if (!pack.value) return
+  const data = buildView(pack.value, localEvents())
   s.value = data
-  writeJson(STATE_KEY, data) // l'ultimo stato resta sul telefono: senza rete la partita si riapre lo stesso
   if (!data.has_lineup) {
     const sug = data.suggested_lineup
     const key = `${data.current_set}:${JSON.stringify(sug)}`
-    if (key === lastSuggested) return // ricarica automatica: non tocco quello che lo scout sta scegliendo
+    if (key === lastSuggested) return // non tocco quello che lo scout sta scegliendo
     lastSuggested = key
     lineup.court = [...(sug.court || [])].filter((id) => byId.value[id]?.role !== 'L').slice(0, 6)
     lineup.libero = [...(sug.libero || [])]
@@ -658,133 +712,70 @@ function apply(data) {
     lastSuggested = null
   }
 }
-
-// Le richieste partono in fila, nell'ordine dei tocchi.
-let queue = Promise.resolve()
-function send(path, options) {
-  pending.value++
-  const run = queue.then(async () => {
-    try {
-      apply(await api(`/scout/matches/${props.id}${path}`, options))
-      error.value = ''
-      netDown.value = false
-      return true
-    } catch (e) {
-      if (e.offline) {
-        netDown.value = true
-        error.value = ''
-      } else error.value = e.message
-      return false
-    } finally {
-      pending.value--
-    }
-  })
-  queue = run
-  return run
+// copia nuova dal server: resta sul telefono, così la partita si riapre anche senza rete
+function adopt(data) {
+  pack.value = {
+    match: data.match,
+    players: data.players.map(({ stat, sets_played, ...p }) => p), // eslint-disable-line no-unused-vars
+    options: data.options, court_enabled: data.court_enabled, coach: data.coach, report_url: data.report_url,
+    other_scorer: data.other_scorer, events: data.events || [],
+  }
+  writeJson(PACK_KEY, pack.value)
+  showView()
 }
+const inflight = ref(null)
 function event(body) {
+  if (!pack.value) return Promise.resolve(false)
   const prev = { positions: s.value?.positions, server: s.value?.server, serving: s.value?.serving, serveMarked: s.value?.serve_marked }
   const note = autoNotes(body, prev)
-  if (needsNet.includes(body.kind) && offline.value) {
-    error.value = 'Senza internet non si può: formazione e cambi si segnano quando torna la rete.'
+  const cid = newId()
+  let ev
+  try {
+    ev = makeEvent(localEvents(), body, rosterMap(), cid, flagsOf())
+  } catch (e) {
+    if (!(e instanceof ScoutError)) throw e
+    error.value = e.message
     return Promise.resolve(false)
   }
-  const item = { cid: newId(), body, text: eventText(body) }
-  // già offline, o con azioni in coda: si accoda, così l'ordine dei tocchi non si rompe
-  if (offline.value || outbox.value.length) {
-    enqueue(item)
-    return Promise.resolve(true)
-  }
-  return send('/events', { method: 'POST', body: { ...body, client_id: item.cid } }).then((ok) => {
-    if (!ok && netDown.value) {
-      enqueue(item) // la rete è caduta proprio ora: l'azione resta sul telefono (l'id evita doppioni se era arrivata)
-      return true
-    }
-    if (!ok) return ok
-    // dopo un cambio palla vinto da noi: chi va a battere
-    const extra = prev.serving === 'them' && body.kind === 'point_us' && s.value?.server ? `, batte ${nameOf(s.value.server)}` : ''
-    notify(note ? note + extra : '')
-    return ok
-  })
+  error.value = ''
+  outbox.value.push({ cid, op: 'event', body, ev, text: describe(ev, namesMap()) })
+  showView()
+  // dopo un cambio palla vinto da noi: chi va a battere
+  const extra = prev.serving === 'them' && body.kind === 'point_us' && s.value?.server ? `, batte ${nameOf(s.value.server)}` : ''
+  notify(note ? note + extra : '')
+  flushOutbox()
+  return Promise.resolve(true)
 }
-
-// avviso rapido delle scelte fatte in automatico (battuta contata, cambio palla, ace al battitore)
-// ---- senza internet: le azioni restano sul telefono e partono da sole, nell'ordine dei tocchi ----
-const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
-const netDown = ref(false) // l'ultima richiesta non è arrivata
-const offline = computed(() => !online.value || netDown.value)
-const needsNet = ['lineup', 'sub', 'opp_lineup'] // dipendono dallo stato del server: servono la rete
-const STATE_KEY = `fv_scout_state_${props.id}`
-const OUTBOX_KEY = `fv_scout_outbox_${props.id}`
-const readJson = (key, fallback) => {
-  try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-const writeJson = (key, value) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* memoria piena: pazienza */
-  }
-}
-const outbox = ref(readJson(OUTBOX_KEY, []))
-watch(outbox, (v) => writeJson(OUTBOX_KEY, v), { deep: true })
-const outboxError = ref('')
-const flushing = ref(false)
-const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
-function eventText(body) {
-  const who = body.player_id ? ` · ${nameOf(body.player_id)}` : ''
-  if (body.kind === 'point_us') return `Punto noi${body.detail === 'opp_error' ? ' · errore loro' : who}`
-  if (body.kind === 'point_them') return `Punto loro${body.detail === 'opp_point' ? '' : ' · nostro errore'}${who}`
-  if (body.kind === 'timeout') return 'Timeout'
-  if (body.kind === 'card') return `Cartellino${who}`
-  return { reception: 'Ricezione', defense: 'Difesa', rally: 'Azione in campo' }[body.kind] || body.kind
-}
-// punti ancora sul telefono: si vedono subito nel tabellone
-const queuedDelta = computed(() => {
-  let us = 0
-  let them = 0
-  for (const { body } of outbox.value) {
-    if (body.kind === 'point_us') us++
-    else if (body.kind === 'point_them' || (body.kind === 'card' && body.detail === 'red')) them++
-  }
-  return [us, them]
-})
-const logView = computed(() => [
-  ...[...outbox.value].reverse().map((i) => ({ id: `q${i.cid}`, text: `${i.text} · da inviare` })),
-  ...(s.value?.log || []),
-])
-function enqueue(item) {
-  const first = !outbox.value.length
-  outbox.value.push(item)
-  if (first) notify('📴 Senza internet: salvato sul telefono, parte appena torna la rete')
-}
+const logView = computed(() => s.value?.log || [])
 async function flushOutbox() {
-  if (flushing.value || !outbox.value.length || pending.value > 0) return
+  if (flushing.value || !outbox.value.length || !online.value) return
   flushing.value = true
   outboxError.value = ''
+  let sent = 0
   try {
     while (outbox.value.length) {
       const item = outbox.value[0]
+      inflight.value = item.cid
       try {
-        apply(await api(`/scout/matches/${props.id}/events`, { method: 'POST', body: { ...item.body, client_id: item.cid } }))
+        const data =
+          item.op === 'undo'
+            ? await api(`/scout/matches/${props.id}/events/last`, { method: 'DELETE' })
+            : await api(`/scout/matches/${props.id}/events`, { method: 'POST', body: { ...item.body, client_id: item.cid } })
         netDown.value = false
         outbox.value.shift()
+        inflight.value = null
+        sent++
+        adopt(data)
       } catch (e) {
-        if (e.offline) {
-          netDown.value = true
-        } else outboxError.value = `«${item.text}»: ${e.message}`
+        inflight.value = null
+        if (e.offline) netDown.value = true
+        else outboxError.value = `«${item.text || 'Annulla'}»: ${e.message}`
         break
       }
     }
-    if (!outbox.value.length) {
-      netDown.value = false
+    if (!outbox.value.length && sent) {
       error.value = ''
       notify('✅ Tutto inviato')
-      load()
     }
   } finally {
     flushing.value = false
@@ -793,6 +784,7 @@ async function flushOutbox() {
 const dropFirst = () => {
   outbox.value.shift()
   outboxError.value = ''
+  showView()
   flushOutbox()
 }
 
@@ -979,24 +971,25 @@ const startSet = () =>
   event(positionsOn.value
     ? { kind: 'lineup', court: lineup.order, libero: lineup.libero, positions: true, serve: lineup.serve }
     : { kind: 'lineup', court: lineup.court, libero: lineup.libero })
-const undo = () => {
-  if (outbox.value.length) {
-    outbox.value.pop() // l'ultima azione non è ancora partita: basta toglierla dalla coda
-    return
-  }
-  return send('/events/last', { method: 'DELETE' })
+function undo() {
+  const last = outbox.value[outbox.value.length - 1]
+  if (last && last.op === 'event' && last.cid !== inflight.value) outbox.value.pop() // non è ancora partita: basta toglierla
+  else if (localEvents().length) outbox.value.push({ cid: newId(), op: 'undo', text: 'Annulla' })
+  else return
+  showView()
+  flushOutbox()
 }
 
 async function load() {
+  if (outbox.value.length) return // prima partono le azioni del telefono
   try {
-    apply(await api(`/scout/matches/${props.id}`))
+    adopt(await api(`/scout/matches/${props.id}`))
     netDown.value = false
+    error.value = ''
   } catch (e) {
     if (e.offline) {
       netDown.value = true
-      const cached = readJson(STATE_KEY, null)
-      if (cached && !s.value) apply(cached) // ultimo stato conosciuto: si può continuare a segnare i punti
-      else if (!cached) error.value = 'Senza internet e nessuna copia della partita sul telefono: apri prima la partita con la rete.'
+      if (!pack.value) error.value = 'Senza internet e nessuna copia della partita sul telefono: aprila una volta con la rete.'
       return
     }
     error.value = e.message
@@ -1007,7 +1000,7 @@ async function load() {
 let timer
 function refresh() {
   if (outbox.value.length && online.value) flushOutbox()
-  else if (pending.value === 0 && !sheet.value && document.visibilityState === 'visible' && !outbox.value.length) load()
+  else if (!flushing.value && !sheet.value && document.visibilityState === 'visible' && !outbox.value.length) load()
 }
 const goOnline = () => {
   online.value = true
@@ -1016,6 +1009,10 @@ const goOnline = () => {
 const goOffline = () => (online.value = false)
 watch(sheet, (v) => document.body.classList.toggle('no-scroll', !!v))
 onMounted(() => {
+  if (pack.value) {
+    upgradeOutbox()
+    showView() // la partita si apre subito dalla copia sul telefono, anche senza rete
+  }
   load().then(() => outbox.value.length && online.value && flushOutbox())
   timer = setInterval(refresh, 5000)  // più scout sulla stessa partita: si vedono i tocchi dell'altro
   document.addEventListener('visibilitychange', refresh)
@@ -1175,4 +1172,5 @@ tr.groups th.grp { border-left: 2px solid var(--line); }
   .sheet { border-radius: 20px; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 }
+@media (orientation: landscape) and (max-height: 900px) { .pt { height: 92px; font-size: 1.7rem; } .qk { min-height: 58px; } }
 </style>

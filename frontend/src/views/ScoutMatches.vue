@@ -22,7 +22,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { api } from '../api'
+import { loadScoutList } from '../scoutCache'
 import MatchCard from '../components/MatchCard.vue'
 
 const matches = ref(null)
@@ -30,7 +30,9 @@ const error = ref('')
 
 onMounted(async () => {
   try {
-    matches.value = (await api('/scout/matches')).matches
+    const res = await loadScoutList()
+    matches.value = res.matches
+    if (res.cached) error.value = 'Senza internet: elenco salvato sul telefono. Le partite già scaricate si aprono lo stesso.'
   } catch (e) {
     error.value = e.message
     matches.value = []

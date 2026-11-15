@@ -72,6 +72,13 @@ def _describe(e, names):
     return f"{side}{' · ' + extra if extra else ''}"
 
 
+def _raw(e):
+    """L'evento così com'è, per la copia sul telefono: lì lo scout ricalcola da solo punteggio e formazioni."""
+    return {"id": e.id, "set_no": e.set_no, "kind": e.kind, "detail": e.detail, "player_id": e.player_id,
+            "player_out_id": e.player_out_id, "players": e.players, "quality": e.quality, "opp_number": e.opp_number,
+            "fx": e.fx, "fy": e.fy, "tx": e.tx, "ty": e.ty, "from_zone": e.from_zone, "to_zone": e.to_zone}
+
+
 def _state(match, state=None):
     events = livescore.events_of(match)
     state = state or livescore.replay(events)
@@ -138,6 +145,7 @@ def _state(match, state=None):
         "coach": next((p.name for p in roster if p.role == "A"), None),
         "log": [{"id": e.id, "text": _describe(e, names), "at": iso(e.created_at)} for e in events[-8:]][::-1],
         "other_scorer": other,
+        "events": [_raw(e) for e in events],
         # PDF delle statistiche (parziale finché la partita non è finita)
         "report_url": report.report_path(match) if report.available(match) else None,
     }

@@ -14,6 +14,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { loadScoutList } from '../scoutCache'
 import { api, feature, formatDate, store } from '../api'
 
 // Scorciatoie per admin e scout: quello che serve adesso, senza cercarlo nel menu.
@@ -46,7 +47,7 @@ const items = computed(() => {
 
 onMounted(async () => {
   try {
-    if (store.user?.can_scout && feature('scout')) scout.value = (await api('/scout/matches')).matches
+    if (store.user?.can_scout && feature('scout')) scout.value = (await loadScoutList()).matches
     if (store.user?.is_admin) admin.value = (await api('/admin/matches')).matches
   } catch {
     /* è solo una scorciatoia: se non carica, resta il menu */

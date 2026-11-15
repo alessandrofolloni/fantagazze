@@ -905,3 +905,22 @@ def test_best_card_for_the_home_showcase(client, admin, seeded):
     db.session.commit()
     b = best()
     assert b["card"]["section"] == "icon" and b["card"]["special"]["theme"] == "icon" and b["card"]["special"]["title"] == "Leggenda" and b["player"] is None
+
+
+def test_user_can_pick_the_showcase_card(client, admin, seeded):
+    """La vetrina mostra la carta scelta (anche non la più rara); senza scelta la più preziosa."""
+    from app.models import User, UserSticker
+    mario = register(client, "mario@test.it", "Mario")
+    uid = User.query.filter_by(email="mario@test.it").first().id
+    ps = [p for p in stickers.collectable_players() if p.role != "A"]
+    db.session.add_all([UserSticker(user_id=uid, player_id=ps[0].id, rarity=0, count=1),
+                        UserSticker(user_id=uid, player_id=ps[1].id, rarity=3, count=1)])
+    db.session.commit()
+    best = lambda: client.get("/api/stickers/best", headers=mario).json
+    assert best()["card"]["rarity"] == 3 and best()["card"]["chosen"] is False
+    opts = client.get("/api/stickers/showcase", headers=mario).json["cards"]
+    assert [c["key"] for c in opts] == [f"s:{ps[1].id}:3", f"s:{ps[0].id}:0"]
+    assert client.put("/api/stickers/showcase", json={"key": f"s:{ps[0].id}:0"}, headers=mario).json["card"]["key"] == f"s:{ps[0].id}:0"
+    assert best()["card"]["rarity"] == 0 and best()["card"]["chosen"] is True
+    assert client.put("/api/stickers/showcase", json={"key": f"s:{ps[2].id}:1"}, headers=mario).status_code == 400  # non ce l'ha
+    assert client.put("/api/stickers/showcase", json={"key": None}, headers=mario).json["card"]["rarity"] == 3

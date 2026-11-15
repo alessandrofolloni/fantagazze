@@ -38,6 +38,7 @@ class User(db.Model):
     # la scheda del giocatore della rosa che è questa persona (la sceglie l'admin): serve a «Le mie statistiche»
     player_id = db.Column(db.Integer, db.ForeignKey("player.id"))
     balance = db.Column(db.Integer, default=0, nullable=False)
+    showcase = db.Column(db.String(40))  # carta scelta per la vetrina della Home (vedi stickers.showcase_cards)
     created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
     # cambia a ogni nuova password: gli accessi fatti prima smettono di valere (vedi auth.make_token)
     token_version = db.Column(db.Integer, default=0, nullable=False)

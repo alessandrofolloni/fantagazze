@@ -1,17 +1,35 @@
 <template>
   <div class="page home">
-    <!-- vetrina: la tua carta più preziosa, così la Home è un po' più tua -->
-    <router-link v-if="feature('stickers') && (best || bestLoaded)" :to="bestTo" class="showcase">
-      <div v-if="best" class="show-card">
-        <StickerCard :player="bestPlayer" :rarity="best.rarity ?? 3" :special="best.special" :count="1" small />
+    <!-- vetrina: la tua carta in mostra (scelta da te, o la più preziosa), grande -->
+    <section v-if="feature('stickers') && (best || bestLoaded)" class="showcase">
+      <span class="hi">Ciao {{ firstName }}!</span>
+      <router-link v-if="best" :to="bestTo" class="show-card" aria-label="Apri l'album">
+        <StickerCard :player="bestPlayer" :rarity="best.rarity ?? 3" :special="best.special" :count="1" />
+      </router-link>
+      <router-link v-else to="/figurine" class="show-card empty-card"><span>🎴</span><b>Apri la tua prima bustina</b></router-link>
+      <div v-if="best" class="show-actions">
+        <b>{{ best.chosen ? 'La tua carta in mostra' : 'La tua carta più preziosa' }}</b>
+        <button type="button" class="btn-light btn-small" @click="openPicker">⭐ Scegli quale mostrare</button>
       </div>
-      <div v-else class="show-card empty-card">🎴</div>
-      <div class="show-text">
-        <span class="hi">Ciao {{ firstName }}!</span>
-        <b>{{ best ? 'La tua carta più preziosa' : 'Apri la tua prima bustina' }}</b>
-        <span class="sub">{{ best ? 'Tocca per vedere l\'album' : 'Qui comparirà la tua carta migliore' }}</span>
+    </section>
+
+    <Teleport to="body">
+      <div v-if="picker" class="picker" role="dialog" aria-modal="true" @click.self="picker = null">
+        <div class="picker-box">
+          <div class="row between">
+            <b>Quale carta metti in mostra?</b>
+            <button type="button" class="btn-light btn-small" @click="picker = null">Chiudi</button>
+          </div>
+          <p class="small muted">Tocca una delle tue carte: resta in alto nella Home finché non la cambi.</p>
+          <div class="pick-grid">
+            <button v-for="c in picker.cards" :key="c.key" type="button" class="pick" :class="{ on: c.key === best?.key }" @click="choose(c.key)">
+              <StickerCard :player="playerFor(c)" :rarity="c.rarity ?? 3" :special="c.special" :count="1" small />
+            </button>
+          </div>
+          <button v-if="best?.chosen" type="button" class="btn-light btn-block" @click="choose(null)">↺ Torna alla più preziosa</button>
+        </div>
       </div>
-    </router-link>
+    </Teleport>
 
     <!-- la prossima partita: grande, con il pulsante per giocare -->
     <router-link v-if="next" :to="next.status === 'draft' ? '/partite' : `/partite/${next.id}`" class="hero">
@@ -57,6 +75,25 @@ const bestPlayerData = ref(null)
 const bestLoaded = ref(false)
 const firstName = computed(() => (store.user?.name || '').split(' ')[0])
 const bestPlayer = computed(() => bestPlayerData.value || jerseyPlayer(best.value || {}))
+const picker = ref(null)
+async function openPicker() {
+  try {
+    picker.value = await api('/stickers/showcase')
+  } catch {
+    /* senza rete non si sceglie */
+  }
+}
+const playerFor = (c) => (c.player_id && picker.value?.players[c.player_id]) || jerseyPlayer(c)
+async function choose(key) {
+  try {
+    const r = await api('/stickers/showcase', { method: 'PUT', body: { key } })
+    best.value = r.card
+    bestPlayerData.value = r.player
+    picker.value = null
+  } catch {
+    /* resta com'era */
+  }
+}
 const bestTo = computed(() => (best.value && ['icon', 'extra', 'maglie'].includes(best.value.section) ? `/figurine/speciali/${best.value.section}` : '/figurine'))
 const loading = ref(true)
 
@@ -106,13 +143,18 @@ onMounted(async () => {
 
 <style scoped>
 .home { display: flex; flex-direction: column; gap: 10px; }
-.showcase { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 20px; color: var(--text); background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 18px rgb(0 0 0 / 0.1); animation: rise 0.5s both; }
-.show-card { width: 92px; flex: none; }
-.empty-card { height: 124px; border-radius: 12px; border: 2px dashed var(--line); display: grid; place-items: center; font-size: 2rem; opacity: 0.7; }
-.show-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.show-text .hi { font-size: 0.8rem; color: var(--muted); }
-.show-text b { font-size: 1.05rem; line-height: 1.2; }
-.show-text .sub { font-size: 0.78rem; color: var(--muted); }
+.showcase { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0 2px; animation: rise 0.5s both; }
+.showcase .hi { font-size: 0.85rem; color: var(--muted); align-self: flex-start; }
+.show-card { display: block; width: min(62vw, 250px); filter: drop-shadow(0 14px 22px rgb(0 0 0 / 0.28)); transition: transform 0.2s; }
+.show-card:active { transform: scale(0.97); }
+.empty-card { aspect-ratio: 3 / 4; border-radius: 16px; border: 2px dashed var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 12px; color: var(--text); filter: none; }
+.empty-card span { font-size: 2.6rem; }
+.show-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.picker { position: fixed; inset: 0; z-index: 95; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.6); overscroll-behavior: contain; }
+.picker-box { width: min(100%, 560px); max-height: 85vh; overflow-y: auto; background: var(--card); border-radius: 20px 20px 0 0; padding: 14px 14px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+.pick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pick { background: none; border: 2px solid transparent; border-radius: 12px; padding: 3px; }
+.pick.on { border-color: var(--yellow); background: color-mix(in srgb, var(--yellow) 18%, transparent); }
 .hero {
   position: relative; overflow: hidden; display: block; color: #fff; border-radius: 20px; padding: 12px 16px 12px;
   background: radial-gradient(circle at 85% 10%, #c9503f 0, transparent 45%), linear-gradient(135deg, #5a121d, #962a39 60%, #b8454f);

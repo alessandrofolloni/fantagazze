@@ -64,10 +64,33 @@ def user_profile(user_id):
 @login_required
 @features.required("stickers")
 def sticker_best():
-    """La carta più preziosa dell'utente (vetrina della Home) con il giocatore, se c'è."""
+    """La carta in mostra nella Home (scelta o, se non c'è, la più preziosa) con il giocatore, se c'è."""
     card = stickers.best_card(g.user)
     player = db.session.get(Player, card["player_id"]) if card and card.get("player_id") else None
     return jsonify(card=card, player=player.to_dict() if player else None)
+
+
+@bp.get("/stickers/showcase")
+@login_required
+@features.required("stickers")
+def sticker_showcase():
+    """Tutte le carte che l'utente può mettere in mostra, dalla più preziosa."""
+    cards = stickers.showcase_cards(g.user)
+    players = {p.id: p.to_dict() for p in Player.query.filter(Player.id.in_([c["player_id"] for c in cards if c.get("player_id")]))}
+    return jsonify(cards=cards, players=players, chosen=g.user.showcase)
+
+
+@bp.put("/stickers/showcase")
+@login_required
+@features.required("stickers")
+def sticker_showcase_set():
+    """Sceglie la carta in mostra ({"key": ...}); senza chiave si torna alla più preziosa."""
+    try:
+        stickers.set_showcase(g.user, (request.get_json(silent=True) or {}).get("key"))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    db.session.commit()
+    return sticker_best()
 
 
 @bp.get("/stickers/trades")

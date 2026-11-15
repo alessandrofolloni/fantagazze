@@ -1396,36 +1396,53 @@ def totw_binder(user):
             "drop_pct": nxt.drop_pct if nxt else 0, "until_label": f"vs {until.opponent.name}" if until else None}
 
 
-def best_card(user):
-    """La carta di maggior valore che l'utente ha, per la sua vetrina nella Home: prima le Icon, poi le maglie diamante,
-    le extra, il Team of the Week (più volte lo stesso giocatore, più vale), le edizioni speciali e infine le figurine
-    normali dalla più rara (a parità, il numero di maglia più basso). None se ancora non ha niente."""
-    cands = []  # (valore, carta, sezione dell'album)
+def showcase_cards(user):
+    """Le carte che l'utente ha e può mettere in mostra nella Home, dalla più preziosa. Ognuna ha una chiave stabile
+    (s:giocatore:rarità · x:extra/icon · j:maglia · t:Team of the Week · e:edizione speciale), la carta e la sezione
+    dell'album dove sta. Valore: Icon › maglia diamante › extra › Team of the Week › edizioni › normali per rarità."""
+    cands = []  # (valore, chiave, carta, sezione)
     for x in extras_of(user):
         if x["count"]:
-            cands.append((100 if x.get("kind") == "icon" else 80, x, "icon" if x.get("kind") == "icon" else "extra"))
+            icon = x.get("kind") == "icon"
+            cands.append((100 if icon else 80, f"x:{x['id']}", x, "icon" if icon else "extra"))
     for j in jerseys_of(user.id):
         if j["count"]:
-            cands.append((90, j, "maglie"))
+            cands.append((90, f"j:{j['jersey']}", j, "maglie"))
     for c in (totw_binder(user) or {}).get("cards", []):
         if c["count"]:
-            cands.append((70 + min(c["nth"], 9) / 10, {"player_id": c["player_id"], "rarity": 3, "special": {
+            cands.append((70 + min(c["nth"], 9) / 10, f"t:{c['id']}", {"player_id": c["player_id"], "rarity": 3, "special": {
                 "theme": "totw", "name": c["name"], "title": c["title"], "image_url": c["image_url"], "nth": c["nth"]}}, "album"))
     for e in expansions_for(user):
         for c in e["cards"]:
             if c.get("count"):
-                cands.append((60, {"player_id": c["player_id"], "rarity": 3, "special": {
+                cands.append((60, f"e:{c['id']}", {"player_id": c["player_id"], "rarity": 3, "special": {
                     "theme": e["theme"], "name": e["name"], "title": c["title"], "image_url": c["image_url"]}}, "album"))
     rows = UserSticker.query.filter(UserSticker.user_id == user.id, UserSticker.count > 0).all()
-    if rows:
-        top = max(r.rarity for r in rows)
-        players = {p.id: p for p in Player.query.filter(Player.id.in_([r.player_id for r in rows if r.rarity == top]))}
-        pid = min(players, key=lambda i: (players[i].number if players[i].number is not None else 999, i))
-        cands.append((20 + top * 10, {"player_id": pid, "rarity": top}, "album"))
-    if not cands:
+    numbers = {p.id: p.number for p in Player.query.filter(Player.id.in_([r.player_id for r in rows]))} if rows else {}
+    for r in rows:
+        cands.append((20 + r.rarity * 10 - (numbers.get(r.player_id) or 99) / 1000, f"s:{r.player_id}:{r.rarity}",
+                      {"player_id": r.player_id, "rarity": r.rarity}, "album"))
+    cands.sort(key=lambda c: -c[0])
+    return [{**card, "key": key, "section": section} for _, key, card, section in cands]
+
+
+def best_card(user):
+    """La carta in mostra nella Home: quella scelta dall'utente (se ce l'ha ancora), altrimenti la più preziosa."""
+    cards = showcase_cards(user)
+    if not cards:
         return None
-    _, card, section = max(cands, key=lambda c: c[0])
-    return {**card, "section": section}
+    chosen = next((c for c in cards if c["key"] == user.showcase), None) if user.showcase else None
+    return {**(chosen or cards[0]), "chosen": bool(chosen)}
+
+
+def set_showcase(user, key):
+    """Sceglie la carta in mostra (chiave di showcase_cards) o, con None, torna alla più preziosa."""
+    if key in (None, ""):
+        user.showcase = None
+        return
+    if not any(c["key"] == key for c in showcase_cards(user)):
+        raise ValueError("Questa carta non ce l'hai")
+    user.showcase = key
 
 
 def save_expansion_image(card, image, raw):
