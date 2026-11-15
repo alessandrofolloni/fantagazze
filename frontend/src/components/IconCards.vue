@@ -8,20 +8,32 @@
     <div v-if="error" class="error">{{ error }}</div>
 
     <form class="new" @submit.prevent="create">
-      <input v-model="name" maxlength="40" placeholder="Nome (es. Marco Rossi)" required />
-      <label class="btn btn-light btn-small file">{{ file ? `🖼️ ${file.name.slice(0, 18)}` : '🖼️ Scegli l\'avatar' }}
-        <input type="file" accept="image/*" @change="file = $event.target.files[0]" />
-      </label>
-      <label class="small">Probabilità per bustina (%)
-        <input v-model.number="pct" type="number" min="0" :max="max" step="0.01" />
-      </label>
+      <div class="newrow">
+        <div class="fields grow">
+          <input v-model="name" maxlength="40" placeholder="Nome (es. Marco Rossi)" required />
+          <label class="btn btn-light btn-small file">{{ file ? `🖼️ ${file.name.slice(0, 18)}` : '🖼️ Scegli l\'avatar' }}
+            <input type="file" accept="image/*" @change="pick($event)" />
+          </label>
+          <label class="small">Probabilità per bustina (%)
+            <input v-model.number="pct" type="number" min="0" :max="max" step="0.01" />
+          </label>
+        </div>
+        <!-- anteprima dal vivo (il bianco e nero e lo sfondo tolto li fa poi il server) -->
+        <div class="prev">
+          <StickerCard :player="{ name: name || 'Nome', number: null, role: '' }" :rarity="3" small
+            :special="{ theme: 'icon', name: 'ICON', title: name || 'Nome', image_url: localUrl }" />
+          <span class="small muted">Anteprima</span>
+        </div>
+      </div>
       <button class="btn-yellow" :disabled="busy || !name.trim() || !file || cards.length >= limit">＋ Crea la carta Icon</button>
     </form>
 
     <div v-for="c in cards" :key="c.id" class="icon-row">
-      <div class="pic">
-        <img v-if="c.image_url" :src="c.image_url" :alt="c.title" />
-        <span v-else class="muted small">Nessun avatar</span>
+      <!-- anteprima: la carta com'è davvero (si aggiorna mentre scrivi) -->
+      <div class="prev">
+        <StickerCard :player="{ name: c.title, number: null, role: '' }" :rarity="3" small
+          :special="{ theme: 'icon', name: 'ICON', title: c.title, image_url: c.image_url }" />
+        <span v-if="!c.image_url" class="small muted">Senza avatar non esce</span>
       </div>
       <div class="grow fields">
         <input v-model="c.title" maxlength="40" placeholder="Nome" @change="save(c)" />
@@ -45,6 +57,7 @@
 import { onMounted, ref } from 'vue'
 import { api } from '../api'
 import { readImage } from '../imageFile'
+import StickerCard from './StickerCard.vue'
 
 const cards = ref([])
 const error = ref('')
@@ -54,6 +67,12 @@ const name = ref('')
 const file = ref(null)
 const pct = ref(0.3)
 const busy = ref(false)
+const localUrl = ref(null)
+function pick(event) {
+  file.value = event.target.files[0] || null
+  if (localUrl.value) URL.revokeObjectURL(localUrl.value)
+  localUrl.value = file.value ? URL.createObjectURL(file.value) : null
+}
 
 async function run(fn) {
   error.value = ''
@@ -86,6 +105,7 @@ const create = () =>
     cards.value.push(extra)
     name.value = ''
     file.value = null
+    localUrl.value = null
     pct.value = 0.3
   })
 const save = (c) =>
@@ -110,8 +130,10 @@ onMounted(load)
 <style scoped>
 .new { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; padding: 12px; border-radius: 12px; background: var(--bg); }
 .icon-row { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
-.pic { width: 84px; flex: none; aspect-ratio: 3 / 4; border-radius: 10px; background: linear-gradient(160deg, #fbf5e2, #e4d29a); display: grid; place-items: center; overflow: hidden; }
-.pic img { width: 100%; height: 100%; object-fit: contain; }
+.prev { width: 104px; flex: none; display: flex; flex-direction: column; gap: 4px; text-align: center; }
+.newrow { display: flex; gap: 12px; align-items: flex-start; }
+.new .prev { width: 96px; }
+.prev :deep(.who) { filter: grayscale(1) contrast(1.1) sepia(0.12); }
 .fields { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .file input { display: none; }
 </style>

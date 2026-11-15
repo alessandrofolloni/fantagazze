@@ -99,7 +99,7 @@ router.beforeEach((to, from) => {
   navDir.value = a === undefined || b === undefined || a === b ? 'fade' : b > a ? 'slide-left' : 'slide-right'
 })
 const STICKERS = ['/figurine', '/bustine', '/scambi']
-const inSection = (paths) => paths.includes(route.path)
+const inSection = (paths) => paths.includes(route.path) || (paths === STICKERS && route.path.startsWith('/figurine/'))
 
 // segreti: stemma tenuto premuto 3 secondi, 7 tocchi di fila sul pallone, app aperta tra le 3 e le 4 di notte
 let crestTimer = null

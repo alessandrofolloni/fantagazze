@@ -103,46 +103,22 @@
         <div class="bonus-row"><span class="r0">Bronzo +5%</span><span class="r1">Argento +10%</span><span class="r2">Oro +15%</span><span class="r3">Platino +25%</span></div>
       </details>
 
-      <!-- maglie diamante: rarissime, solo se l'admin ha caricato la foto della maglia -->
-      <details v-if="album.jerseys?.length" class="card exp th-diamante fold">
-        <summary class="row between">
-          <b>💎 Maglie diamante</b>
-          <span class="small">{{ album.jerseys.filter((j) => j.count).length }}/{{ album.jerseys.length }}</span>
-        </summary>
-        <div class="small exp-when">Le più rare di tutte: circa una bustina su 150 ne contiene una.</div>
-        <div class="grid exp-grid">
-          <div v-for="j in album.jerseys" :key="j.jersey" class="cell">
-            <StickerCard :player="jerseyPlayer(j)" :rarity="3" :owned="j.count > 0" :count="j.count" small :special="j.special" />
-          </div>
-        </div>
-      </details>
-
-      <!-- figurine extra create dall'admin, al pari delle maglie -->
-      <details v-if="iconCards.length" class="card exp th-icon fold">
-        <summary class="row between">
-          <b>👑 Icon</b>
-          <span class="small">{{ iconCards.filter((x) => x.count).length }}/{{ iconCards.length }}</span>
-        </summary>
-        <div class="small exp-when">Le leggende: carte rarissime, escono in più nelle bustine normali.</div>
-        <div class="grid exp-grid">
-          <div v-for="x in iconCards" :key="x.id" class="cell">
-            <StickerCard :player="jerseyPlayer(x)" :rarity="3" :owned="x.count > 0" :count="x.count" small :special="x.special" />
-          </div>
-        </div>
-      </details>
-
-      <details v-if="extraCards.length" class="card exp th-diamante fold">
-        <summary class="row between">
-          <b>✨ Figurine extra</b>
-          <span class="small">{{ extraCards.filter((x) => x.count).length }}/{{ extraCards.length }}</span>
-        </summary>
-        <div class="small exp-when">Rare: escono in più, ogni tanto, nelle bustine normali.</div>
-        <div class="grid exp-grid">
-          <div v-for="x in extraCards" :key="x.id" class="cell">
-            <StickerCard :player="x.player_id ? playerById(x.player_id) : jerseyPlayer(x)" :rarity="3" :owned="x.count > 0" :count="x.count" small :special="x.special" />
-          </div>
-        </div>
-      </details>
+      <!-- carte speciali fisse: ognuna ha la sua pagina, con carte grandi e il nome sempre visibile -->
+      <router-link v-if="album.jerseys?.length" to="/figurine/speciali/maglie" class="card trades-link row th-tile">
+        <span class="ico" aria-hidden="true">💎</span>
+        <span class="grow"><b>Maglie diamante</b><br /><span class="small muted">{{ album.jerseys.filter((j) => j.count).length }}/{{ album.jerseys.length }} trovate · le più rare</span></span>
+        <span aria-hidden="true">›</span>
+      </router-link>
+      <router-link v-if="iconCards.length" to="/figurine/speciali/icon" class="card trades-link row th-tile tile-icon">
+        <span class="ico" aria-hidden="true">👑</span>
+        <span class="grow"><b>Icon</b><br /><span class="small muted">{{ iconCards.filter((x) => x.count).length }}/{{ iconCards.length }} trovate · le leggende</span></span>
+        <span aria-hidden="true">›</span>
+      </router-link>
+      <router-link v-if="extraCards.length" to="/figurine/speciali/extra" class="card trades-link row th-tile">
+        <span class="ico" aria-hidden="true">✨</span>
+        <span class="grow"><b>Figurine extra</b><br /><span class="small muted">{{ extraCards.filter((x) => x.count).length }}/{{ extraCards.length }} trovate · carte speciali</span></span>
+        <span aria-hidden="true">›</span>
+      </router-link>
 
       <!-- Team of the Week: un solo raccoglitore con le carte di tutte le settimane -->
 
@@ -334,6 +310,7 @@ onMounted(load)
 .exp.th-natale { border-color: #c0182f; background: linear-gradient(135deg, color-mix(in srgb, #1f7a3d 14%, var(--card)), var(--card)); }
 .exp.th-halloween { border-color: #ff7a00; } .exp.th-pasqua { border-color: #ffb6dc; } .exp.th-estate { border-color: #2bb3d9; } .exp.th-playoff { border-color: #d9a845; }
 .exp.th-totw { border-color: #000; background: linear-gradient(135deg, color-mix(in srgb, #000 12%, var(--card)), var(--card)); }
+.tile-icon { border: 2px solid #b98a2a; background: linear-gradient(135deg, color-mix(in srgb, #f3e4b0 32%, var(--card)), var(--card)); }
 .exp.th-icon { border-color: #b98a2a; background: linear-gradient(135deg, color-mix(in srgb, #f3e4b0 32%, var(--card)), var(--card)); }
 .exp.th-carnevale { border-color: #ff4fa3; } .exp.th-tots { border-color: #2f8bff; }
 .exp-when { margin: 4px 0 8px; color: var(--muted); }

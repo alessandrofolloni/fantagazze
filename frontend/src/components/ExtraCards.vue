@@ -8,9 +8,11 @@
     <div v-if="error" class="error">{{ error }}</div>
 
     <div v-for="c in cards" :key="c.id" class="extra">
-      <div class="pic">
-        <img v-if="c.image_url" :src="c.image_url" :alt="c.title" />
-        <span v-else class="muted small">Nessuna immagine</span>
+      <!-- anteprima: la carta com'è davvero (si aggiorna mentre scrivi) -->
+      <div class="prev">
+        <StickerCard :player="c.player_id ? players.find((p) => p.id === c.player_id) || jerseyPlayer(c) : jerseyPlayer({ special: { title: c.title } })"
+          :rarity="3" small :special="{ theme: 'diamante', name: c.label || 'Extra', title: c.title, image_url: c.image_url }" />
+        <span v-if="!c.image_url" class="small muted">Senza immagine non esce</span>
       </div>
       <div class="grow fields">
         <input v-model="c.title" maxlength="40" placeholder="Nome" @change="save(c)" />
@@ -40,6 +42,8 @@
 import { onMounted, ref } from 'vue'
 import { api } from '../api'
 import { readImage } from '../imageFile'
+import StickerCard from './StickerCard.vue'
+import { jerseyPlayer } from '../themes'
 
 defineProps({ players: { type: Array, default: () => [] } })
 const cards = ref([])
@@ -89,8 +93,7 @@ onMounted(load)
 
 <style scoped>
 .extra { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); margin-top: 10px; }
-.pic { width: 84px; flex: none; aspect-ratio: 3 / 4; border-radius: 10px; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
-.pic img { width: 100%; height: 100%; object-fit: contain; }
+.prev { width: 104px; flex: none; display: flex; flex-direction: column; gap: 4px; text-align: center; }
 .fields { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .file input { display: none; }
 </style>

@@ -16,7 +16,7 @@
         <span v-else class="q">?</span>
         <!-- anche se non l'hai trovata, il nome c'è: così sai chi ti manca -->
         <div class="band" :class="{ unknown: !owned }">
-          <b>{{ special?.title || surname }}</b>
+          <b :class="{ long: nameLen > 15, xlong: nameLen > 24 }">{{ special?.title || surname }}</b>
           <span v-if="special" class="edition">{{ totw ? (small ? '★ TOTW' : '★ Team of the Week') : icon ? '★ LEGGENDA ★' : `${THEME_ICON[special.theme] || '✨'} ${special.name}` }}<i
             v-if="special.nth > 1" class="nth" :title="`Team of the Week per la ${special.nth}ª volta`">{{ special.nth }}</i></span>
           <span v-else>{{ role }}</span>
@@ -59,6 +59,7 @@ const flakeStyle = (n) => ({ left: `${(n * 37) % 100}%`, animationDelay: `${(n *
 const RARITY = ['Bronzo', 'Argento', 'Oro', 'Platino']
 // immagine a tutta pagina (illustrazione piena): riempie la carta invece di stare al centro
 const fullArt = computed(() => !!props.special?.image_url?.includes('-full.'))
+const nameLen = computed(() => (props.special?.title || surname.value || '').length)
 const totw = computed(() => props.special?.theme === 'totw')
 const icon = computed(() => props.special?.theme === 'icon')
 const surname = computed(() => props.player.name || '')
@@ -197,6 +198,10 @@ const sparkStyle = (n) => {
 .special .band b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   text-overflow: clip; text-align: center; line-height: 1.06; }
 .small.special .band b { font-size: 0.56rem; }
+.special .band b.long { font-size: 0.72rem; }
+.special .band b.xlong { font-size: 0.6rem; }
+.small.special .band b.long { font-size: 0.5rem; }
+.small.special .band b.xlong { font-size: 0.44rem; }
 .th-diamante .band { background: linear-gradient(#e9fbff, #9fdcf5); }
 .th-diamante .band b { color: #0d2b45; } .th-diamante .band span { color: #1d5f8a; }
 .th-diamante .ribbon, .th-diamante .theme-tag { color: #4aa6d6; }
@@ -227,7 +232,7 @@ const sparkStyle = (n) => {
 .th-icon .band b { color: #2b2110; letter-spacing: 0.06em; }
 .th-icon .band .edition { color: #8c6a1f; letter-spacing: 0.18em; }
 .th-icon.sticker .ribbon { color: #a47c24; }
-.th-icon .dup { top: auto; bottom: 21%; left: 6%; right: auto; }
+.th-icon .dup { top: 19%; bottom: auto; left: 6%; right: auto; }
 .icon-mark { position: absolute; top: 4.5%; left: 6%; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; }
 .icon-mark b { font-size: 1.08rem; font-weight: 900; letter-spacing: 0.16em; padding: 0 0 2px 0.16em; border-bottom: 1px solid rgb(168 130 50 / 0.75);
   background: linear-gradient(180deg, #a87818, #e8c766 48%, #8c6a1f); -webkit-background-clip: text; background-clip: text; color: transparent; }
