@@ -1163,14 +1163,27 @@ tr.groups th.grp { border-left: 2px solid var(--line); }
 
 /* Tablet e desktop: tabellone e tasti a sinistra, azioni e tabellino a destra */
 @media (min-width: 760px) {
-  .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
-  .side-col { position: sticky; top: calc(70px + env(safe-area-inset-top)); }
+  /* iPad: a sinistra il riepilogo (ultime azioni, tabellino), a destra tabellone e bottoni dei punti, sotto il pollice */
+  .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+  .main { order: 2; }
+  .side-col { order: 1; position: sticky; top: calc(70px + env(safe-area-inset-top)); }
   .pt { height: 150px; font-size: 2.2rem; }
   .qk { min-height: 84px; }
   .big-num { font-size: 4rem; }
   .overlay { align-items: center; }
   .sheet { border-radius: 20px; }
-  .tiles { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
-@media (orientation: landscape) and (max-height: 900px) { .pt { height: 92px; font-size: 1.7rem; } .qk { min-height: 58px; } }
+/* sottomenu (chi, come, che errore): bottoni grandi e facili da centrare */
+.sheet .seg { gap: 8px; }
+.sheet .seg button { flex: 1 1 42%; min-height: 66px; padding: 14px 10px; font-size: 1.15rem; font-weight: 700; border-radius: var(--radius); }
+.sheet .tile { min-height: 84px; font-size: 1.05rem; }
+.sheet .tile .n { font-size: 1.7rem; }
+.sheet .row.end { gap: 10px; }
+.sheet .row.end .btn-light { flex: 1; min-height: 58px; font-size: 1.05rem; font-weight: 700; }
+.sheet .big-btn { min-height: 72px; font-size: 1.2rem; }
+.sheet .q { min-height: 60px; font-size: 1.1rem; }
+.actions-row button { min-height: 68px; font-size: 1.05rem; }
+.rally-btns button { min-height: 64px; font-size: 1.05rem; }
+@media (orientation: landscape) and (max-height: 900px) { .pt { height: 100px; font-size: 1.8rem; } .qk { min-height: 64px; } }
 </style>
