@@ -18,10 +18,12 @@
         <div><button class="btn-light btn-small" style="margin-top: 12px" @click="store.showIntro = true">Come funziona?</button></div>
       </div>
 
-      <template v-if="open.length">
-        <h2>{{ feature('bets') ? 'Si scommette' : 'Prossime partite' }}</h2>
-        <MatchCard v-for="m in open" :key="m.id" :match="m" :to="`/partite/${m.id}`">
-          <template v-if="feature('bets')">{{ m.options }} scommesse disponibili<template v-if="m.my_bets"> · ne hai giocate {{ m.my_bets }}</template></template>
+      <!-- calendario: tutte le prossime partite in ordine di data, con palestra e indirizzo; chi ha le scommesse aperte porta alle scommesse -->
+      <template v-if="upcoming.length">
+        <h2>Prossime partite</h2>
+        <MatchCard v-for="m in upcoming" :key="m.id" :match="m" calendar :to="m.status === 'open' ? `/partite/${m.id}` : undefined">
+          <template v-if="m.status !== 'open'">{{ feature('bets') ? '⏳ Le scommesse arrivano a breve' : '' }}</template>
+          <template v-else-if="feature('bets')">🎟️ {{ m.options }} scommesse aperte<template v-if="m.my_bets"> · ne hai giocate {{ m.my_bets }}</template> · tocca per scommettere</template>
         </MatchCard>
       </template>
 
@@ -52,7 +54,8 @@ const loading = ref(true)
 const error = ref('')
 
 const byDate = (a, b) => new Date(a.starts_at) - new Date(b.starts_at)
-const open = computed(() => matches.value.filter((m) => m.status === 'open').sort(byDate))
+// prossime partite: quelle con le scommesse aperte e quelle già in calendario ma ancora senza quote
+const upcoming = computed(() => matches.value.filter((m) => m.status === 'open' || m.status === 'draft').sort(byDate))
 const live = computed(() => matches.value.filter((m) => m.status === 'locked').sort(byDate))
 // ultima giornata chiusa negli ultimi 7 giorni: richiamo al riepilogo
 const lastDay = computed(() =>

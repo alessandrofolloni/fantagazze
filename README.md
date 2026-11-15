@@ -187,6 +187,13 @@ In Admin → **Espansioni** si creano edizioni speciali come quelle dei videogio
 
 Nel periodo ognuno riceve **in più** le bustine speciali, oltre a quella del giorno. Le carte compaiono nell'album, nella sezione dell'espansione. Finito il periodo non si trovano più, ma chi le ha le tiene. Tutto si cambia anche dopo: date, bustine, carte in più. Una carta già trovata da qualcuno non si toglie. Un'espansione già trovata non si cancella, si **sospende**.
 
+## Calendario, scommesse manuali, Home e moneta
+- **Calendario**: una partita nuova compare subito in *Partite* (con palestra e indirizzo, mappa al tocco) ma **senza quote**: le crei dall'admin con «Genera le scommesse» quando vuoi.
+- **Scommesse manuali**: in bozza o a partita aperta (prima dell'inizio) puoi aggiungere un evento con la quota che vuoi; a fine partita lo segni vero, falso o annullato.
+- **Home**: in alto la carta più preziosa di ogni utente (`/api/stickers/best`: Icon › maglia › extra › Team of the Week › normali per rarità).
+- **Nome dei punti e moneta**: Admin → Funzioni; il nome (es. «Bullini») e un'immagine per la moneta, salvati come impostazioni della squadra.
+- **Controllo bustine**: `flask controlla-bustine` (parte da solo a ogni aggiornamento) verifica una bustina per ogni giocata vinta e rimedia a quelle mancanti.
+
 ## Correggere un referto a giornata chiusa
 
 Nella pagina admin della partita chiusa c'è **Correggi il referto**. Modifichi e salvi il referto, controlli gli esiti, poi premi **Ricalcola esiti e punti**. Chi aveva giocato una scommessa che cambia esito riceve o restituisce la differenza (movimento «Correzione referto»), lo stesso per multiple e pronostici. Il bonus di giornata e le bustine già date non cambiano.

@@ -6,7 +6,7 @@
     <aside v-if="open" class="drawer" aria-label="Menu">
       <div class="who">
         <b>{{ store.user.name }}</b>
-        <span v-if="feature('bets')" class="small">{{ formatPoints(store.user.balance) }} pt</span>
+        <span v-if="feature('bets')" class="small"><Coin />{{ formatPoints(store.user.balance) }} {{ currencyName() }}</span>
       </div>
 
       <nav @click="onNav">
@@ -50,7 +50,8 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { feature, formatPoints, logout, store } from '../api'
+import { feature, formatPoints, logout, store, currencyName } from '../api'
+import Coin from './Coin.vue'
 import { hasUnread } from '../changelog'
 
 const props = defineProps({ open: Boolean })

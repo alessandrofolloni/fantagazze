@@ -11,7 +11,7 @@
         @pointerdown="crestDown" @pointerup="crestUp" @pointerleave="crestUp" @contextmenu.prevent />
       <span>FantaGazze</span>
     </router-link>
-    <router-link v-if="feature('bets')" to="/profilo" class="balance">{{ formatPoints(store.user.balance) }} pt</router-link>
+    <router-link v-if="feature('bets')" to="/profilo" class="balance"><Coin />{{ formatPoints(store.user.balance) }} {{ currencyName() }}</router-link>
   </header>
 
   <div v-if="store.rules?.prova" class="prova">Modalità prova · dati finti</div>
@@ -53,7 +53,8 @@ import { computed, onMounted, ref } from 'vue'
 import { foundEgg, romeHour } from './eggs'
 import { useRoute, useRouter } from 'vue-router'
 import { pageLeft } from './router'
-import { closeIntro, feature, refreshMe, store, formatPoints } from './api'
+import { closeIntro, feature, refreshMe, store, formatPoints, currencyName } from './api'
+import Coin from './components/Coin.vue'
 import IntroGuide from './components/IntroGuide.vue'
 import MultipleSlip from './components/MultipleSlip.vue'
 import UnlockPopup from './components/UnlockPopup.vue'

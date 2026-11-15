@@ -2,6 +2,51 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '3.6',
+    date: '2026-11-15',
+    title: 'Album a pagine, Scout senza internet, calendario e Home personale',
+    items: [
+      {
+        icon: '🎴',
+        title: 'La Home mostra la tua carta più preziosa',
+        text: 'In alto trovi la tua carta migliore (Icon, maglia diamante, extra, Team of the Week, poi le normali per rarità). Toccandola vai all\'album. Le sezioni sono scese sotto.',
+      },
+      {
+        icon: '🗂️',
+        title: 'Icon, extra e maglie in pagine a parte',
+        text: 'Dall\'album apri una pagina per ogni tipo, con carte grandi, il nome sempre visibile e la vista a tutto schermo toccandole.',
+      },
+      {
+        icon: '📅',
+        title: 'Calendario completo con palestre e indirizzi',
+        text: 'In Partite vedi anche le partite ancora senza quote, con palestra e indirizzo (tocca per aprire la mappa). Le quote si creano solo quando l\'admin lo decide.',
+      },
+      {
+        icon: '🎁',
+        title: 'Una bustina per ogni giocata vinta, controllata',
+        text: 'Anche dopo una correzione del referto: ognuno riceve esattamente una bustina per ogni giocata vinta, né di più né di meno.',
+      },
+      {
+        icon: '📋',
+        title: 'Scout più comodo e anche senza internet',
+        admin: true,
+        text: '«+1 Loro» (merito loro) e «Errore loro» in un tocco, interfaccia invertibile, nomi dei giocatori fissi, comandi più grandi. Punti, errori, timeout e cartellini si salvano anche senza rete e partono appena torna.',
+      },
+      {
+        icon: '🎲',
+        title: 'Scommesse manuali anche a partita aperta',
+        admin: true,
+        text: 'Puoi aggiungere una scommessa con la quota che vuoi per eventi fuori dalle statistiche, anche a partita già aperta, e poi segnarla vera o falsa. Nel referto i titolari sono preselezionati come «ha giocato».',
+      },
+      {
+        icon: '🪙',
+        title: 'Nome dei punti e moneta personalizzati',
+        admin: true,
+        text: 'In Admin → Funzioni: scegli come chiamare i punti (es. «Bullini») e carica un\'immagine per la moneta (anche la prima figurina azzurra).',
+      },
+    ],
+  },
+  {
     version: '3.5',
     date: '2026-11-13',
     title: 'Carte Icon',

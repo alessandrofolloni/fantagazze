@@ -40,12 +40,22 @@
       <template v-if="status === 'draft'">
         <div class="row wrap actions">
           <button class="btn-yellow" @click="act('publish', 'Partita pubblicata: ora la vedono tutti')">Pubblica</button>
-          <button v-if="feature('bets')" class="btn-light" :disabled="generating" @click="regenerate">{{ generating ? 'Preparo…' : '🔄 Nuove scommesse' }}</button>
+          <button v-if="feature('bets')" class="btn-light" :disabled="generating" @click="regenerate">{{ generating ? 'Preparo…' : match.options.length ? '🔄 Nuove scommesse' : '🎲 Genera le scommesse' }}</button>
           <input v-if="feature('bets')" v-model.number="count" type="number" min="4" max="40" style="width: 70px" title="Quante scommesse" />
           <button class="btn-light btn-danger-text" @click="remove">Elimina</button>
         </div>
         <p v-if="feature('bets')" class="small muted">Tra parentesi la probabilità stimata. Puoi correggere quote e testi, eliminare o aggiungere scommesse a mano.</p>
       </template>
+
+      <!-- palestra e indirizzo: li vedono tutti nel calendario; si possono correggere sempre -->
+      <form class="card" @submit.prevent="saveVenue">
+        <b>📍 Dove si gioca</b>
+        <div class="field" style="margin-top: 8px"><label>Palestra</label>
+          <input v-model="venue" maxlength="120" placeholder="es. Palazzetto dello sport" /></div>
+        <div class="field"><label>Indirizzo</label>
+          <input v-model="address" maxlength="200" placeholder="es. Via Roma 1, Cavriago" /></div>
+        <button class="btn-light" :disabled="venue === (match.venue || '') && address === (match.address || '')">Salva</button>
+      </form>
 
       <!-- Orario: si può spostare finché le scommesse sono aperte (partita rinviata) -->
       <form v-if="['draft', 'open'].includes(match.status)" class="card row wrap" @submit.prevent="saveTime">
@@ -110,9 +120,9 @@
             <span v-if="(status === 'settled' && !correcting) || status === 'cancelled'" class="badge" :class="o.outcome">{{ OUTCOME_LABEL[o.outcome] }}</span>
             <select v-else-if="final" v-model="overrides[o.id]" class="outcome" :class="overrides[o.id]">
               <option value="pending" disabled>Da decidere</option>
-              <option value="won">Vinta</option>
-              <option value="lost">Persa</option>
-              <option value="void">Nulla</option>
+              <option value="won">{{ o.template === 'custom' ? 'Vera · vinta' : 'Vinta' }}</option>
+              <option value="lost">{{ o.template === 'custom' ? 'Falsa · persa' : 'Persa' }}</option>
+              <option value="void">{{ o.template === 'custom' ? 'Annulla · rimborso' : 'Nulla' }}</option>
             </select>
           </div>
           <div v-if="final && auto[o.id] && overrides[o.id] !== auto[o.id] && (status !== 'settled' || correcting)" class="small muted">
@@ -121,10 +131,12 @@
         </template>
       </div>
 
-      <form v-if="status === 'draft' && feature('bets')" class="card row wrap" @submit.prevent="addCustom">
-        <input v-model="custom.label" placeholder="Scommessa a mano, es. 'Il coach chiama 2 time-out nel 1° set'" class="grow" required />
+      <form v-if="['draft', 'open'].includes(status) && feature('bets')" class="card row wrap" @submit.prevent="addCustom">
+        <b class="grow" style="flex-basis: 100%">✍️ Scommessa a mano</b>
+        <input v-model="custom.label" placeholder="Evento che segni tu, es. 'Il coach chiama 2 time-out nel 1° set'" class="grow" required />
         <input v-model.number="custom.odds" type="number" step="0.01" min="1.01" placeholder="Quota" style="width: 90px" required />
         <button>Aggiungi</button>
+        <p class="small muted" style="flex-basis: 100%; margin: 0">Scegli tu la quota. A fine partita decidi se è <b>vera</b> (vinta), <b>falsa</b> (persa) o da annullare (rimborso).{{ status === 'open' ? ' Si può aggiungere anche ora, finché la partita non inizia: chi gioca vede subito la nuova scommessa.' : '' }}</p>
       </form>
 
       <!-- REFERTO -->
@@ -279,6 +291,8 @@ const INPUT_KEYS = BASE_GROUPS.flatMap((g) => g.cols.filter((c) => !c.sum).map((
 // risultato finale (una squadra a 3 set): solo allora si vedono gli esiti e si chiude la giornata
 const final = computed(() => match.value?.sets_won === 3 || match.value?.sets_lost === 3)
 const startsAt = ref('')
+const venue = ref('')
+const address = ref('')
 const pad = (n) => String(n).padStart(2, '0')
 function toLocalInput(iso) {
   const d = new Date(iso)
@@ -289,6 +303,8 @@ const undecided = computed(() => match.value.options.filter((o) => (overrides[o.
 function apply(data) {
   match.value = data.match
   startsAt.value = toLocalInput(data.match.starts_at)
+  venue.value = data.match.venue || ''
+  address.value = data.match.address || ''
   if (data.preview) {
     auto.value = data.preview
     for (const [id, outcome] of Object.entries(data.preview)) {
@@ -413,6 +429,10 @@ function removeProposal(o) {
   }, 'Proposta tolta')
 }
 
+const saveVenue = () =>
+  run(async () => {
+    apply({ match: (await api(`/admin/matches/${props.id}`, { method: 'PUT', body: { venue: venue.value, address: address.value } })).match })
+  }, 'Palestra e indirizzo salvati')
 const saveTime = () =>
   run(async () => {
     apply({ match: (await api(`/admin/matches/${props.id}`, { method: 'PUT', body: { starts_at: new Date(startsAt.value).toISOString() } })).match })

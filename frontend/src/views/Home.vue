@@ -1,12 +1,25 @@
 <template>
   <div class="page home">
+    <!-- vetrina: la tua carta più preziosa, così la Home è un po' più tua -->
+    <router-link v-if="feature('stickers') && (best || bestLoaded)" :to="bestTo" class="showcase">
+      <div v-if="best" class="show-card">
+        <StickerCard :player="bestPlayer" :rarity="best.rarity ?? 3" :special="best.special" :count="1" small />
+      </div>
+      <div v-else class="show-card empty-card">🎴</div>
+      <div class="show-text">
+        <span class="hi">Ciao {{ firstName }}!</span>
+        <b>{{ best ? 'La tua carta più preziosa' : 'Apri la tua prima bustina' }}</b>
+        <span class="sub">{{ best ? 'Tocca per vedere l\'album' : 'Qui comparirà la tua carta migliore' }}</span>
+      </div>
+    </router-link>
+
     <!-- la prossima partita: grande, con il pulsante per giocare -->
-    <router-link v-if="next" :to="`/partite/${next.id}`" class="hero">
+    <router-link v-if="next" :to="next.status === 'draft' ? '/partite' : `/partite/${next.id}`" class="hero">
       <span class="shine" aria-hidden="true" />
       <NavIcon name="partite" class="hero-bg" />
-      <div class="when">{{ next.status === 'locked' ? 'In corso' : 'Prossima partita' }} · {{ when }}</div>
+      <div class="when">{{ next.status === 'locked' ? 'In corso' : 'Prossima partita' }} · {{ when }}<template v-if="next.venue"> · 📍 {{ next.venue }}</template></div>
       <div class="vs">{{ store.rules?.team_name }} <small>vs</small> {{ next.opponent.name }}</div>
-      <span class="go">{{ next.status === 'locked' ? 'Guarda la partita' : feature('bets') ? 'Gioca ora' : 'Apri' }} ›</span>
+      <span class="go">{{ next.status === 'locked' ? 'Guarda la partita' : next.status === 'draft' ? 'Dettagli' : feature('bets') ? 'Gioca ora' : 'Apri' }} ›</span>
     </router-link>
     <router-link v-else-if="!loading" to="/partite" class="hero calm">
       <NavIcon name="partite" class="hero-bg" />
@@ -31,18 +44,29 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { api, feature, formatPoints, store } from '../api'
+import { api, currencyName, feature, formatPoints, store } from '../api'
 import NavIcon from '../components/NavIcon.vue'
+import StickerCard from '../components/StickerCard.vue'
+import { jerseyPlayer } from '../themes'
 import InstallHint from '../components/InstallHint.vue'
 import NotificationsCard from '../components/NotificationsCard.vue'
 
 const matches = ref([])
+const best = ref(null)
+const bestPlayerData = ref(null)
+const bestLoaded = ref(false)
+const firstName = computed(() => (store.user?.name || '').split(' ')[0])
+const bestPlayer = computed(() => bestPlayerData.value || jerseyPlayer(best.value || {}))
+const bestTo = computed(() => (best.value && ['icon', 'extra', 'maglie'].includes(best.value.section) ? `/figurine/speciali/${best.value.section}` : '/figurine'))
 const loading = ref(true)
 
 const byDate = (a, b) => new Date(a.starts_at) - new Date(b.starts_at)
 // prima quella in corso, poi la più vicina tra le aperte
 const next = computed(
-  () => matches.value.filter((m) => m.status === 'locked').sort(byDate)[0] || matches.value.filter((m) => m.status === 'open').sort(byDate)[0],
+  () =>
+    matches.value.filter((m) => m.status === 'locked').sort(byDate)[0] ||
+    matches.value.filter((m) => m.status === 'open').sort(byDate)[0] ||
+    matches.value.filter((m) => m.status === 'draft' && new Date(m.starts_at) > new Date()).sort(byDate)[0], // in calendario, senza quote
 )
 const openCount = computed(() => matches.value.filter((m) => m.status === 'open').length)
 const when = computed(() =>
@@ -54,7 +78,7 @@ const when = computed(() =>
 const tiles = computed(() => {
   const u = store.user || {}
   const list = [{ to: '/partite', icon: 'partite', cls: 'matches', title: 'Partite', sub: openCount.value ? `${openCount.value} da giocare` : 'Calendario e risultati' }]
-  if (feature('bets')) list.push({ to: '/scommesse', icon: 'fanta', cls: 'fanta', title: 'Fanta', sub: `${formatPoints(u.balance || 0)} pt da giocare` })
+  if (feature('bets')) list.push({ to: '/scommesse', icon: 'fanta', cls: 'fanta', title: 'Fanta', sub: `${formatPoints(u.balance || 0)} ${currencyName()} da giocare` })
   if (feature('stickers')) list.push({ to: '/figurine', icon: 'figurine', cls: 'cards', title: 'Figurine', sub: u.packs ? `${u.packs} ${u.packs === 1 ? 'bustina' : 'bustine'} da aprire` : 'Album e scambi', badge: (u.packs || 0) + (u.trades || 0) })
   list.push({ to: '/squadra', icon: 'squadra', cls: 'team', title: 'Squadra', sub: 'Rosa e statistiche' })
   if (feature('bets')) list.push({ to: '/classifica', icon: 'classifica', cls: 'rank', title: 'Classifica', sub: 'Dove sei tra i compagni' })
@@ -64,6 +88,12 @@ const tiles = computed(() => {
 })
 
 onMounted(async () => {
+  if (feature('stickers')) {
+    api('/stickers/best')
+      .then((r) => ((best.value = r.card), (bestPlayerData.value = r.player)))
+      .catch(() => {})
+      .finally(() => (bestLoaded.value = true))
+  }
   try {
     matches.value = (await api('/matches')).matches
   } catch {
@@ -76,6 +106,13 @@ onMounted(async () => {
 
 <style scoped>
 .home { display: flex; flex-direction: column; gap: 10px; }
+.showcase { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 20px; color: var(--text); background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 18px rgb(0 0 0 / 0.1); animation: rise 0.5s both; }
+.show-card { width: 92px; flex: none; }
+.empty-card { height: 124px; border-radius: 12px; border: 2px dashed var(--line); display: grid; place-items: center; font-size: 2rem; opacity: 0.7; }
+.show-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.show-text .hi { font-size: 0.8rem; color: var(--muted); }
+.show-text b { font-size: 1.05rem; line-height: 1.2; }
+.show-text .sub { font-size: 0.78rem; color: var(--muted); }
 .hero {
   position: relative; overflow: hidden; display: block; color: #fff; border-radius: 20px; padding: 12px 16px 12px;
   background: radial-gradient(circle at 85% 10%, #c9503f 0, transparent 45%), linear-gradient(135deg, #5a121d, #962a39 60%, #b8454f);

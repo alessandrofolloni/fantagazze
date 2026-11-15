@@ -6,7 +6,7 @@
     <div class="card row between">
       <div v-if="feature('bets')">
         <div class="small muted">Saldo</div>
-        <div class="big">{{ formatPoints(store.user?.balance ?? 0) }} pt</div>
+        <div class="big"><Coin />{{ formatPoints(store.user?.balance ?? 0) }} {{ currencyName() }}</div>
       </div>
       <router-link v-if="store.user?.is_admin" to="/admin" class="btn btn-yellow">Pannello admin</router-link>
       <router-link v-else-if="store.user?.can_scout" to="/scout" class="btn btn-yellow">Scout</router-link>
@@ -73,7 +73,8 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, feature, formatDate, formatPoints, logout, refreshMe, store } from '../api'
+import { api, feature, formatDate, formatPoints, logout, refreshMe, store, currencyName } from '../api'
+import Coin from '../components/Coin.vue'
 import MyStats from '../components/MyStats.vue'
 import NotificationsCard from '../components/NotificationsCard.vue'
 import TodoCard from '../components/TodoCard.vue'

@@ -21,11 +21,24 @@
       </div>
       <div class="row wrap field">
         <label class="row" style="margin: 0"><input v-model="form.home" type="checkbox" style="width: auto" /> In casa</label>
-        <label v-if="feature('bets')" class="row grow" style="margin: 0">Scommesse da generare
+      </div>
+      <!-- dove si gioca: lo vedono tutti nel calendario delle partite -->
+      <div class="field">
+        <label>Palestra</label>
+        <input v-model="form.venue" maxlength="120" placeholder="es. Palazzetto dello sport" @input="touched.venue = true" />
+      </div>
+      <div class="field">
+        <label>Indirizzo</label>
+        <input v-model="form.address" maxlength="200" placeholder="es. Via Roma 1, Cavriago" @input="touched.address = true" />
+      </div>
+      <div v-if="feature('bets')" class="row wrap field">
+        <label class="row" style="margin: 0"><input v-model="form.generate" type="checkbox" style="width: auto" /> Genera subito le scommesse</label>
+        <label v-if="form.generate" class="row grow" style="margin: 0">Quante
           <input v-model.number="form.count" type="number" min="4" max="40" style="width: 80px" />
         </label>
       </div>
-      <button class="btn-block" :disabled="creating">{{ !feature('bets') ? 'Crea la partita' : creating ? 'Preparo le scommesse…' : 'Crea e genera scommesse' }}</button>
+      <p v-if="feature('bets') && !form.generate" class="small muted">La partita compare subito nel calendario di tutti; le scommesse le generi e le pubblichi quando vuoi dalla sua pagina.</p>
+      <button class="btn-block" :disabled="creating">{{ creating ? 'Preparo…' : form.generate && feature('bets') ? 'Crea e genera scommesse' : 'Aggiungi al calendario' }}</button>
     </form>
 
     <div v-if="feature('scout')" class="card test">
@@ -39,13 +52,13 @@
 
     <MatchCard v-for="m in matches" :key="m.id" :match="m" :to="`/admin/partite/${m.id}`">
       <template v-if="m.is_test">🧪 prova scout · da eliminare dopo</template>
-      <template v-else-if="feature('bets')">{{ m.options }} scommesse</template>
+      <template v-else-if="feature('bets')">{{ m.options ? `${m.options} scommesse` : 'senza scommesse ancora' }}</template>
     </MatchCard>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, feature } from '../../api'
 import AdminNav from '../../components/AdminNav.vue'
@@ -56,7 +69,18 @@ const matches = ref([])
 const opponents = ref([])
 const error = ref('')
 const creating = ref(false)
-const form = reactive({ opponent_id: '', starts_at: '', home: true, count: 30 })
+const form = reactive({ opponent_id: '', starts_at: '', home: true, count: 30, venue: '', address: '', generate: false })
+const touched = reactive({ venue: false, address: false })
+// palestra e indirizzo si precompilano dall'ultima partita simile (in casa o con lo stesso avversario)
+watch([() => form.home, () => form.opponent_id], async () => {
+  try {
+    const h = await api(`/admin/venue-hints?home=${form.home ? 1 : 0}&opponent_id=${form.opponent_id || 0}`)
+    if (!touched.venue) form.venue = h.venue || ''
+    if (!touched.address) form.address = h.address || ''
+  } catch {
+    /* senza suggerimento si scrive a mano */
+  }
+})
 
 async function load() {
   const [m, o] = await Promise.all([api('/admin/matches'), api('/admin/opponents')])

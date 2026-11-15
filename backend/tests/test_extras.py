@@ -468,3 +468,45 @@ def test_win_packs_are_given_once_per_won_bet_even_after_a_correction(client, ad
     assert res.status_code == 200
     assert Bet.query.filter_by(option_id=b.id).first().status == "won"
     assert win("mario@test.it") == 2
+
+
+def test_manual_bet_can_be_added_while_open_and_decided_true_or_false(client, admin, seeded):
+    from app.models import BetOption
+    mid = _open(client, admin)  # pubblicata e aperta
+    mario = register(client, "mario@test.it", "Mario")
+    add = lambda label, odds: client.post(f"/api/admin/matches/{mid}/options", headers=admin, json={"label": label, "odds": odds})
+    assert add("Il coach chiama 2 time-out nel 1° set", 3.5).status_code == 201  # a partita aperta
+    assert add("x", 0.5).status_code == 400 and add("", 2).status_code == 400
+    opt = BetOption.query.filter_by(match_id=mid, template="custom", label="Il coach chiama 2 time-out nel 1° set").first()
+    assert client.get(f"/api/matches/{mid}", headers=mario).status_code == 200
+    assert client.post("/api/bets", headers=mario, json={"option_id": opt.id, "stake": 100}).status_code == 201
+    # decisa a mano a fine partita: vera = vinta con la quota scelta
+    before = client.get("/api/me", headers=mario).json["user"]["balance"]
+    _settle(client, admin, mid, force={str(opt.id): "won"})
+    assert client.get("/api/me", headers=mario).json["user"]["balance"] >= before + 350
+    # a partita iniziata non si aggiunge più
+    mid2 = _open(client, admin)
+    from app.models import Match, utcnow
+    from datetime import timedelta
+    db.session.get(Match, mid2).starts_at = utcnow() - timedelta(minutes=1)
+    db.session.commit()
+    assert client.post(f"/api/admin/matches/{mid2}/options", headers=admin, json={"label": "tardi", "odds": 2}).status_code == 400
+
+
+def test_currency_name_and_coin(client, admin, seeded):
+    """L'admin sceglie il nome dei punti e l'immagine della moneta; il resto dell'app lo legge dalle regole."""
+    import base64, io
+    from PIL import Image
+    assert client.get("/api/rules").json["currency"] == {"name": "pt", "coin_url": None}
+    assert client.put("/api/admin/currency", json={"name": "Bullini"}, headers=admin).status_code == 200
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 40), "#3366cc").save(buf, "PNG")
+    data = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+    r = client.post("/api/admin/currency/image", json={"image": data}, headers=admin).json["currency"]
+    assert r["name"] == "Bullini" and r["coin_url"].startswith("/media/coin/")
+    assert client.get("/api/rules").json["currency"]["name"] == "Bullini"
+    mario = register(client, "mario@test.it", "Mario")
+    assert client.put("/api/admin/currency", json={"name": "x"}, headers=mario).status_code in (401, 403)
+    client.put("/api/admin/currency", json={"name": ""}, headers=admin)
+    client.delete("/api/admin/currency/image", headers=admin)
+    assert client.get("/api/rules").json["currency"] == {"name": "pt", "coin_url": None}

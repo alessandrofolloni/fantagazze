@@ -150,6 +150,7 @@ const dateFmt = new Intl.DateTimeFormat('it-IT', {
 })
 export const formatDate = (iso) => (iso ? dateFmt.format(new Date(iso)) : '')
 export const formatOdds = (o) => Number(o).toFixed(2).replace('.', ',')
+export const currencyName = () => store.rules?.currency?.name || 'pt'
 export const formatPoints = (n) => new Intl.NumberFormat('it-IT').format(n)
 
 export const STATUS_LABEL = {

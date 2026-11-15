@@ -877,3 +877,31 @@ def test_icon_cards_black_and_white_with_only_name_and_avatar(client, admin, see
     icon = next(c for c in cards if c.get("extra") == cid)
     assert icon["special"]["theme"] == "icon" and icon["special"]["title"] == "Zeta Leggenda" and icon["player_id"] is None
     assert [e["kind"] for e in client.get("/api/stickers", headers=mario).json["extras"]] == ["icon"]
+
+
+def test_best_card_for_the_home_showcase(client, admin, seeded):
+    """La vetrina della Home mostra la carta di maggior valore: Icon > maglia > extra > Team of the Week > normali per rarità."""
+    from app.models import ExtraCard, User, UserExtraCard, UserSticker
+    mario = register(client, "mario@test.it", "Mario")
+    uid = User.query.filter_by(email="mario@test.it").first().id
+    best = lambda: client.get("/api/stickers/best", headers=mario).json
+    assert best()["card"] is None  # ancora niente
+    ps = [p for p in stickers.collectable_players() if p.role != "A"]
+    db.session.add(UserSticker(user_id=uid, player_id=ps[3].id, rarity=0, count=1))
+    db.session.add(UserSticker(user_id=uid, player_id=ps[2].id, rarity=2, count=1))
+    db.session.add(UserSticker(user_id=uid, player_id=ps[1].id, rarity=2, count=1))
+    db.session.commit()
+    b = best()
+    assert b["card"]["rarity"] == 2 and b["card"]["section"] == "album" and b["player"]["id"] == min((ps[1], ps[2]), key=lambda p: (p.number, p.id)).id
+    # un'extra vale più di una figurina normale, un'Icon più di un'extra
+    extra = ExtraCard(title="Extra", label="Extra", image="extras/x.png", pct=1)
+    icon = ExtraCard(title="Leggenda", label="", image="extras/y.png", pct=1, kind="icon")
+    db.session.add_all([extra, icon])
+    db.session.commit()
+    db.session.add(UserExtraCard(user_id=uid, card_id=extra.id, count=1))
+    db.session.commit()
+    assert best()["card"]["section"] == "extra" and best()["card"]["special"]["theme"] == "diamante"
+    db.session.add(UserExtraCard(user_id=uid, card_id=icon.id, count=1))
+    db.session.commit()
+    b = best()
+    assert b["card"]["section"] == "icon" and b["card"]["special"]["theme"] == "icon" and b["card"]["special"]["title"] == "Leggenda" and b["player"] is None

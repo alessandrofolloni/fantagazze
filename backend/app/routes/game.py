@@ -8,7 +8,7 @@ from werkzeug.utils import secure_filename
 from sqlalchemy.exc import IntegrityError
 
 from ..auth import login_required
-from .. import features, ledger, mailer, moderation, proposals, push, report, security, stats, stickers
+from .. import currency, features, ledger, mailer, moderation, proposals, push, report, security, stats, stickers
 from ..models import (Bet, BetOption, Feedback, Match, Multiple, MultipleLeg, Pack, Player, PlayerStat, Prediction,
                       Proposal, PushSubscription, ScoutEvent, Transaction, User, db, iso, utcnow)
 from ..settlement import pending_stakes
@@ -58,6 +58,16 @@ def user_profile(user_id):
         album = stickers.collection(user)
         out["album"] = {k: album[k] for k in ("players", "rarities", "owned", "distinct", "total")}
     return jsonify(out)
+
+
+@bp.get("/stickers/best")
+@login_required
+@features.required("stickers")
+def sticker_best():
+    """La carta più preziosa dell'utente (vetrina della Home) con il giocatore, se c'è."""
+    card = stickers.best_card(g.user)
+    player = db.session.get(Player, card["player_id"]) if card and card.get("player_id") else None
+    return jsonify(card=card, player=player.to_dict() if player else None)
 
 
 @bp.get("/stickers/trades")
@@ -192,21 +202,23 @@ def rules():
                    season_end=c["SEASON_END"], prize_first=c["PRIZE_FIRST"], prize_last=c["PRIZE_LAST"],
                    prize_min_bets=c["PRIZE_MIN_BETS"], prize_min_match_share=c["PRIZE_MIN_MATCH_SHARE"],
                    multiple_max_legs=c["MULTIPLE_MAX_LEGS"], multiple_max_odds=c["MULTIPLE_MAX_ODDS"],
-                   super_multiple_legs=c["SUPER_MULTIPLE_LEGS"], features=features.get(),
+                   super_multiple_legs=c["SUPER_MULTIPLE_LEGS"], features=features.get(), currency=currency.get(),
                    feedback=mailer.enabled())
 
 
 @bp.get("/matches")
 @login_required
 def matches():
-    rows = Match.query.filter(Match.status != "draft")
+    rows = Match.query.filter((Match.status != "draft") | Match.in_calendar.is_(True))
     if not g.user.is_admin:  # le partite di prova dello scout le vede solo l'admin
         rows = rows.filter(Match.is_test.is_(False))
     rows = rows.order_by(Match.starts_at.desc()).all()
     mine = defaultdict(int)
     for bet in Bet.query.filter_by(user_id=g.user.id):
         mine[bet.option.match_id] += 1
-    return jsonify(matches=[{**m.to_dict(), "my_bets": mine[m.id], "options": len(m.options)} for m in rows])
+    # una partita ancora in bozza compare nel calendario ma senza scommesse: le quote le pubblica l'admin quando vuole
+    return jsonify(matches=[{**m.to_dict(), "my_bets": mine[m.id],
+                             "options": len(m.options) if m.status != "draft" else 0} for m in rows])
 
 
 @bp.get("/matches/<int:match_id>")

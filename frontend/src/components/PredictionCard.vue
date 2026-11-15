@@ -1,6 +1,6 @@
 <template>
   <div class="card prediction">
-    <b>🔮 Pronostico del risultato</b> <span class="small prize">· +{{ p.prize }} pt se indovini</span>
+    <b>🔮 Pronostico del risultato</b> <span class="small prize">· +{{ p.prize }} {{ currencyName() }} se indovini</span>
 
     <template v-if="open">
       <p class="small muted">Scegli come finisce in set: puoi cambiarlo fino all'inizio della partita. È gratis.</p>
@@ -29,7 +29,7 @@
 
 <script setup>
 import { ref } from 'vue'
-import { api } from '../api'
+import { api, currencyName } from '../api'
 
 const props = defineProps({ matchId: Number, prediction: Object, open: Boolean })
 const p = ref({ ...props.prediction })

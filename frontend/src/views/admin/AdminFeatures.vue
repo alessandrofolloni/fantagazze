@@ -17,6 +17,24 @@
       </label>
       <p class="small muted">Con scommesse e scout spenti restano la rosa, le partite e le statistiche inserite a mano dal referto.</p>
 
+      <h2>Nome dei punti e moneta</h2>
+      <form class="card" @submit.prevent="saveCurrency">
+        <label for="cur">Come si chiamano i punti (solo per la squadra)</label>
+        <div class="row">
+          <input id="cur" v-model="currency.name" maxlength="12" placeholder="pt" class="grow" />
+          <button class="btn-small" :disabled="saving">Salva</button>
+        </div>
+        <div class="row coinrow">
+          <Coin v-if="currency.coin_url" class="bigcoin" />
+          <span v-else class="small muted">Nessuna immagine: resta il solito.</span>
+          <label class="btn btn-light btn-small file">{{ currency.coin_url ? 'Cambia' : '🪙 Immagine nella moneta' }}
+            <input type="file" accept="image/*" @change="coinPick($event)" />
+          </label>
+          <button v-if="currency.coin_url" type="button" class="btn-light btn-small" @click="coinRemove">Togli</button>
+        </div>
+        <p class="small muted">Per esempio «Bullini», con dentro la prima figurina azzurra. L'immagine si ritaglia quadrata al centro e compare accanto ai punti.</p>
+      </form>
+
       <template v-if="features.stickers">
         <h2>Bustine in regalo</h2>
         <form class="card" @submit.prevent="savePacks">
@@ -62,6 +80,8 @@
 import { onMounted, reactive, ref } from 'vue'
 import { api, store } from '../../api'
 import AdminNav from '../../components/AdminNav.vue'
+import Coin from '../../components/Coin.vue'
+import { readImage } from '../../imageFile'
 
 const LIST = [
   { key: 'bets', icon: '🎟️', title: 'Scommesse',
@@ -85,6 +105,36 @@ const LIST = [
   { key: 'court', sub: true, icon: '🏐', title: 'Campetto con le direzioni (dentro lo Scout)',
     detail: 'Si usa nella schermata dello Scout: dopo ogni attacco o battuta si trascina col dito la freccia, da dove parte a dove arriva la palla. Vale anche per gli attacchi loro, con il numero di chi attacca. Le frecce si vedono nel riepilogo della partita, filtrabili per giocatore e fondamentale, e nel PDF. Serve lo Scout acceso.' },
 ]
+const currency = reactive({ name: '', coin_url: null })
+function applyCurrency(c) {
+  currency.name = c.name === 'pt' ? '' : c.name
+  currency.coin_url = c.coin_url
+  if (store.rules) store.rules.currency = c // il resto dell'app si aggiorna subito
+}
+async function saveCurrency() {
+  error.value = notice.value = ''
+  try {
+    applyCurrency((await api('/admin/currency', { method: 'PUT', body: { name: currency.name } })).currency)
+    notice.value = 'Nome dei punti salvato'
+  } catch (e) {
+    error.value = e.message
+  }
+}
+async function coinPick(event) {
+  error.value = notice.value = ''
+  try {
+    const image = await readImage(event.target.files[0], { max: 400, png: true })
+    applyCurrency((await api('/admin/currency/image', { method: 'POST', body: { image } })).currency)
+    notice.value = 'Moneta aggiornata'
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    event.target.value = ''
+  }
+}
+async function coinRemove() {
+  applyCurrency((await api('/admin/currency/image', { method: 'DELETE' })).currency)
+}
 const features = ref(null)
 const error = ref('')
 const notice = ref('')
@@ -149,6 +199,7 @@ async function savePacks() {
 onMounted(async () => {
   try {
     features.value = (await api('/admin/features')).features
+    applyCurrency((await api('/admin/currency')).currency)
     const packs = await api('/admin/packs')
     packHours.value = packs.hours
     packMin.value = packs.min
@@ -170,4 +221,7 @@ onMounted(async () => {
 .detail { display: block; }
 .switch { width: 46px; height: 26px; flex: none; accent-color: var(--green); }
 .feature.sub { margin-left: 18px; border-left: 3px solid var(--line); }
+.coinrow { margin-top: 10px; align-items: center; flex-wrap: wrap; }
+.bigcoin :deep(.coin), .bigcoin { width: 2.4rem; height: 2.4rem; }
+.file input { display: none; }
 </style>

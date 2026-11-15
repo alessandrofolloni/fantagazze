@@ -127,6 +127,10 @@ class Match(db.Model):
     reminded_at = db.Column(db.DateTime)  # promemoria "chiude tra poco" già mandato
     # partita finta per provare lo scout: la vedono solo admin e scout, non si chiude e non entra nelle statistiche
     is_test = db.Column(db.Boolean, default=False, nullable=False)
+    # calendario: dove si gioca, e se la partita si vede già a tutti anche senza scommesse (quote su richiesta)
+    venue = db.Column(db.String(120))  # palestra
+    address = db.Column(db.String(200))
+    in_calendar = db.Column(db.Boolean, default=False, nullable=False)
 
     opponent = db.relationship("Opponent")
     options = db.relationship(
@@ -167,6 +171,9 @@ class Match(db.Model):
             "subs": self.subs,
             "timeouts": self.timeouts,
             "is_test": self.is_test,
+            "venue": self.venue,
+            "address": self.address,
+            "in_calendar": self.in_calendar,
         }
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file
 
-from .. import ai_bets, features, moderation, ledger, push, report, settlement, stickers
+from .. import ai_bets, currency, features, moderation, ledger, push, report, settlement, stickers
 from ..auth import admin_required, superadmin_required
 from ..generator import DEFAULT_COUNT, generate_options, load_history, odds_for, usage_estimate
 from ..models import (ROLES, USAGES, Bet, BetOption, Match, Multiple, Opponent, Player, Prediction, Proposal,
@@ -427,12 +427,30 @@ def create_match():
     opponent = db.session.get(Opponent, int(data.get("opponent_id") or 0))
     if not opponent:
         raise ValueError("Scegli un avversario")
-    match = Match(opponent=opponent, starts_at=_parse_dt(data.get("starts_at")), home=bool(data.get("home", True)))
+    match = Match(opponent=opponent, starts_at=_parse_dt(data.get("starts_at")), home=bool(data.get("home", True)),
+                  venue=(data.get("venue") or "").strip()[:120] or None, address=(data.get("address") or "").strip()[:200] or None,
+                  in_calendar=True)  # una partita nuova entra subito nel calendario di tutti
     db.session.add(match)
     db.session.flush()
-    source = _generate(match, _bet_count(data))
+    # le quote si generano su richiesta (generate=false): così il calendario si riempie senza scommesse; senza il campo
+    # si comporta come prima (quote subito)
+    source = _generate(match, _bet_count(data)) if data.get("generate", True) else None
     db.session.commit()
     return jsonify(match=_match_admin(match), source=source), 201
+
+
+@bp.get("/venue-hints")
+@admin_required
+def venue_hints():
+    """Palestra e indirizzo dell'ultima partita simile (in casa: l'ultima in casa; in trasferta: l'ultima con lo stesso
+    avversario), per precompilare il modulo di una partita nuova."""
+    home = request.args.get("home") != "0"
+    opponent_id = request.args.get("opponent_id", type=int)
+    q = Match.query.filter(Match.venue.isnot(None), Match.is_test.is_(False), Match.home.is_(home))
+    if not home:
+        q = q.filter(Match.opponent_id == (opponent_id or 0))
+    last = q.order_by(Match.starts_at.desc()).first()
+    return jsonify(venue=last.venue if last else "", address=last.address if last else "")
 
 
 TEST_OPPONENT = "Avversario di prova"
@@ -458,9 +476,19 @@ def create_test_match():
 @admin_required
 def update_match(match_id):
     match = db.get_or_404(Match, match_id)
-    if match.status not in ("draft", "open"):
-        raise ValueError("Partita già chiusa alle scommesse")
     data = _body()
+    # palestra e indirizzo si possono correggere sempre; il resto solo finché le scommesse non sono chiuse
+    if "venue" in data:
+        match.venue = (data.get("venue") or "").strip()[:120] or None
+    if "address" in data:
+        match.address = (data.get("address") or "").strip()[:200] or None
+    if "in_calendar" in data:
+        match.in_calendar = bool(data["in_calendar"])
+    if match.status not in ("draft", "open"):
+        if set(data) <= {"venue", "address", "in_calendar"}:
+            db.session.commit()
+            return jsonify(match=_match_admin(match))
+        raise ValueError("Partita già chiusa alle scommesse")
     if "starts_at" in data:
         match.starts_at = _parse_dt(data["starts_at"])
     if "home" in data:
@@ -522,10 +550,11 @@ def regenerate(match_id):
 @admin_required
 @features.required("bets")
 def add_option(match_id):
-    """Scommessa scritta a mano: l'esito lo decide l'admin a fine partita."""
+    """Scommessa scritta a mano (per eventi che le statistiche non coprono): quota scelta da te, esito vero o falso
+    deciso a fine partita. Si aggiunge in bozza e anche a partita aperta, finché non inizia."""
     match = db.get_or_404(Match, match_id)
-    if match.status != "draft":
-        raise ValueError("Le scommesse si modificano solo in bozza")
+    if match.status not in ("draft", "open") or (match.status == "open" and not match.accepting_bets):
+        raise ValueError("Le scommesse a mano si aggiungono in bozza o prima dell'inizio della partita")
     data = _body()
     label = (data.get("label") or "").strip()
     if not label:
@@ -1077,3 +1106,36 @@ def set_features():
     data = {k: bool(v) for k, v in _body().items() if k in features.DEFAULTS}
     return jsonify(features=features.update(data))
 
+
+# ---------- Nome dei punti e moneta ----------
+
+@bp.get("/currency")
+@admin_required
+def currency_get():
+    return jsonify(currency=currency.get())
+
+
+@bp.put("/currency")
+@admin_required
+def currency_set():
+    currency.set_name(_body().get("name"))
+    db.session.commit()
+    return currency_get()
+
+
+@bp.post("/currency/image")
+@admin_required
+def currency_image():
+    """Immagine dentro la moneta (anche la prima figurina azzurra): si ritaglia quadrata al centro."""
+    image, raw = stickers.decode_image(_body().get("image"))
+    currency.set_coin(image)
+    db.session.commit()
+    return currency_get()
+
+
+@bp.delete("/currency/image")
+@admin_required
+def currency_image_delete():
+    currency.clear_coin()
+    db.session.commit()
+    return currency_get()

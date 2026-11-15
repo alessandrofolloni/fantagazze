@@ -12,7 +12,7 @@
     <ul class="small facts">
       <li v-if="!r.me.played">Non avevi giocato su questa partita.</li>
       <li v-if="r.me.prediction">Pronostico {{ r.me.prediction }}: {{ r.me.prediction_correct ? 'indovinato! 🔮' : 'non indovinato' }}</li>
-      <li v-if="r.best">👑 Re della giornata: <b>{{ r.best.name }}</b> (+{{ r.best.net }} pt)</li>
+      <li v-if="r.best">👑 Re della giornata: <b>{{ r.best.name }}</b> (+{{ r.best.net }} {{ currencyName() }})</li>
       <li v-if="r.lucky">🍀 Colpo più fortunato: <b>{{ r.lucky.name }}</b> con «{{ r.lucky.label }}» a {{ formatOdds(r.lucky.odds) }}</li>
       <li v-if="r.exact.length">🔮 Risultato esatto: {{ r.exact.join(', ') }}</li>
       <li v-if="r.top_scorer">🏐 Miglior marcatore: <b>{{ r.top_scorer.name }}</b> ({{ r.top_scorer.points }} punti)</li>
@@ -22,7 +22,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { api, formatOdds } from '../api'
+import { api, formatOdds, currencyName } from '../api'
 
 const props = defineProps({ matchId: Number })
 const r = ref(null)

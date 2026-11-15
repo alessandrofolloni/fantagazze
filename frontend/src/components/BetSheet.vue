@@ -27,7 +27,7 @@
 
       <div class="row between win">
         <span class="muted">Se vinci ricevi</span>
-        <strong>{{ formatPoints(potential) }} pt</strong>
+        <strong>{{ formatPoints(potential) }} {{ currencyName() }}</strong>
       </div>
 
       <p v-if="inSlip" class="small muted" style="margin: 8px 0">🧩 Questa scommessa è nella multipla che stai preparando: non si gioca anche da sola.
@@ -45,7 +45,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { api, slipProblem, store, formatOdds, formatPoints } from '../api'
+import { api, slipProblem, store, formatOdds, formatPoints, currencyName } from '../api'
 import { checkAchievements } from '../achievements'
 
 const props = defineProps({ option: Object })

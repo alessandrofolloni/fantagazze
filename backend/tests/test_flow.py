@@ -36,7 +36,8 @@ def test_full_matchday(client, admin, seeded):
 
     # in bozza i giocatori non la vedono
     assert client.get(f"/api/matches/{mid}", headers=mario).status_code == 404
-    assert client.get("/api/matches", headers=mario).json["matches"] == []
+    cal = client.get("/api/matches", headers=mario).json["matches"]  # in calendario sì, ma senza quote
+    assert [m["status"] for m in cal] == ["draft"] and cal[0]["options"] == 0
 
     custom = _add_custom(client, admin, mid, "Il coach si arrabbia", 2.5)
     assert client.post(f"/api/admin/matches/{mid}/publish", headers=admin).status_code == 200
@@ -243,3 +244,37 @@ def test_regenerate_after_publish_refunds_bets(client, admin, seeded):
     assert client.post(f"/api/admin/matches/{mid}/generate", headers=admin, json={}).status_code == 400
     # e un giocatore non può farlo
     assert client.post(f"/api/admin/matches/{mid}/generate", headers=mario, json={}).status_code == 403
+
+
+def test_calendar_match_without_odds_then_generate(client, admin, seeded):
+    """Una partita nuova entra nel calendario di tutti con palestra e indirizzo, senza quote; le quote si generano dopo."""
+    from conftest import future, register
+    from app.models import Opponent
+    mario = register(client, "mario@test.it", "Mario")
+    opp = Opponent.query.first() or Opponent(name="Avversari", strength=3)
+    from app.models import db as _db
+    _db.session.add(opp)
+    _db.session.commit()
+    res = client.post("/api/admin/matches", headers=admin, json={
+        "opponent_id": opp.id, "starts_at": future(72), "home": False, "generate": False,
+        "venue": "Palazzetto Rosso", "address": "Via Roma 1, Cavriago"})
+    assert res.status_code == 201 and res.json["source"] is None
+    mid = res.json["match"]["id"]
+    assert res.json["match"]["options"] == [] and res.json["match"]["venue"] == "Palazzetto Rosso"
+    # tutti la vedono nel calendario, con la palestra e senza scommesse; il dettaglio con le quote non c'è ancora
+    cal = client.get("/api/matches", headers=mario).json["matches"]
+    row = next(m for m in cal if m["id"] == mid)
+    assert row["venue"] == "Palazzetto Rosso" and row["address"] == "Via Roma 1, Cavriago" and row["options"] == 0 and row["admin_status"] == "draft"
+    assert client.get(f"/api/matches/{mid}", headers=mario).status_code == 404
+    # le quote si generano quando serve, poi si pubblica
+    assert client.post(f"/api/admin/matches/{mid}/generate", headers=admin, json={}).status_code == 200
+    assert client.post(f"/api/admin/matches/{mid}/publish", headers=admin).status_code == 200
+    assert client.get(f"/api/matches/{mid}", headers=mario).status_code == 200
+    assert next(m for m in client.get("/api/matches", headers=mario).json["matches"] if m["id"] == mid)["options"] > 0
+    # palestra corretta dopo: si può anche a partita chiusa; il suggerimento riprende l'ultima trasferta con lo stesso avversario
+    assert client.put(f"/api/admin/matches/{mid}", headers=admin, json={"venue": "Palazzetto Blu"}).json["match"]["venue"] == "Palazzetto Blu"
+    hint = client.get(f"/api/admin/venue-hints?home=0&opponent_id={opp.id}", headers=admin).json
+    assert hint["venue"] == "Palazzetto Blu" and hint["address"] == "Via Roma 1, Cavriago"
+    # senza «generate» si comporta come prima: quote subito
+    old = client.post("/api/admin/matches", headers=admin, json={"opponent_id": opp.id, "starts_at": future(96), "home": True}).json["match"]
+    assert len(old["options"]) > 0
