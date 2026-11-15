@@ -26,7 +26,8 @@ def _add_missing_columns():
         "bet_option": {"proposed_by_id": "INTEGER REFERENCES \"user\"(id)", "note": "VARCHAR(200)",
                        "raw_probability": "FLOAT"},
         "scout_event": {"from_zone": "INTEGER", "to_zone": "INTEGER", "opp_number": "INTEGER",
-                        "fx": "FLOAT", "fy": "FLOAT", "tx": "FLOAT", "ty": "FLOAT", "quality": "VARCHAR(4)"},
+                        "fx": "FLOAT", "fy": "FLOAT", "tx": "FLOAT", "ty": "FLOAT", "quality": "VARCHAR(4)",
+                        "client_id": "VARCHAR(40)"},
         "player": {"photo": "VARCHAR(120)", "avatar": "VARCHAR(120)", "absent": "BOOLEAN NOT NULL DEFAULT false"},
         "player_stat": {"sets_played": "INTEGER NOT NULL DEFAULT 0", "sets_started": "INTEGER NOT NULL DEFAULT 0",
                         "red_card": "BOOLEAN NOT NULL DEFAULT false", "attack_errors": "INTEGER NOT NULL DEFAULT 0",
@@ -128,6 +129,19 @@ def create_app(config=Config):
 
         path, removed = backup_database(folder, keep)
         click.echo(f"Copia salvata: {path} (cancellate {removed} copie vecchie)")
+
+    @app.cli.command("controlla-bustine")
+    def check_win_packs():
+        """Controllo: una bustina per ogni giocata vinta (singola o multipla) di ogni giornata chiusa. Dà quelle che
+        mancano e avvisa chi le riceve; se è tutto a posto non fa niente."""
+        from . import features, stickers
+
+        if not features.on("stickers"):
+            click.echo("Le figurine sono spente.")
+            return
+        given = stickers.grant_missing_win_packs()
+        click.echo("Tutte le bustine per le giocate vinte c'erano già." if not given
+                   else f"Date {sum(given.values())} bustine mancanti a {len(given)} persone.")
 
     @app.cli.command("controlla-giocate")
     @click.option("--applica", is_flag=True, help="Annulla davvero quelle ancora annullabili e restituisci i punti")

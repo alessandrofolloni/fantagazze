@@ -54,6 +54,9 @@ CODE="$(cd / && "$PY" -c "import sys; sys.path.insert(0, '$BACK'); from wsgi imp
 # Se non c'è niente da correggere non fa nulla; un errore qui non ferma l'installazione.
 say "Controllo le giocate non permesse"
 (cd "$BACK" && FLASK_APP=wsgi "$PY" -m flask controlla-giocate --applica) || echo "  (controllo saltato: non è un problema)"
+# una bustina per ogni giocata vinta, anche dopo un ricalcolo: dà quelle che mancano (mai due per la stessa)
+say "Controllo le bustine delle giocate vinte"
+(cd "$BACK" && FLASK_APP=wsgi "$PY" -m flask controlla-bustine) || echo "  (controllo saltato: non è un problema)"
 
 say "Collego la web app e la riavvio"
 cat > "$WSGI" <<EOF

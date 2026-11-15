@@ -1,13 +1,25 @@
 <template>
-  <div class="page scout">
+  <div class="page scout" :class="{ mirror }">
     <div class="row between top">
       <router-link to="/scout" class="muted small">← Scout</router-link>
       <div class="row top-right">
         <a v-if="s?.report_url" :href="s.report_url" target="_blank" rel="noopener" class="btn btn-yellow btn-small">📄 PDF</a>
-        <span class="sync small" :class="{ busy: pending > 0 }">{{ pending > 0 ? 'Salvo…' : 'Salvato' }}</span>
+        <button type="button" class="btn-light btn-small" title="Inverti il lato dei comandi" @click="toggleMirror">↔ Lato</button>
+        <span class="sync small" :class="{ busy: pending > 0 || offline }">{{ offline ? (outbox.length ? `Offline · ${outbox.length} da inviare` : 'Offline') : pending > 0 ? 'Salvo…' : 'Salvato' }}</span>
       </div>
     </div>
-    <div v-if="error" class="error">{{ error }}</div>
+    <div v-if="offline || outbox.length" class="offline-bar">
+      <b>📴 {{ offline ? 'Senza internet' : 'Invio in corso…' }}</b>
+      <span class="small">{{ outbox.length ? `${outbox.length} ${outbox.length === 1 ? 'azione' : 'azioni'} da inviare: restano sul telefono e partono da sole appena torna la rete.` : 'Quando torna la rete tutto si aggiorna da solo.' }}</span>
+      <span v-if="offline" class="small">Senza rete puoi segnare punti, errori, timeout e cartellini; formazione e cambi servono la connessione.</span>
+      <button v-if="online && outbox.length && !flushing" type="button" class="btn-light btn-small" @click="flushOutbox">Invia ora</button>
+    </div>
+    <div v-if="outboxError" class="error">
+      Un'azione non è stata accettata dal server: {{ outboxError }}
+      <div class="row wrap" style="margin-top: 6px"><button type="button" class="btn-light btn-small" @click="dropFirst">Scarta e continua</button>
+        <button type="button" class="btn-light btn-small" @click="flushOutbox">Riprova</button></div>
+    </div>
+    <div v-if="error && !offline" class="error">{{ error }}</div>
     <div v-if="!s" class="empty">{{ error ? '' : 'Caricamento…' }}</div>
 
     <template v-else>
@@ -20,6 +32,11 @@
         🏹 Frecce {{ arrowsOn ? 'accese: dopo attacchi e battute trascini la freccia' : 'spente: i punti si segnano senza freccia (tocca per riaccenderle)' }}
       </button>
       <router-link v-else-if="store.user.is_admin" to="/admin/funzioni" class="court-chip off">🏐 Campetto spento · accendilo in Admin → Funzioni</router-link>
+
+      <!-- punto loro: di base un tocco solo (merito loro); il dettaglio (numero di chi attacca, freccia) è facoltativo -->
+      <button v-if="!s.finished && s.has_lineup" type="button" class="court-chip" :class="{ off: !oppDetail }" @click="toggleOppDetail">
+        👤 Punto loro {{ oppDetail ? 'con dettaglio (chi ha attaccato)' : 'veloce: un tocco, merito loro' }} · tocca per cambiare
+      </button>
 
       <div class="layout">
         <div class="main">
@@ -111,8 +128,8 @@
                 </div>
               </template>
             </div>
-            <button class="btn-block big-btn" :disabled="!lineupReady || (positionsOn && !lineup.serve)" @click="startSet">
-              {{ !lineupReady ? `Scegli ancora ${needed - lineup.court.length}` : positionsOn && !lineup.serve ? 'Chi batte per primo?' : `Inizia il set ${s.current_set}` }}
+            <button class="btn-block big-btn" :disabled="!lineupReady || (positionsOn && !lineup.serve) || offline" @click="startSet">
+              {{ offline ? 'Serve la rete per iniziare il set' : !lineupReady ? `Scegli ancora ${needed - lineup.court.length}` : positionsOn && !lineup.serve ? 'Chi batte per primo?' : `Inizia il set ${s.current_set}` }}
             </button>
           </section>
 
@@ -120,7 +137,12 @@
           <template v-else>
             <div class="point-btns">
               <button class="pt us" @click="open('us')">+1 {{ teamShort }}</button>
-              <button class="pt them" @click="open('them')">+1 Loro</button>
+              <button class="pt them" @click="theirPoint">+1 Loro<small>merito loro</small></button>
+            </div>
+            <!-- i due casi più frequenti a un tocco: il loro errore (punto nostro) e il nostro errore (punto loro) -->
+            <div class="quick-btns">
+              <button class="qk us" @click="point('point_us', 'opp_error')">Errore loro<small>+1 {{ teamShort }}</small></button>
+              <button class="qk them" @click="open('them')">Errore nostro<small>+1 Loro · chi?</small></button>
             </div>
             <!-- inizio scambio: battuta nostra (chi batte lo sa l'app) -->
             <div v-if="s.server && !s.serve_marked" class="card start-bar">
@@ -157,7 +179,7 @@
             <section class="card">
               <div class="actions-row">
                   <button class="btn-light btn-small" :disabled="s.set_timeouts >= 2 && s.set_opp_timeouts >= 2" @click="open('timeout')">⏱ Timeout</button>
-                  <button class="btn-light btn-small" :disabled="s.set_subs >= 6" @click="open('sub')">⇄ Cambio</button>
+                  <button class="btn-light btn-small" :disabled="s.set_subs >= 6 || offline" @click="open('sub')">⇄ Cambio</button>
                   <button class="btn-light btn-small" @click="open('card')">🟨🟥 Cartellino</button>
               </div>
               <b>In campo</b>
@@ -183,8 +205,8 @@
             </section>
           </template>
 
-          <button class="btn-light btn-block undo" :disabled="!s.log.length || pending > 0" @click="undo">
-            ↶ Annulla{{ s.log.length ? `: ${s.log[0].text}` : '' }}
+          <button class="btn-light btn-block undo" :disabled="!logView.length || pending > 0 || (offline && !outbox.length)" @click="undo">
+            ↶ Annulla{{ logView.length ? `: ${logView[0].text}` : '' }}
           </button>
         </div>
 
@@ -192,8 +214,8 @@
           <section class="card">
             <b>Ultime azioni</b>
             <ol class="log small">
-              <li v-for="e in s.log" :key="e.id">{{ e.text }}</li>
-              <li v-if="!s.log.length" class="muted">Ancora niente</li>
+              <li v-for="e in logView" :key="e.id">{{ e.text }}</li>
+              <li v-if="!logView.length" class="muted">Ancora niente</li>
             </ol>
           </section>
           <section class="card">
@@ -253,8 +275,8 @@
         </template>
 
         <template v-else-if="sheet === 'them'">
-          <h2 class="tight">Punto loro: come?</h2>
-          <button class="btn-block big-btn them-bg" @click="s.court_enabled ? (sheet = 'opp') : point('point_them', 'opp_point')">Punto loro (attacco, ace…)</button>
+          <h2 class="tight">Errore nostro: che errore?</h2>
+          <button v-if="oppDetail" class="btn-block big-btn them-bg" @click="s.court_enabled ? (sheet = 'opp') : point('point_them', 'opp_point')">Punto loro (attacco, ace…)</button>
           <p class="small muted">Se ci hanno murato scegli <b>Murata presa</b> e chi ha attaccato.</p>
           <div class="seg">
             <button v-for="(l, k) in themErrors" :key="k" :class="{ on: action === k }" @click="action = k">{{ l }}</button>
@@ -335,7 +357,7 @@
         <template v-else-if="sheet === 'defense'">
           <h2 class="tight">🛡 Difesa: chi e come?</h2>
           <p class="small muted">Un tocco: qualità della difesa del giocatore. Se il pallone cade, usa «+1 Loro → Difesa mancata».</p>
-          <div v-for="p in [...onCourt, ...liberoOnCourt]" :key="p.id" class="rec-row">
+          <div v-for="p in [...onCourt, ...liberoOnCourt].sort(byNumber)" :key="p.id" class="rec-row">
             <span class="nm"><b>{{ p.number ?? '–' }}</b> {{ p.name }}</span>
             <button class="q" @click="touch('defense', p.id, '++')">++</button>
             <button class="q" @click="touch('defense', p.id, '+')">+</button>
@@ -380,7 +402,7 @@
               </button>
             </template>
             <template v-else>
-              <button v-for="p in bench" :key="p.id" class="tile" @click="doSub(p.id)">
+              <button v-for="p in serverFirst(bench)" :key="p.id" class="tile" @click="doSub(p.id)">
                 <span class="n">{{ p.number ?? '–' }}</span><span class="nm">{{ p.name }}</span><span class="rl">{{ ROLES[p.role] }}</span>
               </button>
               <p v-if="!bench.length" class="small muted">Nessuno in panchina</p>
@@ -420,7 +442,7 @@
             <p class="small muted">In questo set: noi {{ s.set_timeouts }}/2, loro {{ s.set_opp_timeouts }}/2. Le scommesse sul coach contano solo i timeout chiamati dall'allenatore.</p>
           </template>
           <div v-else class="tiles">
-            <button v-for="p in onCourt" :key="p.id" class="tile" @click="callTimeout('player', p.id)">
+            <button v-for="p in serverFirst(onCourt)" :key="p.id" class="tile" @click="callTimeout('player', p.id)">
               <span class="n">{{ p.number ?? '–' }}</span><span class="nm">{{ p.name }}</span>
             </button>
           </div>
@@ -440,6 +462,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { api, ROLES, store } from '../api'
 import { attackOf, cellValue, STAT_GROUPS } from '../statColumns'
 import CourtMap from '../components/CourtMap.vue'
+
 
 const props = defineProps({ id: String })
 const s = ref(null)
@@ -462,6 +485,31 @@ const CARD_TYPES = {
   disqualification: { icon: '🟨|🟥', label: 'Squalifica', hint: 'Giallo e rosso separati: fuori per tutta la partita (poi segna il cambio).' },
 }
 const card = ref('yellow')
+// preferenze che restano sul telefono dello scout: lato dei comandi e dettaglio dei punti loro
+const readFlag = (key, fallback) => {
+  try {
+    const v = localStorage.getItem(key)
+    return v === null ? fallback : v === '1'
+  } catch {
+    return fallback
+  }
+}
+const saveFlag = (key, value) => {
+  try {
+    localStorage.setItem(key, value ? '1' : '0')
+  } catch {
+    /* il telefono non salva: vale per questa partita */
+  }
+}
+const mirror = ref(readFlag('fv_scout_mirror', true))
+const oppDetail = ref(readFlag('fv_scout_oppdetail', false))
+const toggleMirror = () => saveFlag('fv_scout_mirror', (mirror.value = !mirror.value))
+const toggleOppDetail = () => saveFlag('fv_scout_oppdetail', (oppDetail.value = !oppDetail.value))
+// +1 Loro: un tocco e basta (merito loro), senza chiedere chi ha attaccato né la freccia
+function theirPoint() {
+  if (oppDetail.value) return open('them')
+  finalize({ kind: 'point_them', detail: 'opp_point', player_id: null })
+}
 const timeoutByPlayer = ref(false)
 const US_ACTIONS = { attack: 'Attacco', ace: 'Ace', block: 'Muro' }
 const THEM_ERRORS = { serve_error: 'Battuta sbagliata', attack_error: 'Attacco sbagliato', blocked: 'Murata presa', other_error: 'Altro errore' }
@@ -484,7 +532,7 @@ const themErrors = computed(() => {
   return out
 })
 // ricezione: chi può ricevere (in campo più il libero, senza il palleggiatore se si seguono le posizioni)
-const receivers = computed(() => [...onCourt.value.filter((p) => p.role !== 'P'), ...liberoOnCourt.value])
+const receivers = computed(() => [...onCourt.value.filter((p) => p.role !== 'P'), ...liberoOnCourt.value].sort(byNumber))
 // ricezione già segnata in questo scambio: la barra sparisce fino al punto dopo
 const recDone = ref(false)
 const scoreKey = computed(() => (s.value ? `${s.value.current_set}:${(s.value.sets.at(-1) || []).join('-')}` : ''))
@@ -507,7 +555,10 @@ const byId = computed(() => Object.fromEntries((s.value?.players || []).map((p) 
 const nameOf = (id) => byId.value[id]?.name || ''
 const current = computed(() => {
   const sets = s.value?.sets || []
-  return s.value?.finished ? [s.value.sets_won, s.value.sets_lost] : sets[sets.length - 1] || [0, 0]
+  if (s.value?.finished) return [s.value.sets_won, s.value.sets_lost]
+  const base = sets[sets.length - 1] || [0, 0]
+  const d = queuedDelta.value // le azioni ancora sul telefono contano subito
+  return [base[0] + d[0], base[1] + d[1]]
 })
 const isDone = (i) => s.value.finished || i < s.value.sets.length - 1
 
@@ -527,8 +578,9 @@ const courtCells = computed(() =>
 const rotCells = computed(() => LAYOUT.map((i) => ({ i })))
 const positionsOn = computed(() => opt.value.scout_positions !== false && lineup.positions && lineup.court.length === 6)
 // chi batte per primo nella lista quando conta (ace, battuta sbagliata o in campo)
-const serverFirst = (list, when) =>
-  when && s.value?.server ? [...list].sort((a, b) => (b.id === s.value.server) - (a.id === s.value.server)) : list
+// i nomi stanno sempre nello stesso posto (per numero di maglia), anche quando i giocatori ruotano: chi batte si riconosce dal 🏐
+const byNumber = (a, b) => (a.number ?? 999) - (b.number ?? 999) || (a.name || '').localeCompare(b.name || '')
+const serverFirst = (list) => [...list].sort(byNumber)
 
 // sistema 5-1 (1 palleggiatore, 1 opposto, 2 bande, 2 centrali): basta dire dove parte il palleggiatore
 // e quale banda e quale centrale gli stanno vicino; nel giro: P, banda vicina, centrale lontano, opposto,
@@ -582,6 +634,7 @@ const statRows = computed(() =>
 let lastSuggested = null
 function apply(data) {
   s.value = data
+  writeJson(STATE_KEY, data) // l'ultimo stato resta sul telefono: senza rete la partita si riapre lo stesso
   if (!data.has_lineup) {
     const sug = data.suggested_lineup
     const key = `${data.current_set}:${JSON.stringify(sug)}`
@@ -614,9 +667,13 @@ function send(path, options) {
     try {
       apply(await api(`/scout/matches/${props.id}${path}`, options))
       error.value = ''
+      netDown.value = false
       return true
     } catch (e) {
-      error.value = e.message
+      if (e.offline) {
+        netDown.value = true
+        error.value = ''
+      } else error.value = e.message
       return false
     } finally {
       pending.value--
@@ -628,7 +685,21 @@ function send(path, options) {
 function event(body) {
   const prev = { positions: s.value?.positions, server: s.value?.server, serving: s.value?.serving, serveMarked: s.value?.serve_marked }
   const note = autoNotes(body, prev)
-  return send('/events', { method: 'POST', body }).then((ok) => {
+  if (needsNet.includes(body.kind) && offline.value) {
+    error.value = 'Senza internet non si può: formazione e cambi si segnano quando torna la rete.'
+    return Promise.resolve(false)
+  }
+  const item = { cid: newId(), body, text: eventText(body) }
+  // già offline, o con azioni in coda: si accoda, così l'ordine dei tocchi non si rompe
+  if (offline.value || outbox.value.length) {
+    enqueue(item)
+    return Promise.resolve(true)
+  }
+  return send('/events', { method: 'POST', body: { ...body, client_id: item.cid } }).then((ok) => {
+    if (!ok && netDown.value) {
+      enqueue(item) // la rete è caduta proprio ora: l'azione resta sul telefono (l'id evita doppioni se era arrivata)
+      return true
+    }
     if (!ok) return ok
     // dopo un cambio palla vinto da noi: chi va a battere
     const extra = prev.serving === 'them' && body.kind === 'point_us' && s.value?.server ? `, batte ${nameOf(s.value.server)}` : ''
@@ -638,6 +709,93 @@ function event(body) {
 }
 
 // avviso rapido delle scelte fatte in automatico (battuta contata, cambio palla, ace al battitore)
+// ---- senza internet: le azioni restano sul telefono e partono da sole, nell'ordine dei tocchi ----
+const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
+const netDown = ref(false) // l'ultima richiesta non è arrivata
+const offline = computed(() => !online.value || netDown.value)
+const needsNet = ['lineup', 'sub', 'opp_lineup'] // dipendono dallo stato del server: servono la rete
+const STATE_KEY = `fv_scout_state_${props.id}`
+const OUTBOX_KEY = `fv_scout_outbox_${props.id}`
+const readJson = (key, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback
+  } catch {
+    return fallback
+  }
+}
+const writeJson = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* memoria piena: pazienza */
+  }
+}
+const outbox = ref(readJson(OUTBOX_KEY, []))
+watch(outbox, (v) => writeJson(OUTBOX_KEY, v), { deep: true })
+const outboxError = ref('')
+const flushing = ref(false)
+const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`)
+function eventText(body) {
+  const who = body.player_id ? ` · ${nameOf(body.player_id)}` : ''
+  if (body.kind === 'point_us') return `Punto noi${body.detail === 'opp_error' ? ' · errore loro' : who}`
+  if (body.kind === 'point_them') return `Punto loro${body.detail === 'opp_point' ? '' : ' · nostro errore'}${who}`
+  if (body.kind === 'timeout') return 'Timeout'
+  if (body.kind === 'card') return `Cartellino${who}`
+  return { reception: 'Ricezione', defense: 'Difesa', rally: 'Azione in campo' }[body.kind] || body.kind
+}
+// punti ancora sul telefono: si vedono subito nel tabellone
+const queuedDelta = computed(() => {
+  let us = 0
+  let them = 0
+  for (const { body } of outbox.value) {
+    if (body.kind === 'point_us') us++
+    else if (body.kind === 'point_them' || (body.kind === 'card' && body.detail === 'red')) them++
+  }
+  return [us, them]
+})
+const logView = computed(() => [
+  ...[...outbox.value].reverse().map((i) => ({ id: `q${i.cid}`, text: `${i.text} · da inviare` })),
+  ...(s.value?.log || []),
+])
+function enqueue(item) {
+  const first = !outbox.value.length
+  outbox.value.push(item)
+  if (first) notify('📴 Senza internet: salvato sul telefono, parte appena torna la rete')
+}
+async function flushOutbox() {
+  if (flushing.value || !outbox.value.length || pending.value > 0) return
+  flushing.value = true
+  outboxError.value = ''
+  try {
+    while (outbox.value.length) {
+      const item = outbox.value[0]
+      try {
+        apply(await api(`/scout/matches/${props.id}/events`, { method: 'POST', body: { ...item.body, client_id: item.cid } }))
+        netDown.value = false
+        outbox.value.shift()
+      } catch (e) {
+        if (e.offline) {
+          netDown.value = true
+        } else outboxError.value = `«${item.text}»: ${e.message}`
+        break
+      }
+    }
+    if (!outbox.value.length) {
+      netDown.value = false
+      error.value = ''
+      notify('✅ Tutto inviato')
+      load()
+    }
+  } finally {
+    flushing.value = false
+  }
+}
+const dropFirst = () => {
+  outbox.value.shift()
+  outboxError.value = ''
+  flushOutbox()
+}
+
 const toast = ref('')
 let toastTimer
 function notify(text) {
@@ -821,12 +979,26 @@ const startSet = () =>
   event(positionsOn.value
     ? { kind: 'lineup', court: lineup.order, libero: lineup.libero, positions: true, serve: lineup.serve }
     : { kind: 'lineup', court: lineup.court, libero: lineup.libero })
-const undo = () => send('/events/last', { method: 'DELETE' })
+const undo = () => {
+  if (outbox.value.length) {
+    outbox.value.pop() // l'ultima azione non è ancora partita: basta toglierla dalla coda
+    return
+  }
+  return send('/events/last', { method: 'DELETE' })
+}
 
 async function load() {
   try {
     apply(await api(`/scout/matches/${props.id}`))
+    netDown.value = false
   } catch (e) {
+    if (e.offline) {
+      netDown.value = true
+      const cached = readJson(STATE_KEY, null)
+      if (cached && !s.value) apply(cached) // ultimo stato conosciuto: si può continuare a segnare i punti
+      else if (!cached) error.value = 'Senza internet e nessuna copia della partita sul telefono: apri prima la partita con la rete.'
+      return
+    }
     error.value = e.message
   }
 }
@@ -834,17 +1006,27 @@ async function load() {
 // ogni tanto ricarico, per vedere anche i tocchi di un altro scout
 let timer
 function refresh() {
-  if (pending.value === 0 && !sheet.value && document.visibilityState === 'visible') load()
+  if (outbox.value.length && online.value) flushOutbox()
+  else if (pending.value === 0 && !sheet.value && document.visibilityState === 'visible' && !outbox.value.length) load()
 }
+const goOnline = () => {
+  online.value = true
+  flushOutbox()
+}
+const goOffline = () => (online.value = false)
 watch(sheet, (v) => document.body.classList.toggle('no-scroll', !!v))
 onMounted(() => {
-  load()
+  load().then(() => outbox.value.length && online.value && flushOutbox())
   timer = setInterval(refresh, 5000)  // più scout sulla stessa partita: si vedono i tocchi dell'altro
   document.addEventListener('visibilitychange', refresh)
+  window.addEventListener('online', goOnline)
+  window.addEventListener('offline', goOffline)
 })
 onUnmounted(() => {
   clearInterval(timer)
   document.removeEventListener('visibilitychange', refresh)
+  window.removeEventListener('online', goOnline)
+  window.removeEventListener('offline', goOffline)
   document.body.classList.remove('no-scroll')
 })
 </script>
@@ -867,7 +1049,7 @@ onUnmounted(() => {
 .colon { font-size: 2rem; font-weight: 800; color: var(--muted); }
 .counters { display: flex; justify-content: center; gap: 14px; margin-bottom: 6px; font-weight: 600; }
 .actions-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-.actions-row button { padding: 12px 6px; font-size: 0.95rem; }
+.actions-row button { padding: 16px 6px; font-size: 1rem; }
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .chip { padding: 3px 9px; border-radius: 999px; background: var(--line); font-weight: 700; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .chip.w { background: var(--green-bg); color: var(--green); }
@@ -876,18 +1058,18 @@ onUnmounted(() => {
 
 .point-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
 .rally-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
-.rally-btns button { padding: 12px 6px; font-weight: 700; }
+.rally-btns button { padding: 18px 6px; font-size: 1.02rem; font-weight: 700; }
 .auto-note { margin: -4px 2px 12px; }
 .start-bar { border: 2px solid var(--yellow); padding: 10px 12px; }
 .q-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .q-btns.wide { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.q { padding: 12px 4px; font-weight: 800; background: var(--bg); color: var(--text); border: 2px solid var(--line); min-width: 0; }
+.q { padding: 16px 4px; min-height: 56px; font-size: 1.05rem; font-weight: 800; background: var(--bg); color: var(--text); border: 2px solid var(--line); min-width: 0; }
 .q.ok { background: var(--green); color: #fff; border-color: var(--green); }
 .q.ko { background: var(--red); color: #fff; border-color: var(--red); }
-.rec-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 52px); gap: 6px; align-items: center; margin-top: 8px; }
-.sheet .rec-row { grid-template-columns: minmax(0, 1fr) repeat(4, 56px); }
+.rec-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 56px); gap: 6px; align-items: center; margin-top: 8px; }
+.sheet .rec-row { grid-template-columns: minmax(0, 1fr) repeat(4, 60px); }
 .rec-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rec-row .q { padding: 10px 0; }
+.rec-row .q { padding: 14px 0; min-height: 52px; }
 .opp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .opp-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; font-weight: 800; font-size: 0.85rem; }
 .opp-cell input { text-align: center; font-size: 1.2rem; }
@@ -900,15 +1082,27 @@ onUnmounted(() => {
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translate(-50%, 10px); }
 .court-chip { border: 0; cursor: pointer; text-align: left; display: inline-block; margin: 0 0 10px; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; background: var(--green-bg); color: var(--green); }
 .court-chip.off { background: var(--line); color: var(--muted); }
-.pt { height: 96px; font-size: 1.5rem; font-weight: 800; border-radius: var(--radius); }
+.pt { height: 112px; font-size: 1.9rem; font-weight: 800; border-radius: var(--radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.pt small, .qk small { font-size: 0.72rem; font-weight: 600; opacity: 0.85; letter-spacing: 0.02em; }
+.quick-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.qk { min-height: 72px; font-size: 1.15rem; font-weight: 800; border-radius: var(--radius); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.qk.us { background: var(--green); }
+.qk.them { background: var(--red); }
+/* risposta al tocco: niente attesa del doppio tocco, nessun evidenziato, niente selezione di testo */
+.offline-bar { display: flex; flex-direction: column; gap: 4px; background: #1f2937; color: #fff; padding: 10px 12px; border-radius: 12px; margin-bottom: 10px; }
+.offline-bar .btn-small { align-self: flex-start; }
+.scout button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+/* lato invertito: i comandi a coppie si scambiano di posto (per chi tiene il telefono con l'altra mano) */
+.mirror .point-btns, .mirror .quick-btns, .mirror .rally-btns, .mirror .actions-row, .mirror .q-btns, .mirror .rec-row, .mirror .seg { direction: rtl; }
+.mirror .point-btns > *, .mirror .quick-btns > *, .mirror .rally-btns > *, .mirror .actions-row > *, .mirror .q-btns > *, .mirror .rec-row > *, .mirror .seg > * { direction: ltr; }
 .pt.us { background: var(--green); }
 .pt.them, .them-bg { background: var(--red); }
-.big-btn { padding: 16px; font-size: 1.05rem; margin-top: 12px; }
+.big-btn { padding: 20px; font-size: 1.15rem; margin-top: 12px; }
 
 .court { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 8px; }
 .court-p { min-width: 0; background: var(--bg); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; align-items: center; }
-.court-p .n, .tile .n { font-weight: 800; font-size: 1.15rem; }
-.court-p .nm, .tile .nm { font-size: 0.85rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.court-p .n, .tile .n { font-weight: 800; font-size: 1.4rem; }
+.court-p .nm, .tile .nm { font-size: 0.95rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .court-p .pts { font-size: 0.75rem; color: var(--muted); }
 .court-p .pos, .rot-cell .pos { font-size: 0.7rem; font-weight: 700; color: var(--muted); }
 .court-p.serving, .tile.serving { box-shadow: 0 0 0 2px var(--yellow) inset; }
@@ -924,13 +1118,13 @@ onUnmounted(() => {
 .opp-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
 .opp-inputs input { text-align: center; font-size: 1.2rem; font-weight: 700; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin: 8px 0; }
 .tile {
   min-width: 0;
   flex-direction: column;
   gap: 2px;
-  min-height: 70px;
-  padding: 8px 6px;
+  min-height: 88px;
+  padding: 10px 6px;
   background: var(--bg);
   color: var(--text);
   border: 2px solid var(--line);
@@ -941,7 +1135,7 @@ onUnmounted(() => {
 .tile.lib.on { background: var(--yellow); color: var(--navy); border-color: var(--yellow); }
 
 .seg { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
-.seg button { flex: 1; background: var(--bg); color: var(--text); border: 2px solid var(--line); padding: 10px 6px; }
+.seg button { flex: 1; background: var(--bg); color: var(--text); border: 2px solid var(--line); padding: 15px 8px; font-size: 1rem; }
 .seg button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
 .end { justify-content: flex-end; gap: 8px; }
 .seg.cards button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 70px; }
@@ -974,7 +1168,8 @@ tr.groups th.grp { border-left: 2px solid var(--line); }
 @media (min-width: 760px) {
   .layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
   .side-col { position: sticky; top: calc(70px + env(safe-area-inset-top)); }
-  .pt { height: 130px; font-size: 1.9rem; }
+  .pt { height: 150px; font-size: 2.2rem; }
+  .qk { min-height: 84px; }
   .big-num { font-size: 4rem; }
   .overlay { align-items: center; }
   .sheet { border-radius: 20px; }

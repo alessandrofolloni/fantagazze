@@ -292,7 +292,8 @@ def add_event(match, user, data):
     if state["finished"]:
         raise ValueError("La partita è finita: per correggere usa Annulla")
     kind = data.get("kind")
-    event = ScoutEvent(match_id=match.id, set_no=state["current_set"], kind=kind, user_id=user.id)
+    event = ScoutEvent(match_id=match.id, set_no=state["current_set"], kind=kind, user_id=user.id,
+                       client_id=(str(data.get("client_id") or "")[:40] or None))
 
     def player(key="player_id", required=True):
         pid = data.get(key)

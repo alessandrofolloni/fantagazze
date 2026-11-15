@@ -87,7 +87,9 @@ export async function api(path, { method = 'GET', body } = {}) {
   try {
     res = await fetch(`/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
   } catch {
-    throw new Error('Connessione assente, riprova')
+    const err = new Error('Connessione assente, riprova')
+    err.offline = true // rete assente: chi può lavorare senza (lo scout) tiene le azioni sul telefono
+    throw err
   }
   const data = await res.json().catch(() => ({}))
   if (res.status === 401 && store.token) {
@@ -115,12 +117,32 @@ export async function tryProvaLogin() {
   }
 }
 
+// l'ultimo utente e le ultime regole restano sul telefono: senza rete l'app si apre lo stesso (lo scout può lavorare)
+const ME_CACHE = 'fv_cache_me'
 export async function refreshMe() {
-  const { user } = await api('/me')
-  store.user = user
-  if (!store.rules) store.rules = await api('/rules')
+  try {
+    const { user } = await api('/me')
+    store.user = user
+    if (!store.rules) store.rules = await api('/rules')
+    try {
+      localStorage.setItem(ME_CACHE, JSON.stringify({ user, rules: store.rules }))
+    } catch {
+      /* niente memoria: pazienza */
+    }
+  } catch (e) {
+    if (!e.offline) throw e
+    let cached = null
+    try {
+      cached = JSON.parse(localStorage.getItem(ME_CACHE))
+    } catch {
+      /* niente copia */
+    }
+    if (!cached?.user) throw e
+    store.user = cached.user
+    store.rules = store.rules || cached.rules
+  }
   maybeShowIntro()
-  return user
+  return store.user
 }
 
 const dateFmt = new Intl.DateTimeFormat('it-IT', {

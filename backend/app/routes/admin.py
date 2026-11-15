@@ -646,6 +646,7 @@ def resettle(match_id):
         raise ValueError("È una partita di prova")
     changes = settlement.resettle(match, _body().get("overrides") or {})
     if features.on("stickers"):
+        stickers.grant_for_wins(match)  # chi ora ha una giocata vinta in più riceve la sua bustina
         stickers.propose_totw(match)  # se non è ancora confermato, si ricalcola col referto nuovo
     db.session.commit()
     return jsonify(match=_match_admin(match), preview=settlement.preview(match), changes=changes)

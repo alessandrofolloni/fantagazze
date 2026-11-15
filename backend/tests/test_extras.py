@@ -440,3 +440,31 @@ def test_check_command_runs_clean_and_applies(app, client, admin, seeded, monkey
     assert "annullabile" in out and Multiple.query.count() == 1
     out = runner.invoke(args=["controlla-giocate", "--applica"]).output
     assert "Annullate 1" in out and Multiple.query.count() == 0
+
+
+def test_win_packs_are_given_once_per_won_bet_even_after_a_correction(client, admin, seeded, monkeypatch):
+    """Una bustina per ogni giocata vinta; se manca (o dopo un ricalcolo che fa vincere qualcuno) il controllo la dà, una volta sola."""
+    from app import push, stickers
+    from app.models import Bet, Pack, User
+    monkeypatch.setattr(push, "send", lambda *a, **k: 1)
+    mid = _open(client, admin)
+    mario = register(client, "mario@test.it", "Mario")
+    luigi = register(client, "luigi@test.it", "Luigi")
+    a, b = _opts(mid, "custom", "team_aces_min")
+    assert client.post("/api/bets", headers=mario, json={"option_id": a.id, "stake": 50}).status_code == 201
+    assert client.post("/api/bets", headers=luigi, json={"option_id": a.id, "stake": 50}).status_code == 201
+    assert client.post("/api/bets", headers=mario, json={"option_id": b.id, "stake": 50}).status_code == 201
+    _settle(client, admin, mid, force={str(a.id): "won", str(b.id): "lost"})
+    win = lambda email: Pack.query.filter_by(user_id=User.query.filter_by(email=email).first().id, reason="win").count()
+    assert win("mario@test.it") == 1 and win("luigi@test.it") == 1  # una per scommessa vinta
+    # una bustina mancante (come prima dell'aggiornamento): il controllo la rida, una sola volta
+    Pack.query.filter_by(reason="win").first().__class__.query.filter_by(reason="win").delete()
+    db.session.commit()
+    assert sum(stickers.grant_missing_win_packs().values()) == 2
+    assert win("mario@test.it") == 1 and win("luigi@test.it") == 1
+    assert stickers.grant_missing_win_packs() == {}  # di nuovo a posto: niente doppioni
+    # referto corretto: la scommessa persa diventa vinta, la bustina arriva col ricalcolo
+    res = client.post(f"/api/admin/matches/{mid}/resettle", headers=admin, json={"overrides": {str(b.id): "won"}})
+    assert res.status_code == 200
+    assert Bet.query.filter_by(option_id=b.id).first().status == "won"
+    assert win("mario@test.it") == 2

@@ -287,3 +287,23 @@ def test_manual_referto_reception_defense(client, admin, seeded):
     assert extra == {"rec_pp": 4, "rec_p": 2, "rec_m": 1, "rec_err": 1, "def_pp": 2}
     p = report.summary(db.session.get(Match, mid))["players"][0]
     assert p["rec_tot"] == 8 and p["rec_pos"] == 75.0
+
+
+def test_scout_event_with_client_id_counts_once(client, admin, seeded):
+    """Il telefono può rimandare la stessa azione (rete a singhiozzo): con lo stesso client_id si conta una volta sola."""
+    from test_extras import _open
+    mid = _open(client, admin)
+    db_match = __import__("app.models", fromlist=["Match"]).Match.query.get(mid)
+    from app.models import db as _db
+    db_match.starts_at = __import__("app.models", fromlist=["utcnow"]).utcnow()
+    _db.session.commit()
+    ps = [p for p in __import__("app.stickers", fromlist=["x"]).collectable_players() if p.role not in ("A", "L")][:6]
+    court = [p.id for p in ps]
+    assert client.post(f"/api/scout/matches/{mid}/events", headers=admin, json={"kind": "lineup", "court": court, "libero": []}).status_code == 200
+    body = {"kind": "point_them", "detail": "opp_point", "player_id": None, "client_id": "abc-123"}
+    first = client.post(f"/api/scout/matches/{mid}/events", headers=admin, json=body)
+    again = client.post(f"/api/scout/matches/{mid}/events", headers=admin, json=body)  # la stessa, rimandata
+    assert first.status_code == 200 and again.status_code == 200
+    assert again.json["sets"][-1] == [0, 1] and first.json["sets"][-1] == [0, 1]
+    other = client.post(f"/api/scout/matches/{mid}/events", headers=admin, json={**body, "client_id": "abc-124"})
+    assert other.json["sets"][-1] == [0, 2]  # un'altra azione conta

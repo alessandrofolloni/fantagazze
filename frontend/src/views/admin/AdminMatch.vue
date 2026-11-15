@@ -173,6 +173,15 @@
             Spunta in <b>Giocato</b> chi è entrato in campo, scrivi in quanti <b>set</b> ha giocato (servono per le medie a set) e le azioni di ognuno. <b>Tot</b> e <b>Punti</b> si calcolano da soli:
             Punti = attacchi punto + ace + muri. Se c'è lo scout arriva già tutto compilato.
           </p>
+          <!-- chi ha giocato lo decidi tu: se sbagli, le scommesse «al massimo» su chi non è entrato risultano vinte -->
+          <div class="row wrap" style="margin-bottom: 8px">
+            <button type="button" class="btn-light btn-small" @click="markStarters">✓ Segna i titolari come «giocato»</button>
+            <span class="small muted">Poi togli la spunta a chi non è entrato.</span>
+          </div>
+          <p v-if="suspicious.length" class="warn-box small">
+            ⚠️ <b>{{ suspicious.map((r) => r.name).join(', ') }}</b>: segnato come «giocato» ma senza set né azioni. Se non è entrato in campo togli la spunta:
+            le scommesse su di lui tornano indietro, altrimenti quelle «al massimo» risultano vinte.
+          </p>
           <div class="table-wrap">
             <table class="stats">
               <thead>
@@ -190,7 +199,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in result.stats" :key="row.player_id" :class="{ off: !row.played }">
+                <tr v-for="row in result.stats" :key="row.player_id" :class="{ off: !row.played, suspect: suspicious.includes(row) }">
                   <td class="pname">{{ row.name }}</td>
                   <td><input v-model="row.played" type="checkbox" /></td>
                   <td><input v-model.number="row.sets_played" type="number" min="0" max="5" inputmode="numeric" :disabled="!row.played" class="sets" /></td>
@@ -253,6 +262,13 @@ const count = ref(30)
 const custom = reactive({ label: '', odds: null })
 const result = reactive({ sets_won: 3, sets_lost: 0, stats: [], set_scores: Array.from({ length: 5 }, () => ['', '']) })
 const hasScout = ref(false)
+// segnati «giocato» ma con 0 set e nessuna azione: quasi sempre una spunta rimasta per errore
+const suspicious = computed(() => (result.stats || []).filter((r) => r.played && !(Number(r.sets_played) > 0) &&
+  [...INPUT_KEYS, ...EXTRA_KEYS].every((k) => !Number(r[k])) && !r.yellow_card && !r.red_card))
+function markStarters() {
+  const usage = Object.fromEntries(players.value.map((p) => [p.id, p.usage]))
+  for (const r of result.stats) if (usage[r.player_id] === 'titolare') r.played = true
+}
 
 const status = computed(() => match.value?.admin_status)
 // colonne del referto: quelle base più ricezione e difesa se accese in Funzioni
@@ -296,7 +312,7 @@ function apply(data) {
   result.stats = roster.map((p) => ({
     player_id: p.id,
     name: p.name,
-    played: saved[p.id]?.played ?? p.usage === 'titolare',
+    played: saved[p.id]?.played ?? false, // nessuno parte già spuntato: chi non è entrato resta «non giocato» e le sue scommesse tornano indietro
     sets_played: saved[p.id]?.sets_played ?? '',
     ...Object.fromEntries(INPUT_KEYS.map((k) => [k, saved[p.id] ? (k === 'attack' ? attackOf(saved[p.id]) : saved[p.id][k] ?? 0) : 0])),
     ...Object.fromEntries(EXTRA_KEYS.map((k) => [k, saved[p.id]?.extra?.[k] ?? 0])),
@@ -505,5 +521,7 @@ onMounted(async () => {
 .set-pts input { width: 56px; padding: 8px; text-align: center; }
 .pname { font-weight: 600; white-space: nowrap; }
 tr.off { opacity: 0.5; }
+tr.suspect td { background: color-mix(in srgb, #e0a800 24%, transparent); }
+.warn-box { background: var(--amber-bg); border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; }
 .pdf-card { gap: 8px; align-items: center; border-color: var(--yellow); }
 </style>

@@ -244,6 +244,7 @@ class ScoutEvent(db.Model):
     tx = db.Column(db.Float)
     ty = db.Column(db.Float)
     opp_number = db.Column(db.Integer)
+    client_id = db.Column(db.String(40), index=True)  # id dato dal telefono: se arriva due volte (rete a singhiozzo) conta una sola volta
 
     user = db.relationship("User")
 

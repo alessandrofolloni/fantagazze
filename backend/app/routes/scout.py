@@ -176,6 +176,10 @@ def add_event(match_id):
         data.pop("with_court", None)
     if not features.on("scout_positions"):  # posizioni spente: formazione semplice, niente rotazioni
         data.pop("positions", None)
+    cid = str(data.get("client_id") or "")[:40]
+    if cid and ScoutEvent.query.filter_by(match_id=match.id, client_id=cid).first():
+        # già registrata (la risposta si era persa e il telefono l'ha rimandata): non si conta due volte
+        return jsonify(_state(match, livescore.replay(livescore.events_of(match))))
     state = livescore.add_event(match, g.user, data)
     return _commit(match, state)
 

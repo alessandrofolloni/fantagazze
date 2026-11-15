@@ -308,17 +308,39 @@ def grant_for_wins(match):
     label = f"vs {match.opponent.name}"
     sources = {p.source for p in Pack.query.filter(Pack.source.like("bet:%") | Pack.source.like("multi:%"))}
     option_ids = [o.id for o in match.options]
+    created = []  # a chi è stata data una bustina adesso (una voce per bustina)
     for bet in Bet.query.filter(Bet.option_id.in_(option_ids), Bet.status == "won"):
         src = f"bet:{bet.id}"
         if src not in sources:
             db.session.add(Pack(user_id=bet.user_id, reason="win", source=src,
                                 note=f"Giocata vinta {label}: {bet.option.label}"[:200]))
+            created.append(bet.user_id)
     multis = {leg.multiple for leg in MultipleLeg.query.filter(MultipleLeg.option_id.in_(option_ids))}
     for m in multis:
         src = f"multi:{m.id}"
         if m.status == "won" and src not in sources:
             db.session.add(Pack(user_id=m.user_id, reason="win", source=src,
                                 note=f"Multipla vinta da {len(m.legs)} scommesse"))
+            created.append(m.user_id)
+    return created
+
+
+def grant_missing_win_packs(notify=True):
+    """Controllo: una bustina per ogni giocata vinta (singola o multipla) di ogni giornata chiusa, anche dopo un ricalcolo
+    del referto. Dà quelle che mancano (mai due per la stessa) e avvisa chi le riceve. {utente: quante}."""
+    from collections import Counter
+    from .models import Match
+    given = Counter()
+    for match in Match.query.filter(Match.status == "settled", Match.is_test.is_(False)):
+        for uid in grant_for_wins(match):
+            given[uid] += 1
+    db.session.commit()
+    if notify and given:
+        from . import push
+        for uid, n in given.items():
+            push.send([uid], "🎁 Bustine che ti spettavano",
+                      f"Hai {n} {'bustina' if n == 1 else 'bustine'} in più per giocate vinte: le trovi in Bustine.", "/bustine")
+    return dict(given)
 
 
 def collectable_players():
