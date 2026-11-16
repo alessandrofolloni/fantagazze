@@ -7,8 +7,8 @@ from flask import Blueprint, current_app, g, jsonify, request, send_file
 from werkzeug.utils import secure_filename
 from sqlalchemy.exc import IntegrityError
 
-from ..auth import login_required
-from .. import currency, features, ledger, mailer, moderation, proposals, push, report, security, stats, stickers
+from ..auth import _current_user, login_required
+from .. import currency, features, ledger, mailer, moderation, proposals, push, report, security, stats, stickers, publicid
 from ..models import (Bet, BetOption, Feedback, Match, Multiple, MultipleLeg, Pack, Player, PlayerStat, Prediction,
                       Proposal, PushSubscription, ScoutEvent, Transaction, User, db, iso, utcnow)
 from ..settlement import pending_stakes
@@ -41,14 +41,14 @@ def sticker_album():
     return jsonify(stickers.collection(g.user))
 
 
-@bp.get("/users/<int:user_id>/profile")
+@bp.get("/users/<handle>/profile")
 @login_required
-def user_profile(user_id):
+def user_profile(handle):
     """Profilo pubblico di un compagno: punti, obiettivi sbloccati e collezione di figurine (sola lettura).
     Niente email né dati privati."""
-    user = db.get_or_404(User, user_id)
+    user = db.get_or_404(User, publicid.resolve(handle, [i for (i,) in db.session.query(User.id)]) or 0)
     pending = pending_stakes()
-    out = {"user": {"id": user.id, "name": user.name}, "is_me": user.id == g.user.id}
+    out = {"user": {"id": publicid.of(user.id), "name": user.name}, "is_me": user.id == g.user.id}
     if features.on("bets"):
         out["points"] = user.balance + (pending.get(user.id) or 0)
         ach = stats.achievements().get(user.id, [])
@@ -218,6 +218,9 @@ def sticker_open(pack_id):
 def rules():
     # pubblica: la pagina di accesso mostra squadra e campionato
     c = current_app.config
+    if not _current_user():  # prima dell'accesso solo quello che serve alle pagine di accesso
+        return jsonify(prova=bool(c.get("PROVA")), invite_required=bool(c["INVITE_CODE"]), team_name=c["TEAM_NAME"],
+                       league_name=c["LEAGUE_NAME"])
     return jsonify(prova=bool(c.get("PROVA")), invite_required=bool(c["INVITE_CODE"]), team_name=c["TEAM_NAME"],
                    league_name=c["LEAGUE_NAME"], starting_points=c["STARTING_POINTS"],
                    match_bonus=c["MATCH_BONUS"], min_stake=c["MIN_STAKE"],
@@ -551,6 +554,8 @@ def leaderboard():
     for row in rows:
         row.update(prize_bets=prize["users"][row["id"]]["bets"], prize_matches=prize["users"][row["id"]]["matches"],
                    eligible=prize["users"][row["id"]]["eligible"])
+    for row in rows:
+        row["id"] = publicid.of(row["id"])  # il numero vero del database non esce
     return jsonify(leaderboard=rows, prize={k: prize[k] for k in ("min_bets", "min_matches", "settled_matches")})
 
 
@@ -596,7 +601,10 @@ def push_test():
 @bp.get("/leaderboard/history")
 @login_required
 def leaderboard_history():
-    return jsonify(stats.history())
+    data = stats.history()
+    for u in data["users"]:
+        u["id"] = publicid.of(u["id"])
+    return jsonify(data)
 
 
 @bp.get("/records")
@@ -605,7 +613,7 @@ def records():
     """Record della lega e, per la classifica, gli obiettivi sbloccati da ognuno (dal più raro)."""
     ach = stats.achievements()
     rarity = Counter(a["key"] for items in ach.values() for a in items if a["unlocked"])
-    badges = {str(uid): sorted([{"icon": a["icon"], "name": a["name"], "detail": a["desc"]} for a in items
+    badges = {publicid.of(uid): sorted([{"icon": a["icon"], "name": a["name"], "detail": a["desc"]} for a in items
                                 if a["unlocked"]], key=lambda b: rarity[_key_of(b["name"])])
               for uid, items in ach.items()}
     return jsonify(records=stats.records(), badges=badges)

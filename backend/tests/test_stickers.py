@@ -10,7 +10,7 @@ from test_extras import _open, _opts, _settle
 
 from app.models import utcnow
 
-from app import stickers
+from app import publicid, stickers
 from app.models import Pack, Player, UserSticker, db
 
 
@@ -176,9 +176,9 @@ def test_trades_between_teammates_same_rarity(client, admin, seeded):
     db.session.commit()
     market = client.get("/api/stickers/trades?rarity=1", headers=mario).json["market"]
     assert market["my_dupes"] == [a.id]
-    luigi_offer = next(o for o in market["others"] if o["user_id"] == l)
+    luigi_offer = next(o for o in market["others"] if o["user_id"] == publicid.of(l))
     assert luigi_offer["dupes"] == [b.id] and luigi_offer["useful"] == [b.id]
-    post = lambda h, **kw: client.post("/api/stickers/trades", headers=h, json={"to_user_id": l, "rarity": 1, "give": a.id, "want": b.id, **kw})
+    post = lambda h, **kw: client.post("/api/stickers/trades", headers=h, json={"to_user_id": publicid.of(l), "rarity": 1, "give": a.id, "want": b.id, **kw})
     assert post(mario, want=c.id).status_code == 400   # c non è un doppione di Luigi
     assert post(mario, rarity=0).status_code == 400     # rarità diversa: niente
     assert post(luigi).status_code == 400               # Luigi non ha il doppione di a
@@ -194,7 +194,7 @@ def test_trades_between_teammates_same_rarity(client, admin, seeded):
     assert (count(m, a.id), count(m, b.id), count(l, b.id), count(l, a.id)) == (2, 1, 1, 1)
     assert client.post(f"/api/stickers/trades/{tid}/decline", headers=luigi).status_code == 400  # già chiuso
     # rifiuto e ritiro
-    t2 = client.post("/api/stickers/trades", headers=mario, json={"to_user_id": l, "rarity": 1, "give": a.id, "want": b.id})
+    t2 = client.post("/api/stickers/trades", headers=mario, json={"to_user_id": publicid.of(l), "rarity": 1, "give": a.id, "want": b.id})
     assert t2.status_code == 400  # Luigi ora ha una sola copia di b
     UserSticker.query.filter_by(user_id=l, player_id=b.id, rarity=1).first().count = 2
     db.session.commit()
@@ -234,8 +234,8 @@ def test_admin_gifts_packs_and_public_profile(client, admin, seeded):
     # profilo pubblico: album e obiettivi, niente email
     pack = Pack.query.filter_by(user_id=m, opened_at=None).first()
     client.post(f"/api/stickers/packs/{pack.id}/open", headers=mario)
-    prof = client.get(f"/api/users/{m}/profile", headers=luigi).json
-    assert prof["user"] == {"id": m, "name": "Mario"} and prof["is_me"] is False
+    prof = client.get(f"/api/users/{publicid.of(m)}/profile", headers=luigi).json
+    assert prof["user"] == {"id": publicid.of(m), "name": "Mario"} and prof["is_me"] is False
     assert prof["album"]["distinct"] == 3 and "email" not in str(prof)
     assert any(a["name"] == "Collezionista" for a in prof["achievements"])
 
@@ -745,7 +745,7 @@ def test_team_of_the_week_cards_can_be_traded(client, admin, seeded):
     m, l = uid("mario@test.it"), uid("luigi@test.it")
     market = lambda h: client.get("/api/stickers/trades?kind=totw", headers=h).json
     propose = lambda h, to, give, want: client.post("/api/stickers/trades", headers=h,
-                                                   json={"kind": "totw", "to_user_id": to, "give": give, "want": want})
+                                                   json={"kind": "totw", "to_user_id": publicid.of(to), "give": give, "want": want})
     # senza doppioni non si scambia
     db.session.add(UserExpansionCard(user_id=m, card_id=c1, count=1))
     db.session.add(UserExpansionCard(user_id=l, card_id=c2, count=1))

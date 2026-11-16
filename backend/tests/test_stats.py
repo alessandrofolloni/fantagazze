@@ -1,4 +1,5 @@
 """Andamento della classifica, riepilogo di giornata, badge e record, classifiche squadra, backup."""
+from app import publicid
 import sqlite3
 
 from conftest import register
@@ -39,7 +40,7 @@ def test_history_recap_badges(client, admin, seeded):
     assert recap["best"]["name"] == "Mario" and recap["lucky"]["odds"] == 9.0
 
     rec = client.get("/api/records", headers=mario).json
-    mine = {b["name"] for b in rec["badges"]["2"]}
+    mine = {b["name"] for b in rec["badges"][publicid.of(2)]}
     assert {"Kamikaze", "Colpo grosso", "Re della giornata"} <= mine
     assert rec["records"][0]["who"] == "Mario"
     assert client.get(f"/api/matches/{_open(client, admin)}/recap", headers=mario).status_code == 404

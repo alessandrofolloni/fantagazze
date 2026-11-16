@@ -33,7 +33,7 @@ import { api, store } from '../api'
 
 const h = ref(null)
 const focus = ref(null)
-const meId = computed(() => store.user?.id)
+const meId = computed(() => store.user?.handle)
 const W = 320, H = 170, PAD = 30
 const COLORS = ['#7a1f2b', '#d9a845', '#2f6fb3', '#2e9a5b', '#9b59b6', '#e67e22', '#16a3a3', '#c0392b', '#7f8c8d', '#8e6c3a']
 

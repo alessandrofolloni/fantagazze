@@ -132,3 +132,17 @@ def test_admin_deletes_account_with_bets_and_all_data(client, admin, seeded):
     assert not Transaction.query.filter_by(user_id=uid).count()
     names = [r["name"] for r in client.get("/api/leaderboard", headers=luigi).json["leaderboard"]]
     assert "Mario" not in names and "Luigi" in names
+
+
+def test_api_shows_only_what_is_needed(client, admin, seeded):
+    """Prima dell'accesso poche cose, risposte mai in cache, compagni con codici che non si indovinano."""
+    anon = client.get("/api/rules")
+    assert set(anon.json) <= {"prova", "invite_required", "team_name", "team_slug", "sport", "league_name"}
+    assert anon.headers["Cache-Control"] == "no-store"
+    mario = register(client, "mario@test.it", "Mario")
+    board = client.get("/api/leaderboard", headers=mario).json["leaderboard"]
+    assert all(isinstance(r["id"], str) and not r["id"].isdigit() for r in board)
+    assert "email" not in str(board)
+    other = next(r["id"] for r in board if r["name"] == "Mario")
+    assert client.get(f"/api/users/{other}/profile", headers=mario).status_code == 200
+    assert client.get("/api/users/2/profile", headers=mario).status_code == 404  # il numero vero non apre niente

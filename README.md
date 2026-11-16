@@ -187,6 +187,11 @@ In Admin → **Espansioni** si creano edizioni speciali come quelle dei videogio
 
 Nel periodo ognuno riceve **in più** le bustine speciali, oltre a quella del giorno. Le carte compaiono nell'album, nella sezione dell'espansione. Finito il periodo non si trovano più, ma chi le ha le tiene. Tutto si cambia anche dopo: date, bustine, carte in più. Una carta già trovata da qualcuno non si toglie. Un'espansione già trovata non si cancella, si **sospende**.
 
+## Sicurezza dei dati
+- Chi guarda le chiamate nel browser vede solo quello che serve a lui: niente email né dati di altri, e i compagni compaiono con **codici non indovinabili** (`backend/app/publicid.py`, derivati da `SECRET_KEY`) invece dei numeri del database.
+- Prima dell'accesso `/api/rules` dà solo nome squadra e campionato; le risposte `/api/*` hanno `Cache-Control: no-store`; il sito pubblicato non ha mappe del codice né messaggi di debug.
+- Le chiamate che l'app fa restano visibili nel browser (è inevitabile per qualsiasi sito): la protezione è che servono l'accesso, controllano sempre i permessi e restituiscono il minimo.
+
 ## Calendario, scommesse manuali, Home e moneta
 - **Calendario**: una partita nuova compare subito in *Partite* (con palestra e indirizzo, mappa al tocco) ma **senza quote**: le crei dall'admin con «Genera le scommesse» quando vuoi.
 - **Scommesse manuali**: in bozza o a partita aperta (prima dell'inizio) puoi aggiungere un evento con la quota che vuoi; a fine partita lo segni vero, falso o annullato.

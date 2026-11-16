@@ -84,7 +84,7 @@ const KIND = { start: 'Punti iniziali', stake: 'Puntata', payout: 'Vincita', ref
 const router = useRouter()
 const transactions = ref([])
 const myBadges = ref([])
-api('/records').then((r) => (myBadges.value = r.badges[String(store.user?.id)] || [])).catch(() => {})
+api('/records').then((r) => (myBadges.value = r.badges[store.user?.handle] || [])).catch(() => {})
 
 onMounted(async () => {
   refreshMe().catch(() => {})

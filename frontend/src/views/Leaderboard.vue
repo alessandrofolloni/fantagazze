@@ -7,11 +7,11 @@
     <div v-if="error" class="error">{{ error }}</div>
     <div v-if="loading" class="empty">Caricamento…</div>
     <div v-else class="card list">
-      <router-link v-for="r in rows" :key="r.id" :to="`/utenti/${r.id}`" class="item" :class="{ me: r.id === store.user?.id }">
+      <router-link v-for="r in rows" :key="r.id" :to="`/utenti/${r.id}`" class="item" :class="{ me: r.id === store.user?.handle }">
         <div class="rank" :class="`r${r.rank}`">{{ r.rank }}</div>
         <div class="grow">
           <div class="name">
-            {{ r.name }}<span v-if="r.id === store.user?.id" class="small muted"> (tu)</span>
+            {{ r.name }}<span v-if="r.id === store.user?.handle" class="small muted"> (tu)</span>
             <span v-for="b in (badges[r.id] || []).slice(0, 4)" :key="b.name" :title="`${b.name}: ${b.detail}`" class="b">{{ b.icon }}</span>
             <span v-if="(badges[r.id] || []).length > 4" class="small muted"> +{{ badges[r.id].length - 4 }}</span>
             <span v-if="rows.length > 1 && r.eligible && r.rank === dinnerRank" title="Per ora vince la cena"> 🍽️</span>

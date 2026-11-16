@@ -38,7 +38,7 @@ def _open(client, admin):
 def test_disabled_without_key(client, admin, seeded):
     mid = _open(client, admin)
     mario = register(client, "mario@test.it", "Mario")
-    assert client.get("/api/rules").json["proposals"] is False
+    assert client.get("/api/rules", headers=admin).json["proposals"] is False
     res = client.post(f"/api/matches/{mid}/proposals", headers=mario, json={"text": "Il coach si arrabbia"})
     assert res.status_code == 400
 

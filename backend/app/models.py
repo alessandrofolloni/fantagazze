@@ -2,6 +2,8 @@ import json
 from datetime import datetime, timezone
 
 from flask_sqlalchemy import SQLAlchemy
+
+from . import publicid
 from werkzeug.security import check_password_hash, generate_password_hash
 
 db = SQLAlchemy()
@@ -55,6 +57,7 @@ class User(db.Model):
     def to_dict(self):
         return {
             "id": self.id,
+            "handle": publicid.of(self.id),
             "email": self.email,
             "name": self.name,
             "is_admin": self.is_admin,

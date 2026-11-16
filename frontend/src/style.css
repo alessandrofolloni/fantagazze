@@ -177,3 +177,112 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 body.no-scroll { overflow: hidden; }
 
 html, body { overflow-x: clip; } /* le pagine che scorrono di lato non allargano lo schermo */
+
+/* ---------- Ritocco grafico: più morbido, più moderno, animazioni leggere su tutto ---------- */
+:root {
+  --radius: 18px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); /* frenata dolce */
+  --spring: cubic-bezier(0.3, 1.6, 0.5, 1); /* piccolo rimbalzo */
+  --shadow-1: 0 1px 2px rgb(60 20 25 / 0.06), 0 6px 18px -8px rgb(60 20 25 / 0.14);
+  --shadow-2: 0 2px 4px rgb(60 20 25 / 0.08), 0 14px 30px -10px rgb(60 20 25 / 0.28);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 22px -10px rgb(0 0 0 / 0.7);
+    --shadow-2: 0 2px 4px rgb(0 0 0 / 0.5), 0 16px 34px -12px rgb(0 0 0 / 0.8);
+  }
+}
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  font-family: ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  letter-spacing: -0.005em;
+  background:
+    radial-gradient(120% 60% at 100% -10%, color-mix(in srgb, var(--navy) 9%, transparent), transparent 60%),
+    radial-gradient(90% 50% at -10% 0%, color-mix(in srgb, var(--yellow) 10%, transparent), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
+}
+h1 { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; }
+h2 { font-weight: 800; letter-spacing: -0.01em; }
+/* niente ritardo né zoom involontario sul doppio tocco: i tasti rispondono subito */
+button, a, input, select, textarea, label, summary { touch-action: manipulation; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--yellow) 80%, transparent); outline-offset: 2px; border-radius: 10px; }
+
+/* schede: più rotonde, con un'ombra leggera, che si alzano al tocco */
+.card {
+  border-radius: var(--radius);
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: var(--shadow-1);
+  transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), border-color 0.2s;
+}
+.card.link:active, a.card:active { transform: scale(0.985); box-shadow: var(--shadow-1); }
+@media (hover: hover) { .card.link:hover, a.card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); } }
+
+/* tasti: pressione elastica, sfumatura leggera, niente scatti */
+button, .btn {
+  border-radius: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--navy-2) 88%, white), var(--navy));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 4px 10px -4px color-mix(in srgb, var(--navy) 60%, transparent);
+  transition: transform 0.18s var(--spring), box-shadow 0.2s, filter 0.2s, background-color 0.2s, opacity 0.2s;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button:active:not(:disabled), .btn:active { transform: scale(0.95); filter: brightness(0.96); box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); }
+@media (hover: hover) { button:hover:not(:disabled), .btn:hover { filter: brightness(1.06); } }
+.btn-light, .btn-light:hover { background: var(--line); box-shadow: none; }
+.btn-yellow { background: linear-gradient(180deg, color-mix(in srgb, var(--yellow) 70%, white), var(--yellow)); box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 4px 12px -4px color-mix(in srgb, var(--yellow) 80%, transparent); }
+.btn-danger { background: linear-gradient(180deg, color-mix(in srgb, var(--red) 85%, white), var(--red)); }
+button:disabled { opacity: 0.45; filter: saturate(0.6); }
+.menu-btn, .back-btn, .tabs button, .tabs a { box-shadow: none; }
+
+input, select, textarea {
+  border-radius: 12px;
+  border-width: 1.5px;
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--navy-2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--navy-2) 18%, transparent);
+}
+
+/* etichette, schede dei giorni e quote */
+.badge { transition: background-color 0.2s, color 0.2s; }
+.odds { border-radius: 12px; box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--navy) 55%, transparent); transition: transform 0.2s var(--spring), background-color 0.2s; }
+.odds.taken { animation: pop 0.35s var(--spring); }
+.tabs a, .tabs button { transition: background-color 0.2s, color 0.2s, transform 0.18s var(--spring); }
+.tabs a:active, .tabs button:active { transform: scale(0.94); }
+tr { transition: background-color 0.15s; }
+@media (hover: hover) { tbody tr:hover { background: color-mix(in srgb, var(--navy) 5%, transparent); } }
+
+/* ingresso a cascata: le prime schede di ogni pagina salgono una dopo l'altra */
+.page > .card, .page > a.card, .page > .row, .page > h1 { animation: rise-in 0.5s var(--ease) both; }
+.page > :nth-child(1) { animation-delay: 0ms; }
+.page > :nth-child(2) { animation-delay: 45ms; }
+.page > :nth-child(3) { animation-delay: 90ms; }
+.page > :nth-child(4) { animation-delay: 135ms; }
+.page > :nth-child(5) { animation-delay: 180ms; }
+.page > :nth-child(6) { animation-delay: 225ms; }
+.page > :nth-child(n + 7) { animation-delay: 260ms; }
+@keyframes rise-in { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(0.88); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+
+/* attesa: invece di una scritta ferma, un respiro leggero */
+.empty { animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.55; } }
+
+/* avvisi: entrano morbidi */
+.error, .success { animation: rise-in 0.35s var(--ease) both; }
+.toast { animation: toast-in 0.4s var(--spring) both; }
+@keyframes toast-in { from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* scorrimento più fluido e senza rimbalzi che spostano la barra in basso */
+.table-wrap, .tabs, .strip { scroll-behavior: smooth; scrollbar-width: none; }
+.table-wrap::-webkit-scrollbar, .tabs::-webkit-scrollbar, .strip::-webkit-scrollbar { display: none; }
+img { -webkit-user-drag: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

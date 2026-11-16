@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from flask import current_app
 from PIL import Image, ImageOps
 
-from . import moderation
+from . import moderation, publicid
 from .models import (WishCard, Wish, Bet, Expansion, ExpansionCard, MultipleLeg, Pack, Player, Setting, Trade, User,
                      ExtraCard, UserExpansionCard, UserExtraCard, UserJersey, UserSticker, db, utcnow)
 
@@ -813,7 +813,7 @@ def market(user, rarity):
         wants = sorted(wanted.get(u.id, set()))
         if dupes or (set(wants) & mine) or wanted_all.get(u.id):
             their = {s.player_id for s in UserSticker.query.filter_by(user_id=u.id, rarity=rarity) if s.count > 0}
-            others.append({"user_id": u.id, "name": u.name, "dupes": dupes, "has": sorted(their),
+            others.append({"user_id": publicid.of(u.id), "name": u.name, "dupes": dupes, "has": sorted(their),
                            "useful": [pid for pid in dupes if pid not in have],
                            # i miei doppioni che a lui mancano: scambio utile anche per lui
                            "useful_for_them": [pid for pid in sorted(mine) if pid not in their],
@@ -829,10 +829,16 @@ def market(user, rarity):
             "others": others, "wanted_by": {str(k): v for k, v in wanted_by.items()}}
 
 
+def _mate_id(user, handle):
+    """Il compagno scelto in uno scambio: arriva come codice pubblico, qui diventa l'id vero (0 se non esiste)."""
+    ids = [i for (i,) in db.session.query(User.id)]
+    return publicid.resolve(handle, ids) or 0
+
+
 def propose_trade(user, to_user_id, rarity, give, want):
     if rarity not in range(len(RARITIES)):
         raise ValueError("Rarità non valida")
-    other = db.session.get(User, int(to_user_id or 0))
+    other = db.session.get(User, _mate_id(user, to_user_id))
     if not other or other.id == user.id:
         raise ValueError("Scegli un compagno")
     players = {p.id for p in collectable_players()}
@@ -918,8 +924,8 @@ def trade_dict(t, names, cards=None, me=None):
             return {"id": card_id, "name": f"{names.get(info['player_id'], '?')} ★{info['nth']}", "player_id": info["player_id"],
                     "special": info, "have": have}
         return {"id": player_id, "name": names.get(player_id, "?"), "player_id": player_id, "special": None}
-    return {"id": t.id, "kind": t.kind, "from": {"id": t.from_user_id, "name": t.from_user.name},
-            "to": {"id": t.to_user_id, "name": t.to_user.name}, "rarity": t.rarity,
+    return {"id": t.id, "kind": t.kind, "from": {"name": t.from_user.name},
+            "to": {"name": t.to_user.name}, "rarity": t.rarity,
             "give": side(t.give_player_id, t.give_card_id), "want": side(t.want_player_id, t.want_card_id),
             "status": t.status, "created_at": t.created_at.isoformat() + "Z"}
 
@@ -999,7 +1005,7 @@ def totw_market(user):
         dupes = sorted(c for c, n in theirs.items() if n >= 2)
         wants = wishes.get(u.id, [])
         if dupes or wants:
-            others.append({"user_id": u.id, "name": u.name, "dupes": dupes, "has": sorted(c for c, n in theirs.items() if n > 0),
+            others.append({"user_id": publicid.of(u.id), "name": u.name, "dupes": dupes, "has": sorted(c for c, n in theirs.items() if n > 0),
                            "useful": [c for c in dupes if mine.get(c, 0) == 0],
                            "useful_for_them": [c for c in my_dupes if theirs.get(c, 0) == 0],
                            "wishes": wants, "wants_from_me": [c for c in wants if c in my_dupes]})
@@ -1025,7 +1031,7 @@ def _move_card(from_id, to_id, card_id):
 
 
 def propose_totw_trade(user, to_user_id, give, want):
-    other = db.session.get(User, int(to_user_id or 0))
+    other = db.session.get(User, _mate_id(user, to_user_id))
     if not other or other.id == user.id:
         raise ValueError("Scegli un compagno")
     cards = _totw_cards()

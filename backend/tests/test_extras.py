@@ -180,7 +180,7 @@ def test_dinner_needs_enough_bets_and_matches(client, admin, seeded, app):
     assert board["prize"] == {"min_bets": 3, "min_matches": 1, "settled_matches": 2}
     assert rows["Mario"]["rank"] == 1 and rows["Mario"]["eligible"] is False and rows["Mario"]["prize_bets"] == 1
     assert rows["Luigi"]["eligible"] is True and rows["Luigi"]["prize_matches"] == 2
-    assert client.get("/api/rules").json["prize_min_bets"] == 3
+    assert client.get("/api/rules", headers=admin).json["prize_min_bets"] == 3
 
 
 def test_change_and_cancel_bets_until_kickoff(client, admin, seeded):
@@ -237,7 +237,7 @@ def test_super_multiple_up_to_ten_legs(client, admin, seeded, app):
     assert res.status_code == 201, res.json
     assert res.json["multiple"]["odds"] == 500  # 2^10 = 1024, con il tetto a 500
     assert post(ids[:5]).json["multiple"]["odds"] == 32
-    rules = client.get("/api/rules").json
+    rules = client.get("/api/rules", headers=admin).json
     assert (rules["multiple_max_legs"], rules["super_multiple_legs"], rules["multiple_max_odds"]) == (10, 5, 500)
 
 
@@ -497,16 +497,16 @@ def test_currency_name_and_coin(client, admin, seeded):
     """L'admin sceglie il nome dei punti e l'immagine della moneta; il resto dell'app lo legge dalle regole."""
     import base64, io
     from PIL import Image
-    assert client.get("/api/rules").json["currency"] == {"name": "pt", "coin_url": None}
+    assert client.get("/api/rules", headers=admin).json["currency"] == {"name": "pt", "coin_url": None}
     assert client.put("/api/admin/currency", json={"name": "Bullini"}, headers=admin).status_code == 200
     buf = io.BytesIO()
     Image.new("RGB", (60, 40), "#3366cc").save(buf, "PNG")
     data = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
     r = client.post("/api/admin/currency/image", json={"image": data}, headers=admin).json["currency"]
     assert r["name"] == "Bullini" and r["coin_url"].startswith("/media/coin/")
-    assert client.get("/api/rules").json["currency"]["name"] == "Bullini"
+    assert client.get("/api/rules", headers=admin).json["currency"]["name"] == "Bullini"
     mario = register(client, "mario@test.it", "Mario")
     assert client.put("/api/admin/currency", json={"name": "x"}, headers=mario).status_code in (401, 403)
     client.put("/api/admin/currency", json={"name": ""}, headers=admin)
     client.delete("/api/admin/currency/image", headers=admin)
-    assert client.get("/api/rules").json["currency"] == {"name": "pt", "coin_url": None}
+    assert client.get("/api/rules", headers=admin).json["currency"] == {"name": "pt", "coin_url": None}

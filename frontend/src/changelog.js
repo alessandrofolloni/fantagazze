@@ -2,6 +2,29 @@
 // la sezione "Novità" del pannello admin la mostra e segnala con un pallino quelle non ancora lette.
 export const RELEASES = [
   {
+    version: '3.7',
+    date: '2026-11-16',
+    title: 'Più sicura, più bella',
+    items: [
+      {
+        icon: '🔒',
+        title: 'Meno dati in giro',
+        text: 'I codici dei compagni non sono più numeri progressivi ma codici che non si possono indovinare; prima dell\'accesso l\'app mostra solo lo stretto necessario e le risposte non restano in cache.',
+      },
+      {
+        icon: '✨',
+        title: 'Grafica e animazioni nuove',
+        text: 'Schede più morbide con ombre leggere, tasti che si premono con un piccolo rimbalzo, ingresso a cascata delle pagine, barra in basso trasparente e testata con sfumatura. Tutto più fluido (e senza animazioni se hai il movimento ridotto).',
+      },
+      {
+        icon: '📋',
+        title: 'Scout più semplice',
+        admin: true,
+        text: 'Le opzioni (frecce, punto loro) stanno chiuse in una riga sola, «Annulla» è sempre nel tabellone, il punteggio fa un piccolo effetto quando cambia e il telefono vibra a ogni tocco.',
+      },
+    ],
+  },
+  {
     version: '3.6',
     date: '2026-11-15',
     title: 'Album a pagine, Scout senza internet, calendario e Home personale',

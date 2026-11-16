@@ -11,7 +11,7 @@
         @pointerdown="crestDown" @pointerup="crestUp" @pointerleave="crestUp" @contextmenu.prevent />
       <span>FantaGazze</span>
     </router-link>
-    <router-link v-if="feature('bets')" to="/profilo" class="balance"><Coin />{{ formatPoints(store.user.balance) }} {{ currencyName() }}</router-link>
+    <router-link v-if="feature('bets')" to="/profilo" class="balance" :class="{ bump }"><Coin />{{ formatPoints(store.user.balance) }} {{ currencyName() }}</router-link>
   </header>
 
   <div v-if="store.rules?.prova" class="prova">Modalità prova · dati finti</div>
@@ -49,7 +49,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { foundEgg, romeHour } from './eggs'
 import { useRoute, useRouter } from 'vue-router'
 import { pageLeft } from './router'
@@ -81,6 +81,14 @@ function goBack() {
   if (window.history.state?.back) router.back()
   else router.replace(parentOf(route.path))
 }
+// il saldo in testata fa un piccolo rimbalzo quando cambia
+const bump = ref(false)
+watch(() => store.user?.balance, (n, o) => {
+  if (o === undefined || n === o) return
+  bump.value = false
+  requestAnimationFrame(() => (bump.value = true))
+  setTimeout(() => (bump.value = false), 600)
+})
 const toast = ref('')
 const notify = (text) => {
   toast.value = text
@@ -165,8 +173,9 @@ const logo = ref('/brand/logo-tondo.png') // stemma della squadra, se c'è
   align-items: center;
   gap: 10px;
   padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-  background: var(--navy);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--navy) 92%, black), var(--navy-2));
   color: #fff;
+  box-shadow: 0 8px 24px -12px color-mix(in srgb, var(--navy) 70%, black);
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.05rem; flex: 1; }
 .brand img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
@@ -177,7 +186,11 @@ const logo = ref('/brand/logo-tondo.png') // stemma della squadra, se c'è
   padding: 6px 12px;
   border-radius: 999px;
   font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--yellow) 65%, white), var(--yellow));
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.55) inset, 0 4px 10px -4px rgb(0 0 0 / 0.45);
+  transition: transform 0.2s var(--spring);
 }
+.balance.bump { animation: pop 0.5s var(--spring); }
 .toast {
   position: fixed;
   left: 16px;
@@ -219,8 +232,11 @@ const logo = ref('/brand/logo-tondo.png') // stemma della squadra, se c'è
   right: 0;
   z-index: 10;
   display: flex;
-  background: var(--card);
-  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px);
+  backdrop-filter: saturate(1.6) blur(16px);
+  border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: 0 -10px 30px -18px rgb(60 20 25 / 0.35);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .bottom-nav a {

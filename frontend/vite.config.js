@@ -3,6 +3,9 @@ import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  // niente mappe del codice né messaggi di debug nell'app pubblicata: chi guarda il browser vede solo codice compresso
+  build: { sourcemap: false },
+  esbuild: { drop: ['console', 'debugger'] },
   plugins: [
     vue(),
     VitePWA({

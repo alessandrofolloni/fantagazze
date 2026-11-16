@@ -27,16 +27,19 @@
         Anche <b>{{ s.other_scorer }}</b> sta scoutando questa partita. Potete passarvi lo scout quando volete (si riparte da dove era arrivato l'altro), ma non segnate lo stesso punto in due.
       </div>
 
-      <!-- campetto: si capisce subito se è acceso, e dove si accende -->
+      <!-- opzioni dello scout: chiuse di base, per non riempire lo schermo -->
+      <details class="opts">
+        <summary>⚙️ Opzioni: frecce {{ s.court_enabled ? (arrowsOn ? 'accese' : 'spente') : 'non attive' }} · punto loro {{ oppDetail ? 'con dettaglio' : 'veloce' }}</summary>
       <button v-if="s.court_enabled" type="button" class="court-chip" :class="{ off: !arrowsOn }" @click="toggleArrows">
         🏹 Frecce {{ arrowsOn ? 'accese: dopo attacchi e battute trascini la freccia' : 'spente: i punti si segnano senza freccia (tocca per riaccenderle)' }}
       </button>
       <router-link v-else-if="store.user?.is_admin" to="/admin/funzioni" class="court-chip off">🏐 Campetto spento · accendilo in Admin → Funzioni</router-link>
 
-      <!-- punto loro: di base un tocco solo (merito loro); il dettaglio (numero di chi attacca, freccia) è facoltativo -->
       <button v-if="!s.finished && s.has_lineup" type="button" class="court-chip" :class="{ off: !oppDetail }" @click="toggleOppDetail">
         👤 Punto loro {{ oppDetail ? 'con dettaglio (chi ha attaccato)' : 'veloce: un tocco, merito loro' }} · tocca per cambiare
       </button>
+
+      </details>
 
       <div class="layout">
         <div class="main">
@@ -45,16 +48,17 @@
             <div class="row between small muted">
               <span>{{ s.finished ? 'Finale' : `Set ${s.current_set}` }}</span>
               <span>Set {{ s.sets_won }}-{{ s.sets_lost }}</span>
+              <button v-if="logView.length" type="button" class="undo-mini" @click="undo">↶ Annulla</button>
             </div>
             <div class="score">
               <div class="side">
                 <div class="team">{{ teamName }}</div>
-                <div class="big-num">{{ current[0] }}</div>
+                <div :key="`a${current[0]}`" class="big-num pop">{{ current[0] }}</div>
               </div>
               <div class="colon">:</div>
               <div class="side">
                 <div class="team">{{ s.match.opponent.name }}</div>
-                <div class="big-num">{{ current[1] }}</div>
+                <div :key="`b${current[1]}`" class="big-num pop">{{ current[1] }}</div>
               </div>
             </div>
             <div v-if="!s.finished && s.has_lineup" class="counters small muted">
@@ -738,6 +742,11 @@ function event(body) {
     return Promise.resolve(false)
   }
   error.value = ''
+  try {
+    navigator.vibrate?.(12) // piccola vibrazione: senti che il tocco è arrivato
+  } catch {
+    /* non supportata */
+  }
   outbox.value.push({ cid, op: 'event', body, ev, text: describe(ev, namesMap()) })
   showView()
   // dopo un cambio palla vinto da noi: chi va a battere
@@ -1186,4 +1195,11 @@ tr.groups th.grp { border-left: 2px solid var(--line); }
 .actions-row button { min-height: 68px; font-size: 1.05rem; }
 .rally-btns button { min-height: 64px; font-size: 1.05rem; }
 @media (orientation: landscape) and (max-height: 900px) { .pt { height: 100px; font-size: 1.8rem; } .qk { min-height: 64px; } }
+.opts { margin-bottom: 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); padding: 0 12px; }
+.opts summary { padding: 10px 0; font-size: 0.85rem; font-weight: 700; color: var(--muted); cursor: pointer; list-style: none; }
+.opts summary::-webkit-details-marker { display: none; }
+.opts[open] summary { margin-bottom: 4px; }
+.opts .court-chip { margin-bottom: 8px; width: 100%; }
+.undo-mini { padding: 4px 10px; font-size: 0.8rem; background: var(--line); color: var(--text); box-shadow: none; }
+.big-num.pop { animation: pop 0.35s var(--spring); }
 </style>

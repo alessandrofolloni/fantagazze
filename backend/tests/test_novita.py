@@ -20,7 +20,7 @@ def _features(client, admin, **flags):
 def test_features_default_and_toggle(client, admin):
     mario = register(client, "mario@test.it", "Mario")
     pick = lambda f: {k: f[k] for k in ("bets", "scout", "court", "stickers")}
-    assert pick(client.get("/api/rules").json["features"]) == {"bets": True, "scout": True, "court": False, "stickers": True}
+    assert pick(client.get("/api/rules", headers=admin).json["features"]) == {"bets": True, "scout": True, "court": False, "stickers": True}
     assert client.put("/api/admin/features", headers=mario, json={"bets": False}).status_code == 403
     assert pick(_features(client, admin, court=True)) == {"bets": True, "scout": True, "court": True, "stickers": True}
     # il campetto vive dentro lo scout: spento lo scout, è spento anche lui
@@ -88,14 +88,14 @@ def mailbox(app, monkeypatch):
 
 def test_feedback_off_without_mail_settings(client):
     mario = register(client, "mario@test.it", "Mario")
-    assert client.get("/api/rules").json["feedback"] is False
+    assert client.get("/api/rules", headers=mario).json["feedback"] is False
     res = client.post("/api/feedback", headers=mario, json={"kind": "bug", "text": "Non vedo la classifica"})
     assert res.status_code == 503 and Feedback.query.count() == 0
 
 
 def test_feedback_is_emailed(client, mailbox):
     mario = register(client, "mario@test.it", "Mario")
-    assert client.get("/api/rules").json["feedback"] is True
+    assert client.get("/api/rules", headers=mario).json["feedback"] is True
     assert client.post("/api/feedback", headers=mario, json={"text": "corto"}).status_code == 400
     res = client.post("/api/feedback", headers=mario,
                       json={"kind": "idea", "text": "Mettete la classifica dei muri", "page": "/squadra"})
